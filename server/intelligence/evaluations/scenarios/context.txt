@@ -1,4 +1,4 @@
-conversation|saudi|search|وشف لي بعد فني مكيف|create
+conversation|saudi|search|وشف لي بعد سباك|create
 conversation|saudi|modify|وبالنسبة للشقة خلها شمال الرياض|update:t1
 conversation|saudi|follow_up|وش صار على الفني؟|none
 conversation|saudi|cancel|خلاص كنسل الشقة|cancel:t1
