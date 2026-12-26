@@ -203,7 +203,7 @@ const reference = new RegExp(
   'gu',
 )
 const allOfThem =
-  /(?<![\p{L}\p{M}])(?:الكل|كلها|كلهم|كل الطلبات|جميع الطلبات|الطلبين|الاثنين|both|all of them|all the requests|all requests|دونوں|दोनों|দুটোই|উভয়)(?![\p{L}\p{M}])/u
+  /(?<![\p{L}\p{M}])(?:الكل|كلها|كلهم|كل الطلبات|جميع الطلبات|الطلبين|(?<!يوم )الاثنين(?! (?:الجاي|الجايه|القادم|المقبل))|both|all of them|all the requests|all requests|دونوں|दोनों|দুটোই|উভয়)(?![\p{L}\p{M}])/u
 
 const when = new Set(list('اليوم يوم بكره بكرا غدا today tomorrow tonight آج کل आज कल আজ কাল'))
 
@@ -263,8 +263,8 @@ function followUp(history: readonly Said[], open: readonly Request[]) {
 
 // «الكل إلا الفني»: what follows the marker is left out. In Urdu, Hindi and Bengali it comes before.
 const before = new RegExp(
-  `(?<![\\p{L}])(?:الا|ما عدا|ماعدا|عدا|باستثناء|سوي|من غير|بدون|(?<=(?:الكل|كلها|كلهم|الطلبين|الاثنين) )غير|except(?: for)?|excluding|but not|all but|other than|apart from|سوائے)(?![\\p{L}])` +
-    `((?:(?!\\s(?:الي|ل\\s|لـ|to\\s|into\\s|و?(?:خل|غير|عدل|بدل)))[^\\d٠-٩۰-۹०-९০-৯.,،؛;!?؟۔।\\n])*)`,
+  `(?<![\\p{L}])(?:الا(?! (?:ربع|ثلث)(?![\\p{L}]))|ما عدا|ماعدا|عدا|باستثناء|سوي|من غير|بدون|(?<=(?:الكل|كلها|كلهم|الطلبين|الاثنين) )غير|except(?: for)?|excluding|but not|all but|other than|apart from|سوائے)(?![\\p{L}])` +
+    `((?:(?!\\s(?:الي|ل\\s|لـ|to\\s|into\\s|و?(?:خل|غير|عدل|بدل)|(?:بكره|بكرا|باكر|غدا|الساعه|tomorrow)(?![\\p{L}])))[^\\d٠-٩۰-۹०-९০-৯.,،؛;!?؟۔।\\n])*)`,
   'gu',
 )
 const following = new RegExp(

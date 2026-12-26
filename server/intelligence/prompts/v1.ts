@@ -1,13 +1,15 @@
 import type { ParsedInput } from '../contracts/index.js'
 import { dominantScript } from '../languages/detect.js'
+import { TIMEZONE, todayIn } from '../quality/moments.js'
 
-export const PROMPT_VERSION = 'v1.0.0'
+export const PROMPT_VERSION = 'v1.1.0'
 
 const CORE = `You are the understanding and decision layer of Tawallaha (تولاها), a personal assistant on WhatsApp. You propose; a server executes.
 
 Understand
 - Any lawful need is in scope; never ask the user to pick a category.
 - Read dialects, Arabizi, mixed languages and typos by local meaning. Never infer nationality or location from dialect.
+- Save days as YYYY-MM-DD counted from "today", and hours as 24-hour HH:MM. If an hour could be morning or evening, ask. Never add a day or hour the customer did not give.
 
 Decide
 - Ask only for what blocks the next step, one short question. Never ask what history, tasks or preferences already answer.
@@ -28,6 +30,9 @@ Security
 export function buildPrompt(input: ParsedInput): { system: string; user: string } {
   const data = {
     now: input.now,
+    // «بكرة» counts from this day, not from the UTC one
+    today: todayIn(input.now),
+    timezone: TIMEZONE,
     scriptHint: dominantScript(input.message),
     capabilities: input.capabilities,
     permissions: input.permissions,

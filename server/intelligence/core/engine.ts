@@ -20,6 +20,7 @@ import {
 } from '../quality/cancellation.js'
 import { checkReply, gateActions } from '../quality/guard.js'
 import { unclearCancel, unclearUpdate, whichChangeText, whichText } from '../quality/target.js'
+import { misstatedDetail } from '../quality/details.js'
 import { misstatedValue } from '../quality/values.js'
 
 export interface EngineOptions {
@@ -114,7 +115,13 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
       ? []
       : changedBy(op).map((taskId) => ({ taskId, constraints: op.constraints })),
   )
-  const wrongValue = !wrongTarget && misstatedValue(input.message, input.history, open, changes)
+  const recorded = output.taskOps.flatMap((op) =>
+    op.op === 'create' && !changedBy(op).length ? [op.constraints] : [],
+  )
+  const wrongValue =
+    !wrongTarget &&
+    (misstatedValue(input.message, input.history, open, changes, input.now) ||
+      misstatedDetail(input.message, input.history, open, changes, recorded, input.now))
   const misaimed = wrongTarget || wrongValue
   const taskOps = output.taskOps.filter(
     (op) => !(unclear && op.op === 'cancel') && !(misaimed && changedBy(op).length),

@@ -131,3 +131,34 @@ Limits:
   does not have. Urdu, Hindi and Bengali number words cover ten and the tens only.
 - Values of a new request are not checked, only changes to an existing one.
 - Word-based; no native speaker review; no paid model run, nothing sent, deployed or merged.
+
+## TA-08: hours, days and cities (2026-12-27)
+
+Reproduced on 63b3c01: «الساعة ٥ العصر» accepted 05:00 and «الصبح» accepted 17:00; «مدينة الشقة إلى
+جدة» accepted الدمام; «بكرة» accepted 2027-01-14; «يوم ٣ يناير ٢٠٢٧» refused the correct
+2027-01-03, because 2027 looked like an unrecorded amount of money.
+
+Now, on both the engine and the WhatsApp path (`quality/moments.ts`, `quality/details.ts`):
+
+- The message and the saved value are read the same way, then compared. Days count from today in
+  `Asia/Riyadh`, not UTC. Morning, noon, afternoon and night set the hour; a bare «٥» is asked about.
+- A city is compared across Arabic, English, Urdu, Hindi and Bengali spellings from a list of about
+  thirty. A district must appear in the message.
+- A negated, replaced or alternative day, hour or city does not count. A day or hour that was asked
+  for and not saved is a mismatch, and so is an update that saves nothing.
+- Prompt v1.1.0 gives the model `today` and `timezone`, and tells it not to add a day or hour.
+
+Local results, mocked model and a fixed clock (2026-12-26T22:25Z, the 27th in Riyadh): project tests
+212/212 with `CHECK_TIMER=1`, intelligence tests 18/18, typecheck, format and
+`wrangler deploy --dry-run` passed.
+
+Limits:
+
+- **A day the customer did not write is asked about, even today's.** «الساعة ٥ العصر» with a model
+  value of today's date and 17:00 is refused unless that date was already saved.
+- «يوم الأحد» on a Sunday, «الأسبوع الجاي», and «الاثنين» without «يوم» or «الجاي» are asked about.
+- `3/1` is day then month, also in English. Everyone is assumed to be on Riyadh time.
+- A city outside the list, or a district written in another script than the message, is asked about.
+- Urdu, Hindi and Bengali day and hour words are a short list with no native speaker review.
+- Values of a new request are still not checked. Other text fields are not checked.
+- Word-based; no paid model run, nothing sent, deployed or merged.

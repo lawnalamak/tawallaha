@@ -3,11 +3,13 @@
  * and an amount that is negated, replaced, offered as an alternative or written for another request
  * does not count. Anything that cannot be matched is asked about.
  */
+import { isMoment, moments, todayIn } from './moments.js'
 import { exceptions, fold, isKept, subjects } from './target.js'
+import { digits, tokenize } from './words.js'
 
-type Request = { id: string; goal: string; constraints: Record<string, string> }
+export type Request = { id: string; goal: string; constraints: Record<string, string> }
 export type Change = { taskId: string; constraints: Record<string, string> }
-type Said = { role: 'user' | 'assistant'; text: string }
+export type Said = { role: 'user' | 'assistant'; text: string }
 
 const words = (entries: [number, string][]) =>
   new Map(
@@ -77,22 +79,7 @@ const yes = new Set(
   fold('ايه اي اوكي تمام نعم يب yes ok okay sure ہاں जी हां हाँ হ্যাঁ ঠিক').split(' '),
 )
 
-const negatedChange = /^(?:ت(?:خل|حط|سو|غير|عدل)|change$|set$|make$|update$)/
-const digits = (text: string) =>
-  text.replace(/[٠-٩۰-۹०-९০-৯]/g, (d) => {
-    const code = d.charCodeAt(0)
-    const zero = [0x660, 0x6f0, 0x966, 0x9e6].find((z) => code >= z && code <= z + 9)!
-    return String(code - zero)
-  })
-const read = (text: string) =>
-  digits(fold(text))
-    .replace(/(\d)[,٬،](?=\d{3}(?!\d))/g, '$1')
-    .replace(/٫/g, '.')
-    .replace(/don't/g, 'dont')
-
-const tokenize = (text: string) =>
-  read(text).match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[^\s\p{L}\p{M}\d]/gu) ?? []
-
+const negatedChange = /^(?:ت(?:خل|حط|سو|غير|عدل)|change$|set$|make$|update$|move$)/
 /** A number word, allowing «و» «ب» «ل» «ال» in front of it. */
 function known(token: string) {
   const tries = [token, token.replace(/^و/, '')]
@@ -187,7 +174,10 @@ function amounts(tokens: string[]) {
 }
 
 /** 'old' is the value being replaced, 'no' one that was turned down. */
-function standing(tokens: string[], { start, end }: Amount): 'old' | 'no' | undefined {
+export function standing(
+  tokens: string[],
+  { start, end }: { start: number; end: number },
+): 'old' | 'no' | undefined {
   let next = end + 1
   while (currency.has(tokens[next] ?? '')) next++
   if (after.has(tokens[next] ?? '')) return 'no'
@@ -207,15 +197,21 @@ function standing(tokens: string[], { start, end }: Amount): 'old' | 'no' | unde
     // «خلها ٢٠» asks for it; «لا تخليها ٣٠» does not
     if (/^و?(?:خل|حط|سو|غير|عدل)/.test(token)) return
   }
+  // «لا تخلي موعد الفني بكرة»: the verb was refused, however far the value is from it
+  for (let i = start - 1; i > 0; i--) {
+    const token = tokens[i]!
+    if (/^[^\p{L}\d#]/u.test(token) || /^و?(?:خل|حط|سو|غير|عدل)/.test(token)) return
+    if (negatedChange.test(token) && negators.has(tokens[i - 1]!)) return 'no'
+  }
 }
 
-type Written = { amount: Amount; standing: 'old' | 'no' | undefined; owners: string[] }
-
-/** Each amount with the requests named beside it. */
-function written(message: string, open: readonly Request[]) {
-  const tokens = tokenize(message)
-  const list = amounts(tokens)
-  const segments: { from: number; to: number; ids: string[]; kept: boolean }[] = []
+/** The requests named beside each stretch of the message; `spans` are never cut apart. */
+export function segmentsOf(
+  tokens: string[],
+  open: readonly Request[],
+  spans: readonly { start: number; end: number }[],
+) {
+  const segments: { from: number; to: number; ids: string[] }[] = []
   let from = 0
   let carried: string[] = []
   let previous: string[] = []
@@ -223,46 +219,68 @@ function written(message: string, open: readonly Request[]) {
     const text = tokens.slice(from, to).join(' ')
     const named = [...subjects(text, open).ids]
     const kept = isKept(text)
-    const has = list.some((a) => a.start >= from && a.start < to)
+    const has = spans.some((a) => a.start >= from && a.start < to)
     const ids = named.length ? [...new Set([...carried, ...named])] : previous
     if (!kept) {
       // «الشقة والفني ميزانيتهم»: names without a number wait for the one that follows
       carried = has ? [] : ids
       previous = ids
     }
-    segments.push({ from, to, ids, kept })
+    segments.push({ from, to, ids })
     from = to
   }
   tokens.forEach((token, i) => {
-    const inside = list.some((a) => i > a.start && i <= a.end)
+    const inside = spans.some((a) => i > a.start && i <= a.end)
     if (inside || i === from) return
     if (/^[.,،؛;!?؟۔।]$/.test(token) || and.has(token) || (/^و/.test(token) && !known(token)))
       if (!(token === 'و' && known(tokens[i + 1] ?? ''))) cut(i)
   })
   cut(tokens.length)
+  return (start: number) => segments.find((s) => start >= s.from && start < s.to)?.ids ?? []
+}
+
+export const offered = (tokens: string[], a: { end: number }, b: { start: number }) =>
+  tokens.slice(a.end + 1, b.start).some((t) => or.has(t))
+
+type Written = { amount: Amount; standing: 'old' | 'no' | undefined; owners: string[] }
+
+/** Each amount with the requests named beside it. Days and hours are not amounts. */
+function written(message: string, open: readonly Request[], today: string) {
+  const tokens = tokenize(message)
+  for (const { start, end } of moments(tokens, today))
+    for (let i = start; i <= end; i++)
+      if (/^\d/.test(tokens[i]!) || known(tokens[i]!)) tokens[i] = '#'
+  const list = amounts(tokens)
+  const owners = segmentsOf(tokens, open, list)
   const said: Written[] = list.map((amount) => ({
     amount,
     standing: standing(tokens, amount),
-    owners: segments.find((s) => amount.start >= s.from && amount.start < s.to)!.ids,
+    owners: owners(amount.start),
   }))
   const alternative = said.some((s, i) => {
     const next = said[i + 1]
-    return next && tokens.slice(s.amount.end + 1, next.amount.start).some((t) => or.has(t))
+    return next && offered(tokens, s.amount, next.amount)
   })
   return { tokens, said, alternative }
 }
 
-// «بعد ٣ ايام» counts from today; it is not the day of the month
-const later = new Set(fold('بعد خلال in after').split(' '))
 const phone = (token: string) => /^0\d{8,}$/.test(token)
 
-/** The text whose numbers this answer is allowed to use. */
-function source(message: string, history: readonly Said[], open: readonly Request[]) {
-  if (amounts(tokenize(message)).length) return message
+/**
+ * The text whose words this answer is allowed to use; `has` says whether a text carries the kind of
+ * value being checked.
+ */
+export function source(
+  message: string,
+  history: readonly Said[],
+  open: readonly Request[],
+  has: (text: string) => boolean,
+) {
+  if (has(message)) return message
   const last = history.at(-1)
   if (last?.role !== 'assistant' || !/[?؟]/.test(last.text)) return message
   const answer = tokenize(message)
-  // "Yes" takes the number we offered; naming the request takes the one the customer had written
+  // "Yes" takes the value we offered; naming the request takes the one the customer had written
   if (answer.some((t) => yes.has(t)) && !answer.some((t) => negators.has(t))) return last.text
   if (!subjects(fold(message), open).ids.size || isKept(fold(message))) return message
   const before = [...history].reverse().find((turn) => turn.role === 'user')
@@ -270,23 +288,28 @@ function source(message: string, history: readonly Said[], open: readonly Reques
 }
 
 /** A request left out by «ما عدا», «مو الفني» or «الفني لا» neither owns a number nor negates it. */
-function withoutExcluded(text: string, open: readonly Request[]) {
+export function withoutExcluded(text: string, open: readonly Request[]) {
   const drop = (match: string, noun: string) => (subjects(noun, open).ids.size ? ' , ' : match)
   return exceptions(fold(text))
     .rest.replace(/(?<![\p{L}])(?:مو|ليس|not)(?: the)? ([\p{L}\p{M}]+)/gu, drop)
     .replace(/([\p{L}\p{M}]+) (?:لا|خله|خلها)\s*$/u, drop)
 }
 
-/** True when a change carries a number the customer did not write for that request. */
+/**
+ * True when a change carries a number the customer did not write for that request. Days and hours
+ * are checked apart, in details.ts.
+ */
 export function misstatedValue(
   message: string,
   history: readonly Said[],
   open: readonly Request[],
   changes: readonly Change[],
+  now: string,
 ): boolean {
   if (!changes.length) return false
-  const text = withoutExcluded(source(message, history, open), open)
-  const { tokens, said, alternative } = written(text, open)
+  const hasAmount = (text: string) => amounts(tokenize(text)).length > 0
+  const text = withoutExcluded(source(message, history, open, hasAmount), open)
+  const { tokens, said, alternative } = written(text, open, todayIn(now))
   const good = said.filter((s) => s.standing !== 'no' && !phone(tokens[s.amount.start]!))
   const used = new Set<Written>()
   const bound = new Set(good.filter((s) => !s.standing).flatMap((s) => s.owners))
@@ -297,7 +320,8 @@ export function misstatedValue(
       bound.has(taskId) ? s.owners.includes(taskId) : !s.owners.length || bound.size === 0,
     )
     for (const [key, value] of Object.entries(constraints)) {
-      const parts = amounts(tokenize(String(value)))
+      if (isMoment(key, String(value))) continue
+      const parts = amounts(tokenize(digits(String(value))))
       const take = (number: number) => {
         const hit = mine.filter((s) => s.amount.value === number)
         hit.forEach((s) => used.add(s))
@@ -307,28 +331,10 @@ export function misstatedValue(
         parts.forEach((p) => take(p.value))
         continue
       }
-      if (!parts.length) continue
-      const clock = /^(\d{1,2}):(\d{2})/.exec(digits(String(value)))
-      const date = /^\d{4}-\d{2}-(\d{2})/.exec(digits(String(value)))
-      if (clock) {
-        const [hour, minutes] = [Number(clock[1]), Number(clock[2])]
-        const hours = [...take(hour), ...take(hour % 12), ...take((hour % 12) + 0.5)]
-        const spoken = minutes === 0 || take(minutes).length
-        const half = minutes === 30 && tokens.some((t) => part.has(t.replace(/^و/, '')))
-        if (!hours.length || !(spoken || half)) return true
-      } else if (date) {
-        // «بكره» leaves no number to check; a day the customer wrote must be the day saved
-        const days = mine.filter(
-          (s) =>
-            !s.standing && s.amount.value <= 31 && !later.has(tokens[s.amount.start - 1] ?? ''),
-        )
-        if (days.length && !take(Number(date[1])).length) return true
-      } else {
-        for (const { value: number } of parts) {
-          const hit = take(number)
-          // «من ٣٠ الى ٢٠»: the first is only right as one end of a range
-          if (!hit.some((s) => !s.standing || parts.length > 1)) return true
-        }
+      for (const { value: number } of parts) {
+        const hit = take(number)
+        // «من ٣٠ الى ٢٠»: the first is only right as one end of a range
+        if (!hit.some((s) => !s.standing || parts.length > 1)) return true
       }
     }
   }

@@ -1,10 +1,15 @@
 // TA-06: a change reaches only the open request the customer's words point at. Mocked model only.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import { createEngine } from './intelligence/core/engine.js'
 import { evalContext } from './intelligence/evaluations/shared.js'
+import { buildPrompt } from './intelligence/prompts/v1.js'
 import type { Task, TaskOp } from './intelligence/contracts/index.js'
 import { assist } from './wa/agents.js'
+
+// One clock for both paths: 01:25 on the 27th in Riyadh, still the 26th in UTC.
+const NOW = '2026-12-26T22:25:00Z'
+mock.timers.enable({ apis: ['Date'], now: Date.parse(NOW) })
 
 const message = (value: unknown) =>
   Response.json({
@@ -87,7 +92,7 @@ function engine(
   })({
     userId: 'self',
     message: text,
-    now: '2026-12-27T00:00:00Z',
+    now: NOW,
     tasks,
     history: history.map((h) => ({ role: h.role, text: h.content })),
   })
@@ -568,4 +573,260 @@ test('everyday ways of stating a limit, a count or a date are not refused', asyn
   await refused('خل موعد الفني يوم ٣', [set('t2', { date: '2027-01-04' })], { value: true })
   await applied('غير ميزانية كل الطلبات إلا الفني إلى ٣٠ ألف', [change('t1')])
   await refused('غير ميزانية كل الطلبات إلا الفني إلى ٣٠ ألف', both)
+})
+
+// ---- TA-08: hours, days and places ----
+
+const time = (value: string) => set('t2', { time: value })
+const date = (value: string) => set('t2', { date: value })
+const city = (value: string) => set('t1', { city: value })
+
+/** For each message: every good value is saved, every bad one is asked about. */
+async function judged(cases: [string, TaskOp[], TaskOp[]][], options: () => Options = () => ({})) {
+  for (const [text, good, bad] of cases) {
+    for (const op of good) await sets(text, [op], options())
+    for (const op of bad) await misstated(text, [op], options())
+  }
+}
+
+test('morning and afternoon are not interchangeable', async () => {
+  await judged([
+    [
+      'خل موعد الفني الساعة ٥ العصر',
+      [time('17:00'), time('٥ العصر'), time('5:00 PM')],
+      [
+        time('05:00'),
+        time('٥ الصبح'),
+        time('5'),
+        time('18:00'),
+        time('17:30'),
+        time('2026-12-27T17:00'),
+      ],
+    ],
+    ['خل موعد الفني الساعة ٥ الصباح', [time('05:00'), time('5 am')], [time('17:00')]],
+    ['خل موعد الفني الساعة خمسة العصر', [time('17:00')], [time('05:00')]],
+    ['خل موعد الفني الساعة ٥ ونص العصر', [time('17:30')], [time('17:00'), time('05:30')]],
+    ['خل موعد الفني الساعة ٥ إلا ربع العصر', [time('16:45')], [time('17:15')]],
+    ['خل موعد الفني ٨ بالليل', [time('20:00')], [time('08:00')]],
+    ['خل موعد الفني الساعة ١٧', [time('17:00')], [time('05:00')]],
+    ['مو ٥ الصبح، خل موعد الفني ٥ العصر', [time('17:00')], [time('05:00')]],
+    ['غير موعد الفني من ٣ العصر إلى ٥ العصر', [time('17:00')], [time('15:00')]],
+    ['خل موعد الفني العصر', [time('العصر')], [time('16:00'), time('الصبح')]],
+    ['خل موعد الفني الساعة ٥', [], [time('05:00'), time('17:00')]],
+    ['خل موعد الفني ٥ العصر أو ٦ العصر', [], [time('17:00')]],
+  ])
+  await judged(
+    [
+      ['make the technician time 5 pm', [time('17:00')], [time('05:00')]],
+      ['make the technician time 5 am', [time('05:00')], [time('17:00')]],
+    ],
+    () => ({ tasks: english(), language: 'en' }),
+  )
+  for (const [language, text, flat, tech, good, bad] of [
+    ['ur', 'ٹیکنیشن کا وقت شام 5 بجے کر دیں', 'کرائے کا اپارٹمنٹ', 'اے سی ٹیکنیشن', '17:00', '05:00'],
+    ['hi', 'टेक्नीशियन का समय सुबह 5 बजे कर दो', 'किराए का अपार्टमेंट', 'एसी टेक्नीशियन', '05:00', '17:00'],
+    [
+      'bn',
+      'টেকনিশিয়ানের সময় বিকাল ৫টায় করে দিন',
+      'ভাড়ার অ্যাপার্টমেন্ট',
+      'এসি টেকনিশিয়ান',
+      '17:00',
+      '05:00',
+    ],
+  ] as const)
+    await judged([[text, [time(good)], [time(bad)]]], () => ({
+      tasks: named(flat, tech)(),
+      language,
+    }))
+})
+
+test('the city written is the city saved', async () => {
+  await judged([
+    [
+      'غير مدينة الشقة إلى جدة',
+      [city('جدة'), city('Jeddah'), city('جده')],
+      [city('الدمام'), city('الرياض'), city('أبها')],
+    ],
+    ['غير مدينة الشقة إلى الدمام', [city('الدمام')], [city('جدة')]],
+    ['غير مدينة الشقة من الرياض إلى جدة', [city('جدة')], [city('الرياض')]],
+    ['خل مدينة الشقة جدة مو الدمام', [city('جدة')], [city('الدمام')]],
+    ['خل الشقة في جدة أو الدمام', [], [city('جدة'), city('الدمام')]],
+    ['غير مدينة الشقة', [], [city('جدة')]],
+    ['خل حي الشقة النرجس', [set('t1', { district: 'النرجس' })], [set('t1', { district: 'العليا' })]],
+  ])
+  await judged(
+    [['change the apartment city to Jeddah', [city('جدة'), city('Jeddah')], [city('Dammam')]]],
+    () => ({ tasks: english(), language: 'en' }),
+  )
+  for (const [language, text, flat, tech] of [
+    ['ur', 'اپارٹمنٹ کا شہر جدہ کر دیں', 'کرائے کا اپارٹمنٹ', 'اے سی ٹیکنیشن'],
+    ['hi', 'अपार्टमेंट का शहर जेद्दा कर दो', 'किराए का अपार्टमेंट', 'एसी टेक्नीशियन'],
+    ['bn', 'অ্যাপার্টমেন্টের শহর জেদ্দা করে দিন', 'ভাড়ার অ্যাপার্টমেন্ট', 'এসি টেকনিশিয়ান'],
+  ] as const)
+    await judged([[text, [city('جدة')], [city('الدمام')]]], () => ({
+      tasks: named(flat, tech)(),
+      language,
+    }))
+  await judged([['غير مدينة الكل إلا الفني إلى جدة', [city('جدة')], [city('الدمام')]]])
+  await misstated('خل الشقة في جدة والفني في الدمام', [
+    set('t1', { city: 'الدمام' }),
+    set('t2', { city: 'جدة' }),
+  ])
+})
+
+test('relative days are counted from today in Riyadh', async () => {
+  await judged([
+    [
+      'خل موعد الفني بكرة',
+      [date('2026-12-28'), date('بكرة'), date('غدا')],
+      [date('2027-01-14'), date('2026-12-27'), date('اليوم')],
+    ],
+    ['خل موعد الفني بعد بكرة', [date('2026-12-29')], [date('2026-12-28')]],
+    ['خل موعد الفني اليوم', [date('2026-12-27')], [date('2026-12-26'), date('2026-12-28')]],
+    ['خل موعد الفني يوم الخميس', [date('2026-12-31')], [date('2027-01-07')]],
+    ['خل موعد الفني يوم الاثنين', [date('2026-12-28')], [date('2027-01-04')]],
+    ['مو بكرة، خل موعد الفني بعد بكرة', [date('2026-12-29')], [date('2026-12-28')]],
+    ['خل موعد الفني يوم الأحد', [], [date('2026-12-27'), date('2027-01-03')]],
+    ['خل موعد الفني الأسبوع الجاي', [], [date('2027-01-03')]],
+    ['خل موعد الفني بكرة أو بعده', [], [date('2026-12-28')]],
+  ])
+  await judged(
+    [['move the technician appointment to tomorrow', [date('2026-12-28')], [date('2027-01-14')]]],
+    () => ({ tasks: english(), language: 'en' }),
+  )
+  for (const [language, text, flat, tech] of [
+    ['ur', 'ٹیکنیشن کا وقت کل کر دیں', 'کرائے کا اپارٹمنٹ', 'اے سی ٹیکنیشن'],
+    ['hi', 'टेक्नीशियन का समय कल कर दो', 'किराए का अपार्टमेंट', 'एसी टेक्नीशियन'],
+    ['bn', 'টেকনিশিয়ানের সময় আগামীকাল করে দিন', 'ভাড়ার অ্যাপার্টমেন্ট', 'এসি টেকনিশিয়ান'],
+  ] as const)
+    await judged([[text, [date('2026-12-28')], [date('2027-01-14')]]], () => ({
+      tasks: named(flat, tech)(),
+      language,
+    }))
+  // A day and an hour together: losing either one is not what was asked
+  const both = 'خل موعد الفني بكرة الساعة ٥ العصر'
+  await sets(both, [set('t2', { date: '2026-12-28', time: '17:00' })])
+  await sets(both, [time('2026-12-28T17:00')])
+  await misstated(both, [time('17:00')])
+  await misstated(both, [date('2026-12-28')])
+})
+
+test('a written date is accepted, another one is not', async () => {
+  await judged([
+    [
+      'خل موعد الفني يوم ٣ يناير ٢٠٢٧',
+      [date('2027-01-03'), date('3 يناير 2027')],
+      [date('2027-02-03'), date('2027-01-04'), date('2026-01-03')],
+    ],
+    ['خل موعد الفني ٣ يناير', [date('2027-01-03')], [date('2028-01-03')]],
+    ['خل موعد الفني 3/1/2027', [date('2027-01-03')], [date('2027-03-01')]],
+    ['خل موعد الفني يوم ٣', [date('2027-01-03')], [date('2027-02-03')]],
+    ['غير موعد الفني من يوم ٣ يناير إلى يوم ٥ يناير', [date('2027-01-05')], [date('2027-01-03')]],
+    ['خل موعد الفني ٣١ فبراير', [], [date('2027-02-28')]],
+  ])
+  await judged(
+    [['make the technician date 3 January 2027', [date('2027-01-03')], [date('2027-01-30')]]],
+    () => ({ tasks: english(), language: 'en' }),
+  )
+})
+
+test('the model is told today’s date in Riyadh', () => {
+  const { user } = buildPrompt({
+    userId: 'self',
+    message: 'بكرة',
+    now: NOW,
+    tasks: [],
+    history: [],
+  } as unknown as Parameters<typeof buildPrompt>[0])
+  assert.match(user, /"today":"2026-12-27"/)
+  assert.match(user, /"timezone":"Asia\/Riyadh"/)
+})
+
+const asking = (question: string, before: string) => ({
+  history: [
+    { role: 'user' as const, content: before },
+    { role: 'assistant' as const, content: question },
+  ],
+})
+
+test('answers to our own question carry the hour, day or city', async () => {
+  const hour = asking('الساعة ٥ الصبح أو العصر؟', 'خل موعد الفني الساعة ٥')
+  await sets('العصر', [time('17:00')], hour)
+  await misstated('العصر', [time('05:00')], hour)
+  await sets('بكرة', [date('2026-12-28')], asking('أي يوم تبي الفني؟', 'غير موعد الفني'))
+  const yes = asking('أغير مدينة الشقة إلى جدة؟', 'غير مدينة الشقة')
+  await sets('إيه', [city('جدة')], yes)
+  await misstated('لا', [city('جدة')], yes)
+  await misstated('إيه', [city('الدمام')], yes)
+})
+
+test('exceptions, negation and other requests in the same message', async () => {
+  await sets('خل موعد الكل إلا الشقة بكرة', [date('2026-12-28')])
+  await refused('خل موعد الكل إلا الشقة بكرة', [set('t1', { date: '2026-12-28' })])
+  await sets('بدل بكرة خل موعد الفني الخميس', [date('2026-12-31')])
+  await refused('لا تخلي موعد الفني بكرة', [date('2026-12-28')])
+  await sets('خل ميزانية الشقة ٣٠ ألف وموعد الفني ٥ العصر', [budget('t1', '30000'), time('17:00')])
+  await misstated('خل ميزانية الشقة ٣٠ ألف وموعد الفني ٥ العصر', [budget('t1', '30000'), time('05:00')])
+  await misstated('خل مدينة الشقة جدة وموعد الفني بكرة', [city('جدة'), date('2027-01-14')])
+  const plumber: TaskOp = { op: 'create', ref: 'p', goal: 'سباك', constraints: { date: '2026-12-31' } }
+  const after = (await engine('خل موعد الفني بكرة وأبي سباك الخميس', [date('2026-12-28'), plumber]))
+    .tasks
+  assert.equal(after.find((t) => t.id === 't2')?.constraints.date, '2026-12-28')
+  assert.equal(after.find((t) => t.id === 'new')?.constraints.date, '2026-12-31')
+})
+
+test('other clock, date and city writings', async () => {
+  await judged([
+    ['خل موعد الفني الساعة ٥:٣٠ العصر', [time('17:30')], [time('17:00'), time('05:30')]],
+    ['خل موعد الفني ١٢ الظهر', [time('12:00')], [time('00:00')]],
+    ['خل موعد الفني ١٢ بالليل', [time('00:00')], [time('12:00')]],
+    ['خل موعد الفني ٣/١', [date('2027-01-03')], [date('2027-03-01')]],
+    ['خل موعد الفني بكرة', [], [date('مرن'), time('مرن'), time('17:00')]],
+    ['خل موعد الفني الصبح', [time('الصبح')], [time('09:00'), time('العصر')]],
+    ['خل موعد الفني بعد أسبوع', [date('2027-01-03')], [date('2027-01-04')]],
+    ['غير المدينة للشقة إلى المدينة المنورة', [city('المدينة المنورة'), city('Madinah')], [city('جدة')]],
+    ['غير مدينة الشقة لجدة', [city('جدة')], [city('الدمام')]],
+    ['غير موعد الفني لبكرة', [date('2026-12-28')], [date('2027-01-14')]],
+    ['غير موعد الفني للخميس', [date('2026-12-31')], [date('2027-01-07')]],
+    // Saying nothing was saved is better than «تم» with nothing changed
+    ['غير مدينة الشقة إلى جدة', [], [set('t1', {})]],
+  ])
+  await judged([['move the technician appointment to next week', [], [date('2027-01-03')]]], () => ({
+    tasks: english(),
+    language: 'en',
+  }))
+  // A day already saved may be repeated with the new hour
+  const dated = () => {
+    const [flat, tech] = arabic()
+    return { tasks: [flat!, { ...tech!, constraints: { date: '2026-12-31' } }] }
+  }
+  await judged(
+    [['خل موعد الفني الساعة ٥ العصر', [time('2026-12-31T17:00')], [time('2027-01-01T17:00')]]],
+    dated,
+  )
+})
+
+test('greetings, request names and street names are not read as another day or city', async () => {
+  await judged([
+    ['صباح الخير، خل موعد الفني بكرة', [date('2026-12-28')], [date('2026-12-27')]],
+    ['مساء النور خل موعد الفني الساعة ٥ العصر', [time('17:00')], [time('05:00')]],
+    ['خل موعد فني اليوم بكرة', [date('2026-12-28')], [date('2026-12-27')]],
+    ['خل حي الشقة طريق مكة', [set('t1', { district: 'طريق مكة' })], [city('جدة')]],
+    ['خل موعد الفني بكرة واذا قريب من العصر احسن', [], [date('2027-01-14')]],
+  ])
+  await judged(
+    [
+      [
+        'good morning, move the technician appointment to tomorrow',
+        [date('2026-12-28')],
+        [date('2026-12-27')],
+      ],
+      ['I am moving the technician appointment to tomorrow', [date('2026-12-28')], [date('2027-01-14')]],
+    ],
+    () => ({ tasks: english(), language: 'en' }),
+  )
+  await sets('make the apartment on the 3rd floor', [set('t1', { floor: '3' })], {
+    tasks: english(),
+    language: 'en',
+  })
 })
