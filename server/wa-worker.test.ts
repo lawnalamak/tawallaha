@@ -989,3 +989,25 @@ test('through the Worker, changing or cancelling one request keeps the other int
   assert.deepEqual(changed[1], created[1])
   assert.deepEqual(left, [created[1]])
 })
+
+test('through the Worker, a failed cancellation changes nothing and says so', async (t) => {
+  const seen: string[][] = []
+  const { post, sent } = await harness(t, { ...settings, INTELLIGENCE: 'on' }, undefined, undefined, {
+    understand(message, tasks) {
+      seen.push(tasks.map((task) => task.goal))
+      if (message === 'طلبين')
+        return [
+          { op: 'create', ref: 'a', goal: 'شقة', constraints: {} },
+          { op: 'create', ref: 'b', goal: 'فني مكيف', constraints: {} },
+        ]
+      // Invalid output makes the module fail for this message.
+      return message === 'الغ الفني' ? [{ op: 'broken' }] : []
+    },
+  })
+  for (const [i, message] of ['طلبين', 'الغ الفني', 'وش الباقي'].entries()) {
+    await post([msg(first, 'wamid.' + i, message)])
+    await waitForCount(sent, i + 1)
+  }
+  assert.match(JSON.stringify(sent[1]), /ما غيّرت شي/)
+  assert.deepEqual(seen.at(-1), ['شقة', 'فني مكيف'])
+})
