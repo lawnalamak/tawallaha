@@ -1,5 +1,6 @@
 export { createEngine, type EngineOptions } from './core/engine.js'
 export { anthropicProvider } from './core/anthropic.js'
+export { openaiProvider } from './core/openai.js'
 export * from './contracts/index.js'
 export * from './matching/rank.js'
 export * from './negotiation/limits.js'

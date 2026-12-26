@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { anthropicProvider } from '../core/anthropic.js'
 import { createEngine } from '../core/engine.js'
+import { openaiProvider } from '../core/openai.js'
 import type { EngineInput, Task } from '../contracts/index.js'
 
 const NOW = '2026-12-26T12:00:00Z'
@@ -23,6 +24,9 @@ const rows = (file: string) =>
       return { file, category, variety, intent, message, op }
     })
 
+const providerFor =
+  process.env['INTELLIGENCE_EVAL_VENDOR'] === 'openai' ? openaiProvider : anthropicProvider
+
 const scenarios = [...rows('dev.txt'), ...rows('context.txt')]
 const apiKey = process.env['INTELLIGENCE_EVAL_KEY']
 const model = process.env['INTELLIGENCE_EVAL_MODEL']
@@ -32,7 +36,7 @@ if (!apiKey || !model) {
     `${scenarios.length} scenarios loaded. Model evaluation PENDING: set INTELLIGENCE_EVAL_KEY and INTELLIGENCE_EVAL_MODEL.`,
   )
 } else {
-  const handle = createEngine({ provider: anthropicProvider({ apiKey, model }), timeoutMs: 30_000 })
+  const handle = createEngine({ provider: providerFor({ apiKey, model }), timeoutMs: 30_000 })
   const totals = new Map<string, { pass: number; total: number }>()
   for (const s of scenarios) {
     const input: EngineInput = {
