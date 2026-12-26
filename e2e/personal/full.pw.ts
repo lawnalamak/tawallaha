@@ -45,6 +45,9 @@ test('رحلة كاملة: بريد، طلب ورد، مرفق، إعادة فت
     await page.getByRole('textbox', { name: 'رمز الدخول' }).fill(code)
     await page.getByRole('button', { name: 'دخول', exact: true }).click()
     await page.getByRole('button', { name: 'ابدأ الآن' }).click()
+    // الداخل من رابط مباشر يصل للرئيسية ولا يعود لشاشة الترحيب.
+    await expect(page).toHaveURL(/#\/$/)
+    await expect(page.locator('.welcome')).toHaveCount(0)
   }
   const said = (text: string) => page.locator('.messages').getByText(text)
   const send = async (text: string) => {

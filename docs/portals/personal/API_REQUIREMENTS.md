@@ -1,7 +1,8 @@
 # متطلبات الربط مع الخادم (للوكيل الرئيسي)
 
 المرجع الملزم للأشكال: `shared/contracts/personal/index.ts` (`PROTOCOL_VERSION = 1`).
-العميل: `src/portals/personal/data/http.ts`. **لا شيء من هذه المسارات موجود في الخادم حاليًا.**
+العميل: `src/portals/personal/data/http.ts`.
+التنفيذ: `server/personal/` (انظر «حالة التنفيذ» في آخر الملف). **لم يُنشر بعد.**
 
 ## عام
 - نفس نطاق التطبيق، تحت `/api/personal`، ويُبنى التطبيق بـ `VITE_PERSONAL_API=/api/personal`.
@@ -54,11 +55,23 @@
 - زر «افتح في واتساب» يرسل نصًا يبدأ برقم الطلب `ref`؛ على الخادم ربطه بالطلب.
 - محرك الذكاء هو من يكتشف اللغة واللهجة ويقرر إن كانت الرسالة طلبًا جديدًا أو تابعة (`requestId` تلميح).
 
-## يحتاج قرارًا أو خدمة جديدة (لم ننشئ شيئًا)
-- مزود بريد لرموز الدخول.
-- حساب مراجعة ثابت لمراجعي Google Play (بريد ورمز لا ينتهي لهذا الحساب وحده)، يضبطه مالك الخادم ولا يُكتب في المستودع.
-- ملف `/.well-known/assetlinks.json` ببصمة SHA-256 لشهادة توقيع Play، وصفحة التطبيق تحت `/app/`.
-- Web Push (مفاتيح VAPID) للتنبيه والتطبيق مغلق.
-- مزود SMS إن تعذر التحقق عبر واتساب.
-- تخزين خاص للمرفقات.
-- التذكيرات الحالية في `server/wa/tasks.ts` خلال ٢٣ ساعة فقط؛ التطبيق يسمح بأبعد ويتكرر.
+## حالة التنفيذ
+- **منفّذ ومختبر محليًا:** كل المسارات أعلاه، و`GET /api/personal/health`، و`POST /internal/whatsapp/verify`.
+- **غير منفّذ:** جسر المزودين (`PROVIDER_SECRET`)؛ لذلك لا تظهر عروض، ولا تُختلق.
+- **Web Push:** غير منفّذ؛ التذكير يظهر داخل محادثة التطبيق فقط.
+
+## النشر
+`npx wrangler deploy -c wrangler.personal.jsonc` من جذر المستودع، بحساب Cloudflare الذي فيه نطاق `tawallaha.com`.
+الخدمة `tawallaha-personal` تأخذ أربعة مسارات فقط ولا تغيّر `tawallaha-web` ولا خدمات واتساب.
+
+الأسرار يضعها المالك في لوحة Cloudflare (لا تُكتب في المستودع ولا المحادثة):
+
+| السر | الغرض |
+|---|---|
+| `RESEND_API_KEY` | مفتاح إرسال فقط من حساب Resend الذي يملك `tawallaha.com` |
+| `OPENAI_API_KEY` | ردود المساعد |
+| `REVIEW_EMAIL`، `REVIEW_CODE` | حساب مراجعي Google Play |
+| `PLAY_CERT_SHA256` | بصمة توقيع Play لملف `assetlinks.json` |
+| `WA_LINK_SECRET`، ومتغير `WA_NUMBER` | بعد تطبيق `wa-link.patch` لدى مالك واتساب |
+
+بعد النشر: `GET https://tawallaha.com/api/personal/health` يبيّن ما تفعّل (`email`، `ai`، `whatsapp`).

@@ -17,6 +17,12 @@ export const markWelcomed = () => {
   }
 }
 
+/** من دخل من رابط مباشر تخطّى الترحيب؛ لا نعيده إليه عند ذهابه للرئيسية. */
+export const goHome = () => {
+  markWelcomed()
+  go('/', true)
+}
+
 export function LanguageSelect() {
   const { t, chosen, setLang } = usePrefs()
   return (
@@ -192,7 +198,7 @@ export function LinkPhone() {
           )}
         </>
       )}
-      <button className="link" onClick={() => go('/', true)}>
+      <button className="link" onClick={goHome}>
         {t('skip')}
       </button>
     </Page>
@@ -216,7 +222,7 @@ export function SignedIn({ account }: { account: Account }) {
           </p>
         )}
         {account.hasWhatsAppHistory && <p>{t('welcomeBack')}</p>}
-        <button className="button" onClick={() => go('/', true)}>
+        <button className="button" onClick={goHome}>
           {t('startNow')}
         </button>
       </div>

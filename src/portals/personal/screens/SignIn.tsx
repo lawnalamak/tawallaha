@@ -6,10 +6,9 @@ import { GatewayError } from '../data/gateway'
 import { useStore } from '../data/store'
 import type { Key } from '../i18n'
 import { latinDigits } from '../lib/format'
-import { go } from '../lib/router'
 import { Page } from '../ui/common'
 import { usePrefs } from '../ui/prefs'
-import { SignedIn } from './Welcome'
+import { goHome, SignedIn } from './Welcome'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -159,7 +158,7 @@ export function SignIn() {
           </div>
         </form>
       )}
-      <button className="link" onClick={() => go('/', true)}>
+      <button className="link" onClick={goHome}>
         {t('guestContinue')}
       </button>
     </Page>
