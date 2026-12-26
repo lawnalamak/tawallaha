@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { anthropicProvider } from '../core/anthropic.js'
+import { evaluationConfig } from '../core/runtime.js'
 import { createEngine } from '../core/engine.js'
 import { openaiProvider } from '../core/openai.js'
 import type { EngineInput, Task } from '../contracts/index.js'
@@ -24,18 +25,16 @@ const rows = (file: string) =>
       return { file, category, variety, intent, message, op }
     })
 
-const providerFor =
-  process.env['INTELLIGENCE_EVAL_VENDOR'] === 'openai' ? openaiProvider : anthropicProvider
+const { vendor, apiKey, model } = evaluationConfig(process.env)
+const providerFor = vendor === 'openai' ? openaiProvider : anthropicProvider
 
 const scenarios = process.argv.includes('--heldout')
   ? rows('heldout.txt')
   : [...rows('dev.txt'), ...rows('context.txt')]
-const apiKey = process.env['INTELLIGENCE_EVAL_KEY']
-const model = process.env['INTELLIGENCE_EVAL_MODEL']
 
 if (!apiKey || !model) {
   console.log(
-    `${scenarios.length} scenarios loaded. Model evaluation PENDING: set INTELLIGENCE_EVAL_KEY and INTELLIGENCE_EVAL_MODEL.`,
+    `${scenarios.length} scenarios loaded. Model evaluation PENDING: no key/model available in this runtime.`,
   )
 } else {
   const handle = createEngine({ provider: providerFor({ apiKey, model }), timeoutMs: 30_000 })

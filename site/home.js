@@ -1,16 +1,3 @@
-// رقم تولاها العام بعد تفعيل الخدمة، بالصيغة الدولية دون علامة + أو مسافات.
-const whatsappNumber = ''
-
-if (/^[1-9]\d{7,14}$/.test(whatsappNumber)) {
-  const link = document.querySelector('[data-action]')
-  link.href = 'https://wa.me/' + whatsappNumber
-  link.querySelector('span').textContent = 'ابدأ على واتساب'
-  link.querySelector('use').setAttribute('href', '#whatsapp')
-  document.querySelector('[data-soon]').remove()
-  document.querySelector('[data-status]').textContent =
-    'اضغط «ابدأ على واتساب» وأرسل طلبك من رقمك مباشرة. ما تحتاج تحمّل تطبيق إضافي.'
-}
-
 const menu = document.querySelector('.menu')
 const nav = document.querySelector('nav')
 function setMenu(open) {

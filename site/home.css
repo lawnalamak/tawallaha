@@ -880,3 +880,16 @@ dialog .primary {
     animation: none !important;
   }
 }
+
+footer.wrap {
+  flex-wrap: wrap;
+  gap: 12px;
+  height: auto;
+  padding-block: 24px;
+}
+
+.partners-link{color:#174ed2;font-weight:600;padding:11px 16px;background:#edf4ff;border-radius:30px;white-space:nowrap}
+.partners-link:hover{background:#dfeaff}
+@media(min-width:861px) and (max-width:1120px){nav{gap:16px;font-size:14px}.brand{width:124px}.share,.partners-link{font-size:14px;padding:11px}}
+@media(max-width:860px){.partners-link{font-size:14px;margin-left:8px;padding:10px 14px}}
+@media(max-width:560px){.share{font-size:0;gap:0;padding:10px}.share .i{height:18px}.partners-link{font-size:13px;padding:10px 12px}}

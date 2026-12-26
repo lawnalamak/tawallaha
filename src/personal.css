@@ -1,0 +1,141 @@
+.personal {
+  min-height: 100dvh;
+  background: linear-gradient(180deg, #faf9ff, #f4f3fb);
+}
+.personal .wrap {
+  max-width: 940px;
+}
+.personal .bar {
+  justify-content: flex-start;
+}
+.trial {
+  font-size: 13px;
+  font-weight: 600;
+  color: #694db5;
+  border-radius: 20px;
+  background: #f2eeff;
+  padding: 4px 12px;
+}
+.personal .bar .link {
+  margin-inline-start: auto;
+}
+.personal .welcome {
+  margin-top: clamp(40px, 13vh, 145px);
+}
+.personal .hero:before {
+  background-position: left bottom 43px;
+}
+.personal .hero h1 {
+  font-size: clamp(28px, 3.6vw, 39px);
+}
+.personal .hero {
+  padding-bottom: 103px;
+}
+.personal .box textarea {
+  field-sizing: content;
+  min-height: 70px;
+  max-height: 180px;
+  height: auto;
+}
+.personal .box .primary {
+  border-radius: 15px;
+}
+.disclaimer {
+  text-align: center;
+  margin: 19px 0;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.personal .ongoing {
+  max-width: 760px;
+  margin-top: 0;
+  height: calc(100dvh - 84px);
+  display: flex;
+  flex-direction: column;
+}
+.ongoing .messages {
+  flex: 1;
+  overflow: auto;
+  padding: 24px 8px 6px;
+  gap: 21px;
+}
+.line {
+  display: flex;
+  gap: 9px;
+  align-items: flex-end;
+}
+.line p {
+  max-width: 82%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.95;
+  padding: 12px 20px;
+  border-radius: 21px;
+}
+.me {
+  justify-content: end;
+}
+.me p {
+  background: #5935c6;
+  color: white;
+  border-bottom-left-radius: 5px;
+}
+.assistant p {
+  background: white;
+  border: 1px solid var(--line);
+  border-bottom-right-radius: 5px;
+}
+.ongoing .box {
+  margin: 0;
+  padding: 14px 20px;
+}
+.ongoing .box textarea {
+  min-height: 36px;
+  max-height: 100px;
+}
+.ongoing .dock {
+  padding-top: 8px;
+}
+.ongoing .disclaimer {
+  margin: 10px 0;
+}
+@media (max-width: 740px) {
+  .personal .bar {
+    flex-wrap: nowrap;
+    height: 66px;
+    padding: 0;
+    gap: 8px;
+  }
+  .trial {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+  .personal .ongoing {
+    height: calc(100dvh - 68px);
+  }
+  .personal .hero {
+    padding-bottom: 140px;
+  }
+  .personal .hero:before {
+    background-position: left bottom 4px;
+  }
+  .personal .hero h1 {
+    font-size: clamp(23px, 6vw, 30px);
+  }
+  .personal .line p {
+    padding: 10px 14px;
+    font-size: 15px;
+  }
+  .personal .bar .link {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .ongoing .box {
+    padding: 10px;
+  }
+  .personal .messages {
+    padding-inline: 0;
+  }
+}
+.chat-line{display:block}
+.chat-line a{font-size:14px;color:var(--primary);font-weight:680;text-decoration:underline}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="انضم إلى شركاء تولاها مجانًا. عرّفنا بنشاطك ومدينتك وتلقّ طلبات تناسبك على واتساب."
+    />
+    <title>شركاء تولاها | تسجيل النشاط ودخول الشركاء</title>
+    <link rel="canonical" href="https://tawallaha.com/partners" />
+    <link rel="icon" href="/assets/icon.svg" />
+    <link rel="stylesheet" href="/home.css" />
+    <link rel="stylesheet" href="/partners.css" />
+    <script defer src="/partners.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar wrap">
+        <a class="brand" href="/" aria-label="تولاها، الرئيسية"><span></span></a>
+        <a class="back" href="/">العودة للرئيسية <span aria-hidden="true">←</span></a>
+      </div>
+    </header>
+    <main class="wrap portal">
+      <section class="pitch">
+        <div class="tag">
+          <img width="25" height="25" src="/assets/icon.svg" alt="" /> تولاها للشركاء
+        </div>
+        <h1>عندك خدمة؟<br /><em>خلّ الطلبات تجيك.</em></h1>
+        <p>
+          سواء عندك محل أو تعمل لحسابك، عرّفنا بخدمتك ومدينتك. إذا اختارك عميل، نرسل لك الطلب على واتساب
+          وترد بالسعر والوقت اللي يناسبك.
+        </p>
+        <aside>
+          <strong>مثال على طلب</strong>
+          <p>أحتاج فني تكييف في حي النرجس بالرياض، اليوم بعد العصر.</p>
+          <div><span>صيانة تكييف</span><span>الرياض</span></div>
+        </aside>
+      </section>
+      <section class="card" aria-label="بوابة الشركاء">
+        <div class="switch">
+          <a href="#join" aria-current="page">تسجيل جديد</a><a href="#login">دخول الشركاء</a>
+        </div>
+        <form
+          action="https://tawallaha-wa-pilot.lawnalamak.workers.dev/partners/access"
+          method="post"
+          autocomplete="on"
+        >
+          <input type="hidden" name="mode" value="join" />
+          <h2 id="heading">سجّل نشاطك مجانًا</h2>
+          <p id="help">نستخدم بريدك لتعريف الحساب ونتحقق من رقمك عبر واتساب.</p>
+          <fieldset class="create">
+            <label
+              >اسم النشاط أو اسمك<input
+                name="name"
+                autocomplete="organization"
+                required
+                maxlength="32"
+                placeholder="مثال معرض النور"
+            /></label>
+            <div class="two">
+              <label
+                >المدينة<input
+                  name="city"
+                  required
+                  autocomplete="address-level2"
+                  maxlength="32"
+                  placeholder="الرياض"
+              /></label>
+              <label
+                >الخدمة<input name="service" required maxlength="32" placeholder="صيانة مكيفات"
+              /></label>
+            </div>
+          </fieldset>
+          <label
+            >البريد الإلكتروني<input
+              name="email"
+              type="email"
+              dir="ltr"
+              maxlength="120"
+              required
+              autocomplete="email"
+              placeholder="name@example.com"
+          /></label>
+          <label
+            >رقم واتساب النشاط<input
+              name="phone"
+              type="tel"
+              dir="ltr"
+              maxlength="22"
+              required
+              autocomplete="tel"
+              placeholder="05X XXX XXXX"
+          /></label>
+          <label class="consent create"
+            ><input type="checkbox" name="save" value="yes" required /><span
+              >أوافق على حفظ ملف نشاطي وفق
+              <a href="/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a>. أقدر أحذفه من
+              حسابي.</span
+            ></label
+          >
+          <p id="error" role="alert"></p>
+          <button type="submit">متابعة للتحقق <span aria-hidden="true">←</span></button>
+          <small>بعد التحقق تختار متى تستقبل الطلبات. كل تفعيل يستمر ٦ ساعات وبحد أقصى ٥ دعوات.</small>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

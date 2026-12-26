@@ -1,0 +1,42 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>تولاها | متابعة التشغيل</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/status.js"></script>
+  </head>
+  <body>
+    <main>
+      <header><strong>تولّاها</strong><small>لوحة محلية · قراءة فقط</small></header>
+      <section>
+        <h1>حالة التشغيل</h1>
+        <p id="time" role="status">جارٍ فحص الخدمات…</p>
+      </section>
+      <article>
+        <h2>نشاط خادم واتساب خلال آخر ساعة</h2>
+        <div class="stats">
+          <div>طلبات الخادم<b id="total">—</b></div>
+          <div>أخطاء التنفيذ<b id="errors">—</b></div>
+          <div>فحوص الخدمة<b id="ratio">—</b></div>
+        </div>
+        <div id="chart" dir="ltr" aria-label="عدد الطلبات كل خمس دقائق"></div>
+        <div class="axis"><span>الآن</span><span>قبل ساعة</span></div>
+        <p>تشمل الطلبات فحوص الخادم وأحداث واتساب. لا يقيس هذا العدد تسليم الرسائل للأجهزة.</p>
+      </article>
+      <div class="grid">
+        <article>
+          <h2>الفحوص المباشرة</h2>
+          <ul id="checks"></ul>
+        </article>
+        <article>
+          <h2>الإصدارات النشطة</h2>
+          <ul id="versions"></ul>
+          <p>النسخة المعزولة مخصّصة للاختبار. لم يتحوّل إليها مسار رسائل ميتا.</p>
+        </article>
+      </div>
+      <footer>تتحدّث البيانات كل دقيقة أثناء فتح اللوحة. بيانات العملاء غير معروضة.</footer>
+    </main>
+  </body>
+</html>

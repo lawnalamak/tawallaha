@@ -1,0 +1,286 @@
+body {
+  background: linear-gradient(170deg, #f4faff, #eaf3ff);
+  min-height: 100vh;
+}
+.back,
+.tag,
+.switch,
+.consent,
+button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.back {
+  color: var(--blue);
+  font-size: 14px;
+}
+.portal {
+  display: grid;
+  grid-template-columns: 1fr minmax(420px, 510px);
+  align-items: center;
+  gap: 7%;
+  padding-block: clamp(24px, 4vw, 65px);
+}
+.pitch {
+  max-width: 510px;
+}
+.tag {
+  width: fit-content;
+  color: var(--blue);
+  font-weight: 600;
+}
+h1 {
+  font-size: clamp(36px, 4.1vw, 62px);
+  line-height: 1.4;
+  letter-spacing: normal;
+  margin: 18px 0;
+}
+em {
+  color: var(--blue);
+  font-style: normal;
+}
+.pitch > p {
+  font-size: 18px;
+  color: var(--muted);
+  line-height: 1.95;
+}
+aside,
+.card {
+  border-radius: 24px;
+  border: 1px solid #d9e7fb;
+  background: white;
+  box-shadow: 0 16px 48px #223f770a;
+}
+aside {
+  margin-top: 32px;
+  max-width: 405px;
+  padding: 23px 26px;
+  line-height: 1.8;
+}
+aside strong {
+  color: #15775c;
+  font-size: 14px;
+}
+aside p {
+  margin: 8px 0 14px;
+}
+aside span {
+  font-size: 13px;
+  border-radius: 50px;
+  background: #eef5ff;
+  color: #204da7;
+  padding: 5px 12px;
+  margin-left: 8px;
+}
+.card {
+  padding: clamp(20px, 2.4vw, 34px);
+  min-width: 0;
+}
+.switch {
+  background: #f1f5fb;
+  border-radius: 14px;
+  padding: 5px;
+  gap: 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--muted);
+}
+.switch a {
+  flex: 1;
+  padding: 12px 2px;
+}
+.switch a[aria-current] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 2px 6px #123a7b17;
+  border-radius: 11px;
+  font-weight: 600;
+}
+.card h2 {
+  font-size: 24px;
+  margin: 22px 0 5px;
+  line-height: 1.5;
+  text-align: right;
+}
+#help,
+small,
+.consent {
+  display: block;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-top: 15px;
+}
+input:not([type='checkbox']) {
+  display: block;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  border: 1px solid #cbd9eb;
+  border-radius: 12px;
+  padding: 11px 13px;
+  width: 100%;
+  height: 48px;
+  min-width: 0;
+  margin-top: 6px;
+  color: inherit;
+}
+input::placeholder {
+  color: #74859e;
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 12px;
+  min-width: 0;
+}
+.two label {
+  min-width: 0;
+}
+.consent {
+  display: flex;
+  align-items: flex-start;
+  font-weight: 400;
+}
+.consent input {
+  accent-color: var(--blue);
+  width: 18px;
+  height: 18px;
+  margin: 3px 0;
+  flex: none;
+}
+.consent a {
+  color: var(--blue);
+  text-decoration: underline;
+}
+button {
+  width: 100%;
+  background: var(--blue);
+  color: white;
+  min-height: 50px;
+  border-radius: 13px;
+  justify-content: center;
+  font-weight: 600;
+  margin: 18px 0 10px;
+}
+button:hover {
+  background: #153fb9;
+}
+button span {
+  font-size: 22px;
+}
+small {
+  text-align: center;
+}
+#error {
+  color: #ac2437;
+  font-size: 14px;
+  margin-top: 12px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 900px) {
+  .portal {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    max-width: 535px;
+  }
+  .card {
+    width: 100%;
+  }
+  .pitch {
+    max-width: none;
+    width: 100%;
+  }
+  .pitch > p {
+    font-size: 15px;
+  }
+  .tag {
+    font-size: 14px;
+  }
+  h1 {
+    font-size: 30px;
+    margin: 12px 0 5px;
+  }
+  h1 br {
+    display: none;
+  }
+  em:before {
+    content: ' ';
+  }
+  aside {
+    display: none;
+  }
+  .card h2 {
+    font-size: 21px;
+  }
+  .switch {
+    font-size: 14px;
+  }
+}
+@media (max-width: 400px) {
+  .card {
+    padding: 16px;
+  }
+  .portal {
+    width: 93%;
+  }
+  h1 {
+    font-size: 25px;
+  }
+  .pitch > p {
+    font-size: 14px;
+  }
+  .two {
+    gap: 8px;
+  }
+  .two input:not([type='checkbox']) {
+    padding: 7px;
+  }
+  .back {
+    font-size: 13px;
+  }
+}
+@media (max-width: 560px) {
+  .pitch h1 {
+    font-size: clamp(20px, 5.85vw, 28px);
+    margin: 8px 0 4px;
+  }
+  .pitch > p {
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .portal {
+    gap: 16px;
+    padding-top: 16px;
+  }
+  .card h2 {
+    margin: 15px 0 5px;
+  }
+  label {
+    margin-top: 12px;
+  }
+  .card input:not([type='checkbox']) {
+    height: 44px;
+  }
+  .card button {
+    margin: 12px 0 8px;
+  }
+  .pitch .tag {
+    display: none;
+  }
+}

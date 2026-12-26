@@ -1,0 +1,16 @@
+{
+  "name": "Tawallaha quote",
+  "type": "ai",
+  "description": "Use only the business representative's replies. Set confirmed true only after consent to processing, explicit confirmation of a single positive amount, unambiguous currency, total vs visit, time and permission to share. On uncertainty, missing terms, voicemail, wrong recipient, conflicting replies or refusal return confirmed false. Never invent values. Omit all identifiers and phone numbers.",
+  "schema": {
+    "type": "object",
+    "required": ["confirmed"],
+    "properties": {
+      "confirmed": {"type":"boolean"},
+      "price": {"type":"number", "description":"One stated price, not a range."},
+      "currency": {"type":"string", "description":"Explicitly confirmed three-letter ISO currency in uppercase."},
+      "kind": {"type":"string", "enum":["total","visit"]},
+      "slot": {"type":"string", "description":"Quoted availability in the speaker's language, up to 60 characters."}
+    }
+  }
+}

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 280" fill="none">
+  <defs>
+    <g id="palm" fill="currentColor">
+      <path d="M-3 0Q1-27-1-59Q6-43 5 0Z"/>
+      <path d="M0-55Q-18-67-32-45Q-18-53-11-52L-8-56L-8-53L0-55M0-54Q-19-60-20-31Q-17-39-12-42L-11-47L-10-44Z"/>
+      <path d="M0-53Q-3-76-26-70Q-17-69-14-64L-10-65L-11-63Z"/>
+      <path d="M0-53Q8-75 30-62Q21-64 15-60L11-62L12-59Z"/>
+      <path d="M0-54Q17-66 30-40L17-47L16-51L14-49Z"/>
+      <path d="M0-55Q20-55 12-31L6-44L6-48L4-46Z"/>
+    </g>
+    <g id="house" fill="currentColor">
+      <path d="M0 0v-42h6v-8h10v8h15v-27h8v-5h14v5h7v69Z"/>
+      <path stroke="white" opacity=".6" stroke-width="3" stroke-dasharray="4 5" d="M6-34h20m-20 9h20m12-34h18m-18 9h18m-18 9h18"/>
+    </g>
+    <g id="spire" fill="currentColor">
+      <path fill-rule="evenodd" d="M0 0L21-138h4L49 0ZM9-34H39L24-12ZM12-57H35L23-106Z"/>
+      <circle cx="23" cy="-70" r="9"/>
+      <path d="M23-168l2 32h-4zM5-39h38v4H5z"/>
+    </g>
+    <g id="tower" fill="currentColor">
+      <path fill-rule="evenodd" d="M0 0L5-161Q6-168 11-168H57Q62-168 63-161L68 0ZM10-163Q13-122 34-115Q55-122 58-163Z"/>
+      <path opacity=".35" fill="white" d="M57-166L51 0H67L62-161Z"/>
+    </g>
+  </defs>
+  <path fill="#dceeff" d="M0 180Q165 110 370 188T750 191Q1010 132 1180 184T1600 168V280H0Z"/>
+  <g color="#c9e2ff">
+    <use href="#house" transform="translate(10 205) scale(1.4)"/>
+    <use href="#house" transform="translate(165 197) scale(-1 1.5)"/>
+    <use href="#tower" transform="translate(184 208) scale(.94 1.08)"/>
+    <use href="#house" transform="translate(248 205) scale(.9 1.3)"/>
+    <use href="#house" transform="translate(331 220) scale(1.2 1.2)"/>
+    <use href="#house" transform="translate(656 214) scale(-1.2 1.15)"/>
+    <use href="#house" transform="translate(774 196) scale(-1.25 1.4)"/>
+    <use href="#spire" transform="translate(787 200) scale(.83 .92)"/>
+    <use href="#house" transform="translate(842 205) scale(1.06 .95)"/>
+    <use href="#house" transform="translate(1110 216) scale(-1.05 .84)"/>
+    <use href="#house" transform="translate(1350 221) scale(1.45 1)"/>
+    <use href="#house" transform="translate(1515 219) scale(-1.1 1.32)"/>
+    <path fill="currentColor" d="M0 191V76l40 20v95h32v-52h30v85h370v-57h59v50h77v-46h72v-61l26-26v114h225v-49h46v62h271v-44h46v-20h48v54h176v-80l31-33v112h12V116l39-24v188H0Z"/>
+  </g>
+  <path d="M0 188Q129 134 350 197T747 187T1150 205T1600 166V280H0Z" fill="#b6d8ff"/>
+  <g color="#a4cafa">
+    <use href="#palm" transform="translate(56 208) scale(-1.4 1.4)"/>
+    <use href="#palm" transform="translate(110 212) scale(.94)"/>
+    <use href="#palm" transform="translate(381 232) scale(.82)"/>
+    <use href="#palm" transform="translate(674 230) scale(-1.1 1.1)"/>
+    <use href="#palm" transform="translate(718 216) scale(.67)"/>
+    <use href="#palm" transform="translate(940 218) scale(1.17)"/>
+    <use href="#palm" transform="translate(1234 245) scale(-1 1)"/>
+    <use href="#palm" transform="translate(1466 223) scale(-1.23 1.23)"/>
+    <use href="#palm" transform="translate(1520 218) scale(1.82)"/>
+    <path fill="currentColor" d="M0 188Q168 166 340 209T738 201T1150 215T1600 193V280H0Z"/>
+  </g>
+  <path fill="white" d="M0 203Q190 190 365 226T768 214T1195 236T1600 208V280H0Z"/>
+</svg>

@@ -1,0 +1,169 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f2f6fc;
+  color: #112c4f;
+  font:
+    16px/1.6 system-ui,
+    Tahoma,
+    sans-serif;
+}
+main {
+  max-width: 990px;
+  margin: auto;
+  padding: 20px;
+}
+header,
+.axis,
+li,
+.stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+strong {
+  color: #2055e0;
+  font-size: 28px;
+}
+header small {
+  background: #e0ebff;
+  color: #1e4ecc;
+  padding: 5px 14px;
+  border-radius: 15px;
+}
+section {
+  margin: 18px 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 26px;
+}
+h2 {
+  font-size: 17px;
+}
+p,
+footer,
+.axis {
+  color: #506583;
+  font-size: 14px;
+}
+article {
+  border: 1px solid #dbe5f3;
+  border-radius: 19px;
+  padding: 22px;
+  background: white;
+}
+article p {
+  margin-top: 14px;
+}
+.stats {
+  margin-top: 18px;
+}
+.stats div {
+  flex: 1;
+  background: #f5f8ff;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: #506583;
+  font-size: 14px;
+}
+b {
+  display: block;
+  font-size: 28px;
+  direction: ltr;
+  text-align: right;
+  color: #174ccc;
+}
+#chart {
+  height: 92px;
+  align-items: end;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(12, 1fr);
+  margin-top: 16px;
+}
+.bar {
+  display: grid;
+  align-items: end;
+  text-align: center;
+  height: 100%;
+  color: #405778;
+  font-size: 13px;
+}
+.bar i {
+  display: block;
+  background: #3062dd;
+  border-radius: 6px 6px 0 0;
+  min-height: 2px;
+}
+.axis {
+  border-top: 1px solid #cbd7ec;
+  padding-top: 4px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 16px 0;
+}
+ul {
+  padding: 0;
+  margin: 12px 0 0;
+}
+li {
+  padding: 9px 0;
+  border-top: 1px solid #ecf1fa;
+}
+li span {
+  font-size: 14px;
+  color: #934119;
+}
+li .ok {
+  color: #087458;
+}
+code {
+  color: #244dad;
+  direction: ltr;
+  font-size: 14px;
+}
+footer {
+  text-align: center;
+}
+@media (max-width: 660px) {
+  main {
+    padding: 12px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  article {
+    padding: 15px;
+  }
+  .stats {
+    align-items: stretch;
+    gap: 5px;
+  }
+  .stats div {
+    font-size: 12px;
+    padding: 7px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  b {
+    font-size: 22px;
+  }
+  #chart {
+    gap: 4px;
+  }
+  li {
+    font-size: 14px;
+  }
+}

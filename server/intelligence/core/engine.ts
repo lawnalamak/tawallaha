@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { applyTaskOps } from '../context/tasks.js'
 import {
@@ -23,7 +22,11 @@ export interface EngineOptions {
 const schema = z.toJSONSchema(modelOutputSchema) as Record<string, unknown>
 
 /** One model call per message; at most one retry when the output is invalid or unsafe. */
-export function createEngine({ provider, timeoutMs = 15_000, newId = randomUUID }: EngineOptions) {
+export function createEngine({
+  provider,
+  timeoutMs = 15_000,
+  newId = () => crypto.randomUUID(),
+}: EngineOptions) {
   return async function handle(raw: EngineInput): Promise<EngineOutput> {
     const input = inputSchema.parse(raw)
     const prompt = buildPrompt(input)

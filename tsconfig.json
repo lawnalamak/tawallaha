@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target":"ES2022","lib":["ES2022","DOM","DOM.Iterable"],"module":"ESNext",
+    "moduleResolution":"Bundler","strict":true,"isolatedModules":true,
+    "noEmit":true,"jsx":"react-jsx","esModuleInterop":true,"skipLibCheck":true,
+    "noUnusedLocals":true,"noUnusedParameters":true
+  },
+  "exclude":["server/intelligence"],
+  "include":["server","shared","src","vite.config.ts","e2e","playwright.config.ts"]
+}

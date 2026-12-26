@@ -1,0 +1,41 @@
+{
+  "name": "tawallaha-wa-pilot",
+  "account_id": "66e01b0ec76d40bce69c033f00ef0f73",
+  "main": "server/wa/worker.ts",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CHATS",
+        "class_name": "PilotChat"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "PilotChat"
+      ]
+    }
+  ],
+  "vars": {
+    "WABA_ID": "1192964773235934",
+    "PHONE_ID": "1593082493881201",
+    "GRAPH_VERSION": "v24.0",
+    "OPENAI_MODEL": "gpt-4.1-mini",
+    "ENABLE_SEARCH": "on",
+    "TASKS_ORIGIN": "https://tawallaha-wa-pilot.lawnalamak.workers.dev",
+    "ENABLE_MEDIA": "on",
+    "PARTNER_NETWORK": "on",
+    "AUDIENCE": "public",
+    "PUBLIC_FROM": "2026-12-26T14:56:02Z",
+    "REPLY_MODE": "assistant",
+    "PILOT": "on"
+  }
+}

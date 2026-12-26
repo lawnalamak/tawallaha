@@ -1,0 +1,21 @@
+{
+  "name": "tawallaha-wa-stage",
+  "account_id": "15df3367034fd88059caf04758714436",
+  "main": "server/wa/stage.ts",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": {
+    "bindings": [{ "name": "CHATS", "class_name": "PilotChat" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PilotChat"] }],
+  "vars": {
+    "PILOT": "off",
+    "REPLY_MODE": "assistant",
+    "AUDIENCE": "allowlist",
+    "PARTNER_NETWORK": "off",
+    "ENABLE_MEDIA": "off",
+    "ENABLE_SEARCH": "off"
+  }
+}
