@@ -2,7 +2,7 @@
  * Sign-in by email. Proving the address signs in a linked member; otherwise it only proves who the
  * person is, and nothing is created until they register.
  */
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { PartnerError } from '../../../../shared/contracts/partner'
 import { useApp } from '../app/context'
 import { Button, Notice } from '../ui/core'
@@ -13,7 +13,13 @@ import { navigate } from '../app/router'
 type Flow =
   ({ stage: 'code' } & Pending) | { stage: 'register'; email: string; possibleDuplicate: boolean }
 
-export function EmailSignIn({ onSignedIn }: { onSignedIn: () => void }) {
+export function EmailSignIn({
+  email,
+  onSignedIn,
+}: {
+  email: RefObject<string>
+  onSignedIn: () => void
+}) {
   const { t, gateway } = useApp()
   const [flow, setFlow] = useStored<Flow>('email')
   const [notice, setNotice] = useState('')
@@ -82,6 +88,7 @@ export function EmailSignIn({ onSignedIn }: { onSignedIn: () => void }) {
       </div>
       {notice && <Notice tone="attention">{notice}</Notice>}
       <EmailForm
+        draft={email}
         send={(email) => gateway.emailStart(email)}
         onSent={(pending) => {
           setNotice('')

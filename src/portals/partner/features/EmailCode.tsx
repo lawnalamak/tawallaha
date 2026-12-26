@@ -1,5 +1,5 @@
 /** The email field and the code step, shared by sign-in and by linking an address in settings. */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import {
   CODE_LENGTH,
   PartnerError,
@@ -80,15 +80,18 @@ export function useStep() {
 }
 
 export function EmailForm({
+  draft,
   send,
   onSent,
 }: {
+  /** Holds what was typed for the other forms on the same screen. */
+  draft?: RefObject<string>
   send: (email: string) => Promise<EmailChallenge>
   onSent: (pending: Pending) => void
 }) {
   const { t } = useApp()
   const { busy, error, setError, run } = useStep()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(draft?.current ?? '')
   function submit(e: FormEvent) {
     e.preventDefault()
     const clean = email.trim().toLowerCase()
@@ -102,7 +105,10 @@ export function EmailForm({
           className="ltr"
           type="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            if (draft) draft.current = e.target.value
+            setEmail(e.target.value)
+          }}
           autoComplete="email"
           maxLength={120}
         />

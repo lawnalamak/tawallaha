@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { normalizePhone, validEmail, type Signup } from '../../../../shared/contracts/partner'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
 import { errorText, useApp } from '../app/context'
@@ -16,6 +16,9 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
   const tab = register ? 'register' : 'login'
   const method = byEmail ? '/email' : ''
   const heading = safeDestination(location.hash) ?? peekDestination()
+  // Each sign-in method has its own email box. What was typed follows the person between them,
+  // including keys that land before the screen has switched. Gone once someone is signed in.
+  const email = useRef('')
   return (
     <div className="auth">
       <div className="auth-story">
@@ -52,11 +55,11 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
           </a>
         </nav>
         {byEmail ? (
-          <EmailSignIn onSignedIn={onSignedIn} />
+          <EmailSignIn email={email} onSignedIn={onSignedIn} />
         ) : register ? (
-          <Register onSignedIn={onSignedIn} />
+          <Register email={email} onSignedIn={onSignedIn} />
         ) : (
-          <Login onSignedIn={onSignedIn} />
+          <Login email={email} onSignedIn={onSignedIn} />
         )}
         {simulator && <Demo byEmail={byEmail} onSignedIn={onSignedIn} />}
         <a className="small" href={PRIVACY_URL} target="_blank" rel="noreferrer">
@@ -83,16 +86,20 @@ function hidden(values: Record<string, string>) {
   form.submit()
 }
 
-function Register({ onSignedIn }: { onSignedIn: () => void }) {
+type FormProps = { email: RefObject<string>; onSignedIn: () => void }
+
+function Register({ email, onSignedIn }: FormProps) {
   const app = useApp()
   const { t, simulator } = app
-  const [values, setValues] = useState({ ...emptyProfile, email: '', phone: '' })
+  const [values, setValues] = useState({ ...emptyProfile, email: email.current, phone: '' })
   const [agree, setAgree] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [verify, setVerify] = useState<Signup | null>(null)
   const [busy, setBusy] = useState(false)
-  const set = (key: 'email' | 'phone') => (e: { target: { value: string } }) =>
+  const set = (key: 'email' | 'phone') => (e: { target: { value: string } }) => {
+    if (key === 'email') email.current = e.target.value
     setValues((v) => ({ ...v, [key]: e.target.value }))
+  }
 
   function check(): Errors {
     const found = profileErrors(t, values)
@@ -181,9 +188,9 @@ function Register({ onSignedIn }: { onSignedIn: () => void }) {
   )
 }
 
-function Login({ onSignedIn }: { onSignedIn: () => void }) {
+function Login({ email, onSignedIn }: FormProps) {
   const { t, simulator } = useApp()
-  const [values, setValues] = useState({ phone: '', email: '' })
+  const [values, setValues] = useState({ phone: '', email: email.current })
   const [errors, setErrors] = useState<Errors>({})
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -223,7 +230,10 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
             className="ltr"
             type="email"
             value={values.email}
-            onChange={(e) => setValues({ ...values, email: e.target.value })}
+            onChange={(e) => {
+              email.current = e.target.value
+              setValues({ ...values, email: e.target.value })
+            }}
             autoComplete="email"
             maxLength={120}
           />

@@ -1,6 +1,6 @@
 /** Email sign-in in the preview (simulated) build. No message is ever sent. */
 import { expect, type Page } from '@playwright/test'
-import { noSideScroll, press, signIn, test } from './helpers'
+import { noSideScroll, press, signIn, test, useEmail } from './helpers'
 
 const DEMO = 'owner@demo.example'
 const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'الرئيسية' })
@@ -9,11 +9,6 @@ const codeField = (page: Page) => page.getByLabel('رمز التحقق')
 const wrong = (code: string) => (code === '000000' ? '111111' : '000000')
 const arabic = (code: string) => code.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)])
 
-/** The phone form has an email box too, so wait for the email path before typing. */
-async function useEmail(page: Page) {
-  await page.getByRole('link', { name: 'البريد الإلكتروني', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'ادخل ببريدك' })).toBeVisible()
-}
 async function askCode(page: Page, email: string) {
   await page.getByLabel('البريد الإلكتروني').fill(email)
   await press(page, 'أرسل رمز التحقق')

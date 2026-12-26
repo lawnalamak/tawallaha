@@ -56,3 +56,9 @@ export async function sendOffer(page: Page, price: string, open = 'أرسل عر
   await press(page, 'أرسل العرض')
   await expect(page.locator('#next-step')).toBeVisible()
 }
+
+/** The phone form has an email box too, so wait for the email path before typing. */
+export async function useEmail(page: Page) {
+  await page.getByRole('link', { name: 'البريد الإلكتروني', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'ادخل ببريدك' })).toBeVisible()
+}

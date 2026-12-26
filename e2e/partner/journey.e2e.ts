@@ -4,7 +4,7 @@
  */
 import { expect, test as base, type Page } from '@playwright/test'
 import { DEMO_INVITE, DEMO_INVITE_EXPIRED } from '../../src/portals/partner/data/simulator/gateway'
-import { noSideScroll, press, sendOffer } from './helpers'
+import { noSideScroll, press, sendOffer, useEmail } from './helpers'
 import { localServer, type LocalServer } from './local-server'
 
 const WHATSAPP_PAGE = 'https://tawallaha-wa-pilot.lawnalamak.workers.dev/**'
@@ -42,7 +42,7 @@ const title = (page: Page) => page.getByRole('heading', { level: 1 })
 const unconfirmed = (page: Page) => page.getByRole('heading', { name: 'لم نتأكد من وصول عرضك' })
 
 async function byEmail(page: Page, server: LocalServer) {
-  await page.getByRole('link', { name: 'البريد الإلكتروني' }).click()
+  await useEmail(page)
   await page.getByLabel('البريد الإلكتروني').fill('owner@demo.example')
   await press(page, 'أرسل رمز التحقق')
   await expect(page.getByRole('heading', { name: 'أدخل الرمز' })).toBeVisible()
@@ -272,4 +272,67 @@ test('cancelling an unconfirmed attempt brings the offer button back', async ({ 
   await expect(unconfirmed(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'راجع قبل الإرسال' })).toBeVisible()
   expect((await server.request('biz_a', id)).offers).toHaveLength(0)
+})
+
+const emailBox = (page: Page) => page.getByLabel('البريد الإلكتروني')
+const emailPath = (page: Page) => page.getByRole('link', { name: 'البريد الإلكتروني', exact: true })
+
+/**
+ * The address changes on the click, the screen follows on `hashchange`. Holding that event back
+ * makes a slow device's ordering happen every time: typing lands on the screen being left.
+ */
+const slowScreenSwitch = (page: Page) =>
+  page.addInitScript(() => {
+    const add = window.addEventListener.bind(window)
+    window.addEventListener = ((type: string, on: (e: Event) => void, options?: boolean) =>
+      add(
+        type,
+        type === 'hashchange' ? (e: Event) => void setTimeout(() => on(e), 300) : on,
+        options,
+      )) as typeof window.addEventListener
+  })
+
+test('the email typed before changing the sign-in method is kept', async ({ page, server }) => {
+  await page.goto(`${server.url}/#/login`)
+  await emailBox(page).fill('owner@demo.example')
+  await emailPath(page).click()
+  await expect(page.getByRole('heading', { name: 'ادخل ببريدك' })).toBeVisible()
+  await expect(emailBox(page)).toHaveValue('owner@demo.example')
+})
+
+test('email typed before the screen has switched still asks for a code', async ({ page, server }) => {
+  const id = await onRequest(page, server)
+  const asked = server.codes.length
+  await slowScreenSwitch(page)
+  server.endSessions()
+  await page.reload()
+  await emailPath(page).click()
+  await emailBox(page).fill('owner@demo.example')
+  await press(page, 'أرسل رمز التحقق')
+  await expect(page.getByRole('heading', { name: 'أدخل الرمز' })).toBeVisible()
+  expect(server.codes).toHaveLength(asked + 1)
+  await page.getByLabel('رمز التحقق').fill(server.codes.at(-1)!)
+  await press(page, 'تأكيد الرمز')
+  await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)
+  await expect(page.locator('#next-step')).toBeVisible()
+})
+
+test('after a timeout, another account does not see the request', async ({ page, server }) => {
+  await onRequest(page, server)
+  const request = (await title(page).textContent())!
+  server.endSessions()
+  await page.reload()
+  await expect(emailPath(page)).toBeVisible()
+  await page.goto(server.whatsappLink('biz_b'))
+  await expect(page.getByText(/غير موجود/).first()).toBeVisible()
+  await expect(page.getByText(request)).toHaveCount(0)
+})
+
+test('nothing typed at sign-in is left for the next person', async ({ page, server }) => {
+  await onRequest(page, server)
+  await page.getByRole('button', { name: 'تسجيل الخروج' }).filter({ visible: true }).click()
+  await expect(emailBox(page)).toHaveValue('')
+  await emailPath(page).click()
+  await expect(page.getByRole('heading', { name: 'ادخل ببريدك' })).toBeVisible()
+  await expect(emailBox(page)).toHaveValue('')
 })
