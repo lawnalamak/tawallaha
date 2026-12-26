@@ -148,7 +148,8 @@ export function client(mf: Miniflare, ip = '203.0.113.' + Math.floor(Math.random
     body?: unknown,
     headers: Record<string, string> = {},
   ) {
-    const form = body instanceof FormData
+    // Miniflare يحمل undici خاصًا به، فيُحوَّل النموذج إلى بايتات بترويسته.
+    const form = body instanceof FormData ? new Response(body) : null
     const response = await mf.dispatchFetch(ORIGIN + '/api/personal' + path, {
       method,
       headers: {
@@ -156,10 +157,11 @@ export function client(mf: Miniflare, ip = '203.0.113.' + Math.floor(Math.random
         'cf-connecting-ip': ip,
         ...(account ? { 'x-tawallaha-account': account } : {}),
         ...(jar.size ? { cookie: [...jar].map(([k, v]) => k + '=' + v).join('; ') } : {}),
+        ...(form ? { 'content-type': form.headers.get('content-type')! } : {}),
         ...(body !== undefined && !form ? { 'content-type': 'application/json' } : {}),
         ...headers,
       },
-      body: body === undefined ? undefined : form ? (body as any) : JSON.stringify(body),
+      body: form ? await form.arrayBuffer() : body === undefined ? undefined : JSON.stringify(body),
     })
     for (const cookie of response.headers.getSetCookie()) {
       const [pair] = cookie.split(';')

@@ -47,7 +47,7 @@ export type State = {
   refs?: number
   sent?: number[]
 }
-export type Job = { id: string; text: string; requestId?: string; attempts: number }
+export type Job = { id: string; text: string; requestId?: string; attempts: number; files?: string[] }
 
 export const emptyState = (): State => ({
   revision: 0,

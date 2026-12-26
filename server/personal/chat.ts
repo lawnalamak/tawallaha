@@ -4,6 +4,8 @@ import type { Task } from '../intelligence/contracts/index.js'
 import { think, type Thought } from './brain.js'
 import { textFor } from './copy.js'
 import type { Env, Storage } from './env.js'
+import { readFile } from './files.js'
+import { describe } from './media.js'
 import { append, createRequest, event, messages, now } from './records.js'
 import type { Job, State } from './state.js'
 
@@ -27,14 +29,15 @@ export async function prepare(db: Storage, state: State, job: Job) {
   const all = (await messages(db, 30)).map(([, m]) => m)
   const at = all.findIndex((m) => m.id === job.id)
   const history = (at < 0 ? all : all.slice(0, at))
-    .filter((m) => m.from !== 'system' && m.text)
+    .filter((m) => m.from !== 'system' && (m.context ?? m.text))
     .slice(-7)
     .map((m) => ({
       role: m.from === 'me' ? ('user' as const) : ('assistant' as const),
-      content: m.text,
+      content: m.context ?? m.text,
     }))
   return {
     text: job.text,
+    files: job.files ?? [],
     history,
     memory: state.preferences.memoryEnabled
       ? state.memory
@@ -47,9 +50,20 @@ export async function prepare(db: Storage, state: State, job: Job) {
   }
 }
 
-export async function answer(env: Env, input: Awaited<ReturnType<typeof prepare>>) {
+export async function answer(env: Env, db: Storage, input: Awaited<ReturnType<typeof prepare>>) {
   if (!env.OPENAI_API_KEY || !env.OPENAI_MODEL) return 'disabled' as const
-  return think(env, input)
+  let text = input.text
+  try {
+    for (const id of input.files.slice(0, 4)) {
+      const file = await readFile(db, id)
+      if (file) text = [text, await describe(env, file.meta, file.bytes)].filter(Boolean).join('\n')
+    }
+  } catch {
+    return { ok: false as const }
+  }
+  text = text.slice(0, 4000)
+  const thought = await think(env, { ...input, text })
+  return thought.ok && input.files.length ? { ...thought, context: text } : thought
 }
 
 /**
@@ -61,7 +75,7 @@ export async function settle(
   state: State,
   job: Job,
   sent: Task[],
-  thought: Thought | 'disabled',
+  thought: (Thought & { context?: string }) | 'disabled',
 ): Promise<boolean> {
   const copy = textFor(state.language, job.text)
   if (thought === 'disabled' || !thought.ok) {
@@ -132,10 +146,15 @@ export async function settle(
     cards.push({ type: 'results', ref: focus.id })
   }
 
-  // تُربط رسالة المستخدم بالطلب الذي فُهم منها.
-  if (focus) {
+  // تُربط رسالة المستخدم بالطلب الذي فُهم منها، ويُحفظ ما قُرئ من مرفقاتها للسياق.
+  if (focus || thought.context) {
     const mine = (await messages(db, 30)).find(([, m]) => m.id === job.id)
-    if (mine) await db.put(mine[0], { ...mine[1], requestId: focus.id })
+    if (mine)
+      await db.put(mine[0], {
+        ...mine[1],
+        ...(focus ? { requestId: focus.id } : {}),
+        ...(thought.context ? { context: thought.context } : {}),
+      })
   }
   await append(
     db,

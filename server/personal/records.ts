@@ -11,12 +11,15 @@ import type { State } from './state.js'
 export const now = () => new Date().toISOString()
 const key = (seq: number) => 'm:' + String(seq).padStart(12, '0')
 
+/** context: ما يفهمه المساعد من الرسالة (نص صوت أو وصف صورة)، ولا يُرسل للتطبيق. */
+export type StoredMessage = Message & { context?: string }
+
 export async function append(db: Storage, state: State, message: Message) {
   await db.put(key(++state.seq), message)
 }
 
 export async function messages(db: Storage, limit: number) {
-  const stored = await db.list<Message>({ prefix: 'm:', reverse: true, limit })
+  const stored = await db.list<StoredMessage>({ prefix: 'm:', reverse: true, limit })
   return [...stored].reverse()
 }
 

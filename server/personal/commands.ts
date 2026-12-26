@@ -1,6 +1,7 @@
 /** أوامر التطبيق. كل أمر يعدّل حالة صاحب الجلسة فقط، وما لا يوجد يُرفض. */
-import type { Command, Message } from '../../shared/contracts/personal/index.js'
+import type { Attachment, Command, Message } from '../../shared/contracts/personal/index.js'
 import type { Storage } from './env.js'
+import { fileMeta, stored } from './files.js'
 import { append, event, messages, now } from './records.js'
 import type { Profile, State } from './state.js'
 
@@ -42,12 +43,18 @@ async function send(context: Context, command: Extract<Command, { type: 'message
   state.sent.push(at)
   if (command.requestId) find(state.requests, command.requestId)
 
-  const attachments = command.attachments.map((attachment) => {
-    // المرفقات المرفوعة تحتاج رفعًا سابقًا؛ الموقع والرابط بيانات بحتة.
-    if (attachment.kind !== 'location' && attachment.kind !== 'link')
-      throw new Rejected('unknown_attachment')
-    return attachment
-  })
+  const attachments: Attachment[] = []
+  const files: string[] = []
+  for (const item of command.attachments) {
+    // الموقع والرابط بيانات بحتة؛ غيرهما يجب أن يكون مرفوعًا لهذا الحساب.
+    if (item.kind === 'location' || item.kind === 'link') attachments.push(item)
+    else {
+      const meta = await fileMeta(db, item.id)
+      if (!meta) throw new Rejected('unknown_attachment')
+      attachments.push(stored(item.id, meta, item))
+      files.push(item.id)
+    }
+  }
   const message: Message = {
     id: command.id,
     from: 'me',
@@ -61,14 +68,19 @@ async function send(context: Context, command: Extract<Command, { type: 'message
     ...(command.replyTo ? { replyTo: command.replyTo } : {}),
   }
   await append(db, state, message)
-  const extras = attachments.map((a) =>
-    a.kind === 'location' ? `[موقع: ${a.lat},${a.lng}]` : `[رابط: ${a.url}]`,
+  const extras = attachments.flatMap((a) =>
+    a.kind === 'location'
+      ? [`[موقع: ${a.lat},${a.lng}]`]
+      : a.kind === 'link'
+        ? [`[رابط: ${a.url}]`]
+        : [],
   )
   state.queue.push({
     id: command.id,
     text: [text, ...extras].filter(Boolean).join('\n').slice(0, 4000),
     requestId: command.requestId,
     attempts: 0,
+    ...(files.length ? { files } : {}),
   })
 }
 

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { commandSchema } from '../../shared/contracts/personal/index.js'
 import { PersonalAccount } from './account.js'
 import { ask, empty, fail, json, sha256, type Env } from './env.js'
+import { FILE_LIMIT } from './files.js'
 import { PersonalGate } from './gate.js'
 import { canMail, sendCode } from './mail.js'
 
@@ -169,6 +170,32 @@ async function inAccount(env: Env, request: Request, op: string, extra: object =
   )
 }
 
+async function upload(env: Env, request: Request) {
+  const who = session(request)
+  if (!who) return fail(401, 'auth')
+  if (Number(request.headers.get('content-length') ?? 0) > FILE_LIMIT + 64_000)
+    return fail(413, 'too_large')
+  const form = await request.formData().catch(() => null)
+  const id = form?.get('id')
+  const file = form?.get('file')
+  if (typeof id !== 'string' || !file || typeof file === 'string') return fail(400, 'invalid')
+  if (!/^[\w-]{8,64}$/.test(id)) return fail(400, 'invalid')
+  if (file.size > FILE_LIMIT) return fail(413, 'too_large')
+  return env.ACCOUNTS.get(env.ACCOUNTS.idFromName(who.account)).fetch(
+    new Request('https://do/upload', {
+      method: 'POST',
+      headers: {
+        'x-secret': who.secret,
+        'x-account': encodeURIComponent(request.headers.get('x-tawallaha-account') ?? ''),
+        'x-id': id,
+        'x-name': encodeURIComponent(file.name),
+        'x-mime': encodeURIComponent(file.type),
+      },
+      body: await file.arrayBuffer(),
+    }),
+  )
+}
+
 async function api(env: Env, request: Request, path: string): Promise<Response> {
   const method = request.method
   if (method !== 'GET') {
@@ -180,8 +207,12 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
     )
       return fail(403, 'forbidden')
   }
+  if (method === 'GET' && path.startsWith('/files/'))
+    return inAccount(env, request, 'file', { id: path.slice('/files/'.length) })
   const route = method + ' ' + path
   switch (route) {
+    case 'POST /attachments':
+      return upload(env, request)
     case 'POST /commands': {
       if (!session(request)) return fail(401, 'auth')
       const command = await body(request, commandSchema)

@@ -8,6 +8,7 @@ import {
 import { answer, prepare, settle } from './chat.js'
 import { apply, Rejected, type Context, type Report } from './commands.js'
 import { ask, empty, fail, json, random, same, sha256, type DoState, type Env } from './env.js'
+import { saveFile, serveFile } from './files.js'
 import { canMail, sendMail } from './mail.js'
 import { messages } from './records.js'
 import { fire, nextDue } from './reminders.js'
@@ -28,7 +29,12 @@ export class PersonalAccount {
 
   async fetch(request: Request) {
     const op = new URL(request.url).pathname.slice(1)
-    const body = (await request.json()) as any
+    // رفع الملف بايتات خام، وبياناته في ترويسات داخلية.
+    const header = (name: string) => decodeURIComponent(request.headers.get('x-' + name) ?? '')
+    const bytes = op === 'upload' ? new Uint8Array(await request.arrayBuffer()) : null
+    const body = bytes
+      ? { secret: header('secret'), account: header('account') }
+      : ((await request.json()) as any)
     if (op === 'open') return this.open(body)
 
     // البصمة قبل القراءة، حتى لا يتداخل طلب آخر بين القراءة والكتابة.
@@ -48,6 +54,11 @@ export class PersonalAccount {
         }
         return json(await this.snapshot(profile, state, session.id))
       }
+      case 'upload':
+        if (body.account !== profile.id) return fail(409, 'identity')
+        return saveFile(this.db, header('id'), header('name'), header('mime'), bytes!)
+      case 'file':
+        return serveFile(this.db, String(body.id))
       case 'command':
         if (body.account !== profile.id) return fail(409, 'identity')
         return this.command(profile, state, session.id, body.command as Command)
@@ -116,7 +127,7 @@ export class PersonalAccount {
     const job = state.queue[0]
     if (job) {
       const input = await prepare(this.db, state, job)
-      const thought = await answer(this.env, input)
+      const thought = await answer(this.env, this.db, input)
       // أثناء انتظار النموذج قد يُحذف الحساب أو تتغير حالته.
       state = await this.db.get<State>('state')
       if (!state) return
@@ -170,7 +181,7 @@ export class PersonalAccount {
       protocol: PROTOCOL_VERSION,
       revision: state.revision,
       account: publicAccount(profile),
-      messages: stored.map(([, message]) => message),
+      messages: stored.map(([, { context: _, ...message }]) => message),
       requests: state.requests,
       results: state.results,
       offers: state.offers.map((o) =>
