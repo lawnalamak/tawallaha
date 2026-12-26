@@ -89,15 +89,17 @@ export function Composer({ onSent }: { onSent?: () => void }) {
     sending.current = true
     setBusy(true)
     try {
-      const result = await send({
-        type: 'message.send',
-        text: current.text.trim(),
-        attachments: current.attachments,
-        requestId,
-        replyTo: current.replyTo,
-      })
-      // الرسالة صارت في صندوق الإرسال حتى لو لم تصل، فلا تضيع ولا تتكرر.
-      setDraft(() => EMPTY_DRAFT)
+      const result = await send(
+        {
+          type: 'message.send',
+          text: current.text.trim(),
+          attachments: current.attachments,
+          requestId,
+          replyTo: current.replyTo,
+        },
+        // تُفرَّغ المسودة حين تصير الرسالة في صندوق الإرسال، فلا تضيع ولا تتكرر.
+        () => setDraft(() => EMPTY_DRAFT),
+      )
       if (result === 'queued' && !navigator.onLine) toast('offline')
       if (result === 'rejected') toast('errRejected')
       onSent?.()

@@ -28,7 +28,8 @@ type Store = {
   unclaimed: { id: string; text: string }[]
   claim(): Promise<void>
   dropUnclaimed(): Promise<void>
-  send(command: CommandInput): Promise<SendResult>
+  /** onSaved: الرسالة كُتبت في صندوق الإرسال، ولو لم تصل الخادم بعد. */
+  send(command: CommandInput, onSaved?: () => void): Promise<SendResult>
   apply(snapshot: Snapshot): void
   reload(): Promise<void>
   retry(id: string): Promise<void>
@@ -63,8 +64,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
 
   const persist = useCallback(async (next: Queued[]) => {
     queueRef.current = next
-    setQueue(next)
     await idb.set('outbox', next)
+    // لا تُعرض «محفوظة» قبل أن تُكتب فعلًا؛ وإلا ضاعت بإغلاق التطبيق في تلك اللحظة.
+    setQueue(queueRef.current)
   }, [])
 
   /** يقرأ صندوق الإرسال وآخر هوية مرة واحدة قبل أي كتابة. */
@@ -192,13 +194,14 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   }, [gateway, reload])
 
   const send = useCallback(
-    async (input: CommandInput): Promise<SendResult> => {
+    async (input: CommandInput, onSaved?: () => void): Promise<SendResult> => {
       const command = { ...input, id: crypto.randomUUID() } as Command
       await hydrate()
       if (command.type === 'message.send') {
         // ما يُكتب بعد انتهاء الجلسة لا يُنسب لأي حساب حتى يؤكده صاحبه.
         const owner = authLost.current ? undefined : (identityRef.current ?? undefined)
         await persist([...queueRef.current, { ...command, owner, at: new Date().toISOString() }])
+        onSaved?.()
         await flush()
         const left = queueRef.current.find((q) => q.id === command.id)
         return !left ? 'ok' : left.failed ? 'rejected' : 'queued'

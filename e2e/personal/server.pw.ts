@@ -22,7 +22,7 @@ const empty = (): Snapshot => ({
 })
 
 /** لكل حساب لقطته ورسائله المستلمة، والجلسة واحدة كما في الكوكي. */
-async function server(page: Page, options: { session: string | null; fail?: number }) {
+async function server(page: Page, options: { session: string | null; fail?: number; hang?: boolean }) {
   const snapshots = new Map<string, Snapshot>()
   const account = (id: string, extra: object) => {
     let snapshot = snapshots.get(id)
@@ -90,6 +90,7 @@ async function server(page: Page, options: { session: string | null; fail?: numb
     if (!state.session) return route.fulfill({ status: 401, json: {} })
     const snapshot = snapshots.get(state.session)!
     if (path === '/commands') {
+      if (state.hang) return
       if (request.headers()['x-tawallaha-account'] !== state.session)
         return route.fulfill({ status: 409, json: {} })
       if (state.fail) return route.fulfill({ status: state.fail, json: {} })
@@ -162,6 +163,44 @@ test('خطأ مؤقت يبقي الرسالة، والرفض يعرض إعادة
   await expect.poll(() => api.received.length).toBe(1)
   await expect(page.getByText('لم تُرسل')).toHaveCount(0)
   await expect(page.locator('.message.mine')).toHaveCount(1)
+})
+
+/** يؤخر اكتمال كتابة صندوق الإرسال، كقرص جهاز بطيء. */
+const slowDisk = (page: Page, ms: number) =>
+  page.addInitScript((ms) => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      const request = put.call(this, value, key)
+      if (key === 'outbox') {
+        const until = Date.now() + ms
+        const hold = () => {
+          if (Date.now() < until) this.get('outbox').onsuccess = hold
+        }
+        hold()
+      }
+      return request
+    }
+  }, ms)
+
+test('ما يظهر أنه محفوظ يبقى ولو أعيد تحميل الصفحة فورًا', async ({ page }) => {
+  await slowDisk(page, 1500)
+  await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'أبي نجار')
+  await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.message.mine')).toContainText('أبي نجار')
+})
+
+test('إغلاق التطبيق أثناء الإرسال لا يترك نسخة في مربع الكتابة فتُرسل مرتين', async ({ page }) => {
+  await server(page, { session: 'a', hang: true })
+  await page.goto('/#/chat')
+  await write(page, 'أبي دهان')
+  await expect(page.locator('.message.mine')).toContainText('أبي دهان')
+  await expect(box(page)).toHaveValue('')
+  await page.reload()
+  await expect(page.locator('.message.mine')).toHaveCount(1)
+  await expect(box(page)).toHaveValue('')
 })
 
 test('دخول البريد: رمز خاطئ ومنتهٍ وإعادة إرسال ثم دخول دون جوال', async ({ page }) => {
