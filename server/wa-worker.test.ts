@@ -27,7 +27,7 @@ async function waitForCount(values: unknown[], n: number) {
   for (let i = 0; i < 100 && values.length < n; i++) await pause(50)
   assert.equal(values.length, n)
 }
-function understood(goal: string) {
+function understood(goal: string, ops?: unknown[]) {
   const route = { role: 'clarify', language: 'ar', reply: 'وش الميزانية؟', publicQuery: '' }
   const text = JSON.stringify({
     language: 'ar',
@@ -37,7 +37,7 @@ function understood(goal: string) {
     extracted: {},
     missing: [],
     confidence: 0.9,
-    taskOps: [{ op: 'create', ref: 'a', goal, constraints: {} }],
+    taskOps: ops ?? [{ op: 'create', ref: 'a', goal, constraints: {} }],
     nextStep: 'ask',
     reply: route.reply,
     actions: [],
@@ -51,6 +51,12 @@ async function harness(
   bindings: Record<string, string> = settings,
   voiceMock?: (url: URL, req: { json(): Promise<unknown> }) => Promise<Response>,
   graphMock?: (attempt: number) => Response | undefined,
+  moduleMock?: {
+    understand(
+      message: string,
+      tasks: { id: string; goal: string; constraints: Record<string, string> }[],
+    ): unknown[]
+  },
 ) {
   const { outputFiles } = await build({
     entryPoints: ['server/wa/worker.ts'],
@@ -78,7 +84,8 @@ async function harness(
             tasks: { goal: string }[]
           }
           prompts.push([data.message, ...data.tasks.map((task) => task.goal)])
-          return Response.json(understood(data.message))
+          const ops = moduleMock?.understand(data.message, data.tasks as never)
+          return Response.json(understood(data.message, ops))
         }
         prompts.push(body.input.map((m) => m.content))
         const text = JSON.stringify({
@@ -954,4 +961,31 @@ test('intelligence flag keeps one send path, duplicate safety and per-customer t
     sent.map((x) => x.to),
     [first, second, first, first, first],
   )
+})
+
+test('through the Worker, changing or cancelling one request keeps the other intact', async (t) => {
+  const seen: { id: string; goal: string; constraints: Record<string, string> }[][] = []
+  const { post, sent } = await harness(t, { ...settings, INTELLIGENCE: 'on' }, undefined, undefined, {
+    understand(message, tasks) {
+      seen.push(tasks)
+      if (message === 'طلبين')
+        return [
+          { op: 'create', ref: 'a', goal: 'شقة', constraints: { city: 'الرياض' } },
+          { op: 'create', ref: 'b', goal: 'فني مكيف', constraints: { time: 'اليوم' } },
+        ]
+      if (message === 'عدل الأول')
+        return [{ op: 'update', taskId: tasks[0].id, constraints: { budget: '40000' } }]
+      if (message === 'الغ الأول') return [{ op: 'cancel', taskId: tasks[0].id }]
+      return []
+    },
+  })
+  for (const [i, message] of ['طلبين', 'عدل الأول', 'الغ الأول', 'وش الباقي'].entries()) {
+    await post([msg(first, 'wamid.' + i, message)])
+    await waitForCount(sent, i + 1)
+  }
+  const [, created, changed, left] = seen
+  assert.equal(created.length, 2)
+  assert.deepEqual(changed[0].constraints, { city: 'الرياض', budget: '40000' })
+  assert.deepEqual(changed[1], created[1])
+  assert.deepEqual(left, [created[1]])
 })

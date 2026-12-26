@@ -25,7 +25,7 @@ type Config = {
     onTasks: (tasks: Task[]) => void
     onDeferred: (line: string) => void
     /** Reason codes only, never message content. Empty means the module's route was used. */
-    onOutcome?: (reasons: string[]) => void
+    onOutcome?: (reasons: string[], intent?: string) => void
   }
 }
 
@@ -330,7 +330,10 @@ async function understand(
     ...(image ? { media: [{ type: 'image' as const, content: image }] } : {}),
   }).catch(() => null)
   const reasons = !out ? ['error'] : out.degraded ? out.violations : []
-  cfg.intelligence!.onOutcome?.([...new Set(reasons.map((r) => r.split(':')[0]))])
+  cfg.intelligence!.onOutcome?.(
+    [...new Set(reasons.map((r) => r.split(':')[0]))],
+    out && !out.degraded ? out.intent : undefined,
+  )
   if (!out || out.degraded) return null
   const before = new Set(cfg.intelligence!.tasks.map((t) => t.id))
   return {
@@ -395,6 +398,8 @@ If the user is asking about a service already in progress, do not restart the se
   const understood = cfg.intelligence
     ? await understand(cfg, history, text.trim(), instructions, shape, request)
     : null
+  // Saved now: the application may answer with its own text and return early below.
+  if (understood) cfg.intelligence!.onTasks(understood.tasks)
   const result =
     understood ??
     (await generate(cfg, request, {
@@ -483,7 +488,6 @@ If the user is asking about a service already in progress, do not restart the se
   cfg.onLanguage?.(language)
   const { noSearch, unavailable, draft, ask } = copyFor(language)
   if (understood) {
-    cfg.intelligence!.onTasks(understood.tasks)
     // Search and quote replies are built by the application, so name the needs left for later.
     const later = understood.later.map((t) => t.goal).filter((goal) => safeReply(goal, '') === goal)
     if (later.length && ['quotes', 'search'].includes(decision.role) && ['ar', 'en'].includes(base))
