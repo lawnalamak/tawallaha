@@ -1,10 +1,15 @@
 import type { ModelProvider } from '../contracts/index.js'
 
 /** Adapter over the Responses API. Output is re-validated by the engine, so strict mode is off. */
-export function openaiProvider(options: { apiKey: string; model: string }): ModelProvider {
+export function openaiProvider(options: {
+  apiKey: string
+  model: string
+  temperature?: number
+  request?: typeof fetch
+}): ModelProvider {
   return {
     async complete({ system, user, schema, signal }) {
-      const response = await fetch('https://api.openai.com/v1/responses', {
+      const response = await (options.request ?? fetch)('https://api.openai.com/v1/responses', {
         method: 'POST',
         signal,
         redirect: 'manual',
@@ -13,6 +18,7 @@ export function openaiProvider(options: { apiKey: string; model: string }): Mode
           model: options.model,
           store: false,
           max_output_tokens: 1500,
+          ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
           instructions: system,
           input: user,
           text: { format: { type: 'json_schema', name: 'respond', schema, strict: false } },

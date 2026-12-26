@@ -27,6 +27,25 @@ async function waitForCount(values: unknown[], n: number) {
   for (let i = 0; i < 100 && values.length < n; i++) await pause(50)
   assert.equal(values.length, n)
 }
+function understood(goal: string) {
+  const route = { role: 'clarify', language: 'ar', reply: 'وش الميزانية؟', publicQuery: '' }
+  const text = JSON.stringify({
+    language: 'ar',
+    dialect: null,
+    intent: 'request',
+    goal,
+    extracted: {},
+    missing: [],
+    confidence: 0.9,
+    taskOps: [{ op: 'create', ref: 'a', goal, constraints: {} }],
+    nextStep: 'ask',
+    reply: route.reply,
+    actions: [],
+    claims: [],
+    route,
+  })
+  return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], status: 'completed' }
+}
 async function harness(
   t: TestContext,
   bindings: Record<string, string> = settings,
@@ -52,7 +71,15 @@ async function harness(
       const url = new URL(req.url)
       if (url.hostname === 'api.vapi.ai' && voiceMock) return voiceMock(url, req)
       if (url.hostname === 'api.openai.com' && url.pathname === '/v1/responses') {
-        const body = (await req.json()) as { input: { content: string }[] }
+        const body = (await req.json()) as { input: { content: string }[] | string }
+        if (typeof body.input === 'string') {
+          const data = JSON.parse(body.input.replace(/^<data>\n|\n<\/data>[\s\S]*$/g, '')) as {
+            message: string
+            tasks: { goal: string }[]
+          }
+          prompts.push([data.message, ...data.tasks.map((task) => task.goal)])
+          return Response.json(understood(data.message))
+        }
         prompts.push(body.input.map((m) => m.content))
         const text = JSON.stringify({
           role: 'clarify',
@@ -907,4 +934,24 @@ test('burst across 50 senders with duplicate webhooks generates only one respons
   await waitForCount(sent, clients.length)
   await pause(350)
   assert.deepEqual(sent.map((x) => x.to).sort(), clients)
+})
+
+test('intelligence flag keeps one send path, duplicate safety and per-customer tasks', async (t) => {
+  const { post, sent, prompts } = await harness(t, { ...settings, INTELLIGENCE: 'on' })
+  const a = msg(first, 'wamid.a', 'أبي شقة')
+  await post([a, a])
+  await post([a])
+  await waitForCount(sent, 1)
+  await post([msg(second, 'wamid.b', 'أبي سيارة')])
+  await waitForCount(sent, 2)
+  await post([msg(first, 'wamid.c', 'بالرياض')])
+  await waitForCount(sent, 3)
+  assert.deepEqual(prompts, [['أبي شقة'], ['أبي سيارة'], ['بالرياض', 'أبي شقة']])
+  await post([msg(first, 'wamid.d', 'طلب جديد'), msg(first, 'wamid.e', 'أبي مكتب')])
+  await waitForCount(sent, 5)
+  assert.deepEqual(prompts.at(-1), ['أبي مكتب'])
+  assert.deepEqual(
+    sent.map((x) => x.to),
+    [first, second, first, first, first],
+  )
 })

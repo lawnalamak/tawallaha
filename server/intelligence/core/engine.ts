@@ -17,6 +17,17 @@ export interface EngineOptions {
   provider: ModelProvider
   timeoutMs?: number
   newId?: () => string
+  attempts?: number
+  /** Extra fields a host needs from the same model call, returned as `route`. */
+  host?: HostExtension
+}
+
+export interface HostExtension {
+  instructions: string
+  schema: Record<string, unknown>
+  parse(value: unknown): unknown
+  /** Text the host may send instead of `reply`; checked by the same guard. */
+  reply(value: unknown): string
 }
 
 const schema = z.toJSONSchema(modelOutputSchema) as Record<string, unknown>
@@ -26,31 +37,45 @@ export function createEngine({
   provider,
   timeoutMs = 15_000,
   newId = () => crypto.randomUUID(),
+  attempts = 2,
+  host,
 }: EngineOptions) {
+  const outputSchema = host
+    ? {
+        ...schema,
+        properties: { ...(schema.properties as object), route: host.schema },
+        required: [...(schema.required as string[]), 'route'],
+      }
+    : schema
   return async function handle(raw: EngineInput): Promise<EngineOutput> {
     const input = inputSchema.parse(raw)
     const prompt = buildPrompt(input)
     let problems: string[] = []
 
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const feedback = problems.length
         ? `\nYour previous answer was rejected: ${problems.join(', ')}. Fix it.`
         : ''
       let parsed: ModelOutput
+      let route: unknown
       try {
         const result = await provider.complete({
-          system: prompt.system,
+          system: host ? `${prompt.system}\n\n${host.instructions}` : prompt.system,
           user: prompt.user + feedback,
-          schema,
+          schema: outputSchema,
           signal: AbortSignal.timeout(timeoutMs),
         })
         parsed = modelOutputSchema.parse(result)
+        if (host) route = host.parse((result as { route?: unknown }).route)
       } catch (error) {
-        problems = [error instanceof z.ZodError ? 'invalid_output' : 'provider_error']
+        const invalid = error instanceof z.ZodError || (error as Error).name === 'ZodError'
+        problems = [invalid ? 'invalid_output' : 'provider_error']
         continue
       }
-      problems = checkReply(parsed, input)
-      if (problems.length === 0) return finalize(parsed, input, newId)
+      const reply = host ? `${parsed.reply}\n${host.reply(route)}` : parsed.reply
+      problems = checkReply({ ...parsed, reply }, input)
+      if (problems.length === 0)
+        return { ...finalize(parsed, input, newId), ...(host ? { route } : {}) }
     }
     return fallback(input, problems)
   }

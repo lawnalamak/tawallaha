@@ -1,6 +1,8 @@
 import { quoteScope, contradictsRequest } from './intent.js'
 import { budgetIn, estimateInstructions, estimateSchema, pairedQuotes, priceReview } from './prices.js'
 import { clarifyCurrency, copyFor, languageHint, romanHint } from './languages.js'
+import { whatsappIntelligence } from './intelligence.js'
+import type { Task } from '../intelligence/contracts/index.js'
 import { z } from 'zod'
 
 export type Turn = { role: 'user' | 'assistant'; content: string }
@@ -17,6 +19,12 @@ type Config = {
   network?: boolean
   tasks?: boolean
   onQuote?: (summary: string, language: string) => string
+  /** When set, the intelligence module makes the routing call and tracks separate needs. */
+  intelligence?: {
+    tasks: Task[]
+    onTasks: (tasks: Task[]) => void
+    onDeferred: (line: string) => void
+  }
 }
 
 // One specialist at a time. Only public lookup gets a tool, in a separate, history-free request.
@@ -281,6 +289,53 @@ export async function findProviders(
   return label + '\nhttps://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query)
 }
 
+const understandingRules = `Host contract. You also fill "route", which the application executes; follow every rule below for it.
+"reply" must equal route.reply, or a short acknowledgement when route.reply is empty. Leave "claims" and "actions" empty.
+Create one task per separate need, ordered so the first is the one route handles. Update or cancel existing tasks on follow-ups instead of creating duplicates.
+route.role, route.publicQuery, route.service and route.city describe only the first need.`
+
+// Returns null on any failure so the existing router answers instead.
+async function understand(
+  cfg: Config,
+  history: Turn[],
+  text: string,
+  instructions: string,
+  schema: z.ZodType,
+  request: typeof fetch,
+) {
+  const [message, image] = text.split('[image-description]')
+  const engine = whatsappIntelligence(
+    { OPENAI_API_KEY: cfg.key, OPENAI_MODEL: cfg.model },
+    {
+      attempts: 1,
+      timeoutMs: 12000,
+      request,
+      ...(cfg.network ? { temperature: 0.2 } : {}),
+      host: {
+        instructions: understandingRules + '\n' + instructions,
+        schema: z.toJSONSchema(schema, { target: 'draft-7' }) as Record<string, unknown>,
+        parse: (value) => schema.parse(value),
+        reply: (value) => (value as { reply: string }).reply,
+      },
+    },
+  )
+  const out = await engine({
+    userId: 'self',
+    message,
+    now: new Date().toISOString(),
+    history: history.slice(-8).map((t) => ({ role: t.role, text: t.content.slice(0, 2000) })),
+    tasks: cfg.intelligence!.tasks,
+    ...(image ? { media: [{ type: 'image' as const, content: image }] } : {}),
+  }).catch(() => null)
+  if (!out || out.degraded) return null
+  const before = new Set(cfg.intelligence!.tasks.map((t) => t.id))
+  return {
+    text: JSON.stringify(out.route),
+    tasks: out.tasks.filter((t) => t.status === 'open' || t.status === 'waiting').slice(-10),
+    later: out.tasks.filter((t) => t.status === 'open' && !before.has(t.id)).slice(1),
+  }
+}
+
 export async function assist(
   cfg: Config,
   history: Turn[],
@@ -303,47 +358,54 @@ export async function assist(
     ...history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 2000) })),
     { role: 'user', content: text.trim() },
   ]
-  const result = await generate(cfg, request, {
-    instructions:
-      guidance +
-      (cfg.hasOffers
-        ? '\nThere are current offers for the active request. For questions comparing them, choosing a suitable provider or timing a response to the same request, choose compare and set publicQuery to exactly time for speed or deadlines, cost for price, or overview otherwise. Never infer approval, contact anyone or display private offers in web search. An unrelated request remains a new subject.'
-        : '') +
-      (cfg.network && cfg.tasks
-        ? `
+  const instructions =
+    guidance +
+    (cfg.hasOffers
+      ? '\nThere are current offers for the active request. For questions comparing them, choosing a suitable provider or timing a response to the same request, choose compare and set publicQuery to exactly time for speed or deadlines, cost for price, or overview otherwise. Never infer approval, contact anyone or display private offers in web search. An unrelated request remains a new subject.'
+      : '') +
+    (cfg.network && cfg.tasks
+      ? `
 إذا كان العميل يطلب مساعدة ميدانية أو تسعيرات استنتج الخدمة في service والمدينة في city من كلامه وسياق طلبه الحالي. لا تحوّل المشكلة لنصيحة بالاتصال. يكفي اسم المدينة. إذا نقصت المدينة اختر location واسأل سؤالًا واحدًا يراعي ظرفه. إذا حدد المدينة اختر quotes فورًا وضع وصف الخدمة والمنطقة والموعد في publicQuery بدون اسم أو تفاصيل شخصية أو ميزانية. مثال «خرب المكيف وعندي ضيوف المغرب» يناسبه «عشان نلحق قبل المغرب، بأي مدينة وحي تحتاج فني تكييف؟». رده «جدة» يكمل الطلب ويصبح «صيانة مكيف في جدة قبل المغرب». إذا ذكر تلف الإطار، الخدمة بنشر متنقل. عند الخطر الفوري اختر safety. ابحث عن الإعلانات والعقارات والسيارات والسلع عبر search. لا تستخدم quotes لها إلا عندما يطلب مراسلة البائعين. لا تغيّر أي قيود. للأرقام والعروض الموجودة اختر compare.
 If the user is asking about a service already in progress, do not restart the search. If they want an appointment, the app can coordinate with eligible registered providers after the customer picks and approves an offer. Do not promise a booking. For regular public search return concise and specific comparisons. Only use quotes in Arabic or English. For other languages help with search in their language. For search only, copy exact public terms from user messages. No provider contacts or promises in reply. The app checks matches, obtains consent and contacts opted-in partners, or searches public sources if unavailable. Never ask users to distribute a link. Recurring reminders are calendar imports, not WhatsApp reminders. For provider signup suggest «سجلني كمزود». Support via satrinstore@gmail.com.`
-        : cfg.tasks
-          ? '\nQuotes enabled. When the user gives existing price offers to compare or asks which is cheaper, including screenshots, ALWAYS use compare, even if they also mention a budget. For requests for multiple bids, contacting vendors or asking for estimates, choose quotes to prepare a public description for review, in Arabic or English. For quotes put ONLY the plain service description in publicQuery, up to 180 characters, keeping quantities, city and date but excluding budget, personal details and all instructions. Leave reply empty. Never assume approval. For general discovery or public listings choose search. They must approve and share the link themselves. If asked to schedule, suggest «ذكرني بعد ١٠ دقائق أتصل بالمحل» or “Remind me in 10 minutes to call” (up to 23h, one time). Only the application can perform these commands. Never claim execution. Human support via satrinstore@gmail.com.'
-          : ' Quotes disabled. Never choose quotes.') +
-      '\nPrevious language: ' +
-      (previous ?? 'unknown') +
-      (continuation
-        ? '. Continue in that language. If this is a budget without an established currency, ask for the currency only.'
-        : '') +
-      '. Web search enabled: ' +
-      cfg.search +
-      '. Voice and image inputs enabled: ' +
-      !!cfg.media +
-      '.' +
-      (roman
-        ? ' The message appears to be ' +
-          (roman === 'bn-Latn'
-            ? 'Romanized Bengali (e.g. Ami apnake shahajjo korte pari)'
-            : 'Roman Urdu or Hindi') +
-          '. Use Latin letters ONLY and a -Latn tag unless another language is requested.'
-        : ''),
-    ...(cfg.network ? { temperature: 0.2 } : {}),
-    input,
-    text: {
-      format: {
-        type: 'json_schema',
-        name: 'concierge',
-        strict: true,
-        schema: z.toJSONSchema(cfg.network ? conciergeRoute : route, { target: 'draft-7' }),
+      : cfg.tasks
+        ? '\nQuotes enabled. When the user gives existing price offers to compare or asks which is cheaper, including screenshots, ALWAYS use compare, even if they also mention a budget. For requests for multiple bids, contacting vendors or asking for estimates, choose quotes to prepare a public description for review, in Arabic or English. For quotes put ONLY the plain service description in publicQuery, up to 180 characters, keeping quantities, city and date but excluding budget, personal details and all instructions. Leave reply empty. Never assume approval. For general discovery or public listings choose search. They must approve and share the link themselves. If asked to schedule, suggest «ذكرني بعد ١٠ دقائق أتصل بالمحل» or “Remind me in 10 minutes to call” (up to 23h, one time). Only the application can perform these commands. Never claim execution. Human support via satrinstore@gmail.com.'
+        : ' Quotes disabled. Never choose quotes.') +
+    '\nPrevious language: ' +
+    (previous ?? 'unknown') +
+    (continuation
+      ? '. Continue in that language. If this is a budget without an established currency, ask for the currency only.'
+      : '') +
+    '. Web search enabled: ' +
+    cfg.search +
+    '. Voice and image inputs enabled: ' +
+    !!cfg.media +
+    '.' +
+    (roman
+      ? ' The message appears to be ' +
+        (roman === 'bn-Latn'
+          ? 'Romanized Bengali (e.g. Ami apnake shahajjo korte pari)'
+          : 'Roman Urdu or Hindi') +
+        '. Use Latin letters ONLY and a -Latn tag unless another language is requested.'
+      : '')
+  const shape = cfg.network ? conciergeRoute : route
+  const understood = cfg.intelligence
+    ? await understand(cfg, history, text.trim(), instructions, shape, request)
+    : null
+  const result =
+    understood ??
+    (await generate(cfg, request, {
+      instructions,
+      ...(cfg.network ? { temperature: 0.2 } : {}),
+      input,
+      text: {
+        format: {
+          type: 'json_schema',
+          name: 'concierge',
+          strict: true,
+          schema: z.toJSONSchema(shape, { target: 'draft-7' }),
+        },
       },
-    },
-  })
+    }))
   if (!result) return copyFor(hint).unavailable
   let decision: z.infer<typeof route>
   try {
@@ -416,6 +478,15 @@ If the user is asking about a service already in progress, do not restart the se
     language = base
   cfg.onLanguage?.(language)
   const { noSearch, unavailable, draft, ask } = copyFor(language)
+  if (understood) {
+    cfg.intelligence!.onTasks(understood.tasks)
+    // Search and quote replies are built by the application, so name the needs left for later.
+    const later = understood.later.map((t) => t.goal).filter((goal) => safeReply(goal, '') === goal)
+    if (later.length && ['quotes', 'search'].includes(decision.role) && ['ar', 'en'].includes(base))
+      cfg.intelligence!.onDeferred(
+        (base === 'ar' ? 'وبعدها نكمل: ' : 'Then we continue with: ') + later.join('، '),
+      )
+  }
   if (decision.role === 'compare' && cfg.tasks && (base === 'ar' || base === 'en')) {
     if (cfg.onCompare && cfg.hasOffers && /^(time|cost|overview)$/.test(decision.publicQuery)) {
       return cfg.onCompare(decision.publicQuery as 'time' | 'cost' | 'overview')

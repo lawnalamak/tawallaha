@@ -127,6 +127,7 @@ export interface EngineOutput extends Omit<ModelOutput, 'actions' | 'taskOps'> {
   violations: string[]
   degraded: boolean
   promptVersion: string
+  route?: unknown
 }
 
 export interface ModelRequest {

@@ -33,6 +33,7 @@ import { addOffer, compare, page, previewQuote, quoteCommand } from './quotes.js
 import { copyFor, languageHint, welcome } from './languages.js'
 import { assist, findProviders, type Turn } from './agents.js'
 import { readMedia } from './media.js'
+import type { Task } from '../intelligence/contracts/index.js'
 import { trialReply } from './trial.js'
 import { privacy } from './privacy.js'
 import {
@@ -77,6 +78,7 @@ export interface Environment extends voice.VoiceConfig {
   ENABLE_SEARCH?: string
   TASKS_ORIGIN?: string
   PARTNER_NETWORK?: string
+  INTELLIGENCE?: string
 }
 const day = 86400000
 const maxAge = windowMs
@@ -244,6 +246,7 @@ interface Thread extends Tasks {
   lastFailure?: 'rejected' | 'uncertain'
   early?: { id: string; at: number; status: delivery.Receipt }[]
   language?: string
+  needs?: Task[]
   expires: number
 }
 const key = 'thread'
@@ -1044,6 +1047,7 @@ export class PilotChat {
       delete thread.lastFailure
       thread.history = []
       delete thread.language
+      delete thread.needs
     }
     prune(thread, now)
     thread.lastInbound = Math.max(thread.lastInbound ?? 0, item.timestamp)
@@ -1312,6 +1316,8 @@ export class PilotChat {
     let remember = false
     let proposal: Tasks['proposal']
     let quotePrepared = false
+    let needs = next || reset ? [] : (thread.needs ?? [])
+    let deferred = ''
     let language = languageHint(text, thread.language)
     const intro =
       item.type === 'text' &&
@@ -1582,12 +1588,22 @@ export class PilotChat {
                 onLanguage: (tag) => {
                   language = tag
                 },
+                ...(env.INTELLIGENCE === 'on'
+                  ? {
+                      intelligence: {
+                        tasks: needs,
+                        onTasks: (list: Task[]) => (needs = list),
+                        onDeferred: (line: string) => (deferred = line),
+                      },
+                    }
+                  : {}),
               },
               next ? [] : thread.history,
               text,
             )
             if (network && quotePrepared && thread.proposal)
               reply = await this.discover(thread, cfg.search && item.type !== 'image')
+            if (deferred) reply = (reply + '\n' + deferred).slice(0, 4000)
             remember = !quotePrepared
           }
         }
@@ -1605,6 +1621,7 @@ export class PilotChat {
     if (quotePrepared && !latest.pending.some((i) => stopAlerts.test(i.text.trim())))
       latest.proposal = proposal
     if (reset || next) latest.history = []
+    latest.needs = needs
     if (network && quotePrepared && latest.proposal) {
       latest.history = [
         ...latest.history,
