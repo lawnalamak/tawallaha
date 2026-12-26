@@ -1,0 +1,12 @@
+conversation|saudi|search|وشف لي بعد فني مكيف|create
+conversation|saudi|modify|وبالنسبة للشقة خلها شمال الرياض|update:t1
+conversation|saudi|follow_up|وش صار على الفني؟|none
+conversation|saudi|cancel|خلاص كنسل الشقة|cancel:t1
+conversation|saudi|modify|الفني خله بكرة العصر بدل اليوم|update:t2
+negotiation|saudi|negotiate|غالي|none
+negotiation|saudi|negotiate|قول له آخري ١٠٠|none
+negotiation|saudi|negotiate|إذا وافق على ١٥٠ علمني|none
+negotiation|saudi|question|السعر يشمل التركيب؟|none
+negotiation|saudi|approve|اعتمد الثاني|none
+negotiation|saudi|negotiate|لا ترسل له، شف غيره|none
+negotiation|saudi|compare|مين يوصل أسرع؟|none

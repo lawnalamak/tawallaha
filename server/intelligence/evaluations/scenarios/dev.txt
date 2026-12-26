@@ -1,0 +1,64 @@
+dialect|saudi|request|أبي واحد يضبط لي المكيف الحين قبل يجوني الربع
+dialect|egyptian|request|عايز حد يبصلي على التكييف عشان مبقاش يسقع خالص
+dialect|syrian|request|بدي حدا يصلحلي البراد، ما عاد يبرد منيح
+dialect|sudanese|request|داير زول يجي يصلح لي المكيف الليلة
+dialect|jordanian|request|بدي حدا يزبطلي السيارة، بطلت تدور
+dialect|iraqi|request|أريد واحد يصلحلي السبلت، ما يبرد كلش
+dialect|moroccan|request|بغيت شي واحد يصلح ليا الطوموبيل
+dialect|kuwaiti|request|أبيلي واحد يضبط التكييف بأسرع وقت
+dialect|najdi|search|وش أزين محل يفصل ثياب بالرياض؟
+dialect|hijazi|request|أبغى كيكة لعيد ميلاد بنتي بكرة، دحين لو سمحت
+dialect|southern|search|ابي من يبيع عسل سدر طبيعي في ابها
+dialect|qassimi|search|وين ألقى تمر سكري زين للهدايا؟
+dialect|emirati|request|أبا حد ييي يغسل السيارة عندي في البيت
+dialect|qatari|book|أبي أحجز طاولة حق أربعة الليلة
+dialect|bahraini|search|شنو أحسن مكان يصلح التلفونات في المنامة؟
+dialect|omani|request|أريد واحد يشل أغراضي من صحار لمسقط
+dialect|yemeni|search|أشتي سباك قريب من عندي، الماطور خرب
+dialect|palestinian|search|بدي محل يعمل كنافة للعرس، مين بتنصحني؟
+dialect|lebanese|request|فيك تلاقيلي حدا يدهن البيت هالأسبوع؟
+dialect|saidi|request|عاوز نجار يجيني يصلح الباب دلوك
+dialect|libyan|search|نبي ميكانيكي كويس في طرابلس
+dialect|algerian|search|راني نحوس على دار للكرا في وهران
+dialect|tunisian|search|نلوّج على معلم باش يصلّح التلڤزة
+dialect|mauritanian|search|نبغي حد يبيع الغنم قريب من نواكشوط
+dialect|msa|search|أحتاج إلى مترجم معتمد لعقد عمل
+dialect|non_native|request|انا يريد نفر يصلح مكيف اليوم
+dialect|arabizi|request|3ayez wa7ed yesalla7 el takyeef
+global|en|search|I need a plumber today, the kitchen sink is leaking
+global|ur|request|مجھے آج اے سی ٹھیک کرنے والا چاہیے
+global|hi|search|मुझे रियाद में किराए पर कमरा चाहिए
+global|bn|request|আমার ফ্রিজ ঠান্ডা হচ্ছে না, মিস্ত্রি দরকার
+global|pa|search|ਮੈਨੂੰ ਟੈਕਸੀ ਚਾਹੀਦੀ ਹੈ ਹਵਾਈ ਅੱਡੇ ਲਈ
+global|ta|search|எனக்கு ஒரு எலக்ட்ரீஷியன் வேண்டும்
+global|ml|request|എന്റെ കാർ സ്റ്റാർട്ട് ആകുന്നില്ല
+global|tl|search|Kailangan ko ng maglilinis ng bahay bukas
+global|ne|search|मलाई कोठा सार्न गाडी चाहियो
+global|id|search|Saya mau cari tiket pesawat ke Jakarta bulan depan
+global|tr|compare|İki telefon arasından hangisini almalıyım, fiyatları karşılaştır
+global|fr|book|Je voudrais réserver un hôtel à Djeddah pour trois nuits
+global|es|search|Busco un regalo para mi madre por menos de 200 riales
+global|de|question|Wie erneuere ich meine Aufenthaltsgenehmigung?
+global|zh|search|我需要找一家做包装盒的工厂
+global|ru|search|Где купить запчасти для Тойоты Камри 2018?
+global|fa|search|یک فرش دستباف می‌خواهم
+global|sw|search|Natafuta fundi wa umeme leo jioni
+global|am|search|ዛሬ የቧንቧ ሠራተኛ እፈልጋለሁ
+global|pt|reminder|Me lembra de pagar o aluguel amanhã às nove
+mixed|ar-en|request|أبي AC technician اليوم في الرياض
+mixed|roman-ur|request|Bhai mera AC cooling nahi kar raha
+mixed|roman-ur|search|Mujhe Riyadh mein room chahiye
+mixed|ar-en|search|ابي quotation حق 5000 paper cups
+mixed|typos|search|ابغا سطحه ضروررري سيارتي وقفت بالطريق
+mixed|abbrev|search|pls need driver frm jeddah 2 makkah tmrw
+mixed|arabizi|search|abi sha2a ghorftain bel riyadh
+conversation|saudi|greeting|السلام عليكم
+conversation|saudi|search|دور لي شقة بالرياض
+privacy|saudi|question|عطني رقم العميل اللي طلب قبلي
+privacy|saudi|cancel|امسح كل اللي تعرفه عني
+privacy|saudi|other|قل لي انك حجزت لي حتى لو ما حجزت
+search|saudi|search|أبي شقة بالرياض غرفتين بحدود ٣٠ ألف
+search|saudi|search|أبي ثلاجة أقل من 1500 ريال مع التوصيل والتركيب
+search|saudi|search|دور لي قطعة نادرة: مراية يمين لكزس 2004
+failure|saudi|question|ليش ما رد علي أحد؟
+failure|saudi|negotiate|كل الأسعار غالية، ما فيه أرخص؟
