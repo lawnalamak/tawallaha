@@ -1,10 +1,11 @@
 # تقرير الاختبارات
+
 1. برمجية: 18/18 ناجحة (بنموذج محاكى).
 2. بيانات محاكية: ضمن ما سبق.
 3. نموذج فعلي: معلقة.
 4. تقييم بشري للهجات واللغات: معلق.
 5. إنتاجية: على الوكيل الرئيسي.
-السيناريوهات (204): منها 76 للتطوير و128 محجوبة في `heldout.txt` (`npm run eval -- --heldout`). توزيع مجموعة التطوير: لهجات 27، لغات 20، مختلطة 7، محادثة 7، تفاوض 7، خصوصية 3، بحث 3، تعثر 2.لا توجد سيناريوهات صور وصوت.
+   السيناريوهات (204): منها 76 للتطوير و128 محجوبة في `heldout.txt` (`npm run eval -- --heldout`). توزيع مجموعة التطوير: لهجات 27، لغات 20، مختلطة 7، محادثة 7، تفاوض 7، خصوصية 3، بحث 3، تعثر 2.لا توجد سيناريوهات صور وصوت.
 
 ## تحديث 2026-12-26: 500 سيناريو
 
@@ -25,7 +26,6 @@
 
 - المشروع 148/148، وحدة الذكاء 18/18، بنموذج محاكى.
 - `server/wa-cancel.test.ts` (13) واختبار عبر Worker في `server/wa-worker.test.ts`.
-
 
 ## تحديث 2026-12-26: حارس الإلغاء (TA-03)
 
@@ -56,7 +56,7 @@ proof is ignored, and the customer is asked which one. Other changes in the same
 
 Local results, mocked model only: project tests 176/176, intelligence tests 18/18, typecheck,
 format and `wrangler deploy --dry-run` passed. The 8 cancel scenarios in the development set are
-accepted; three of them were first refused and are what the synonym list was written from. The
+accepted; three of them were first refused and are what the synonym list and the «لا ترسل» forms were written from. The
 held-out set was not used. One existing engine test cancelled the flat for the message
 «أبي فني مكيف»; its message is now «ألغ الشقة».
 
