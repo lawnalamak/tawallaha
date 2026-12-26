@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { createEngine } from './intelligence/core/engine.js'
 import { asksToChange, claimsCancellation } from './intelligence/quality/cancellation.js'
 import { evalContext } from './intelligence/evaluations/shared.js'
-import type { Task, TaskOp } from './intelligence/contracts/index.js'
+import type { Evidence, Task, TaskOp } from './intelligence/contracts/index.js'
 import { assist } from './wa/agents.js'
 
 const message = (value: unknown) =>
@@ -41,9 +41,16 @@ const module = (taskOps: TaskOp[], r = route()) => ({
 async function turn(
   text: string,
   answers: (() => Response)[],
-  { flag = true, needs = true, search = false } = {},
+  {
+    flag = true,
+    needs = true,
+    search = false,
+    evidence = [] as Evidence[],
+    tasks = evalContext('self').tasks,
+    history = [] as string[],
+  } = {},
 ) {
-  const before = needs ? evalContext('self').tasks : []
+  const before = needs ? tasks : []
   let after: Task[] | undefined
   let calls = 0
   const quotes: string[] = []
@@ -55,11 +62,12 @@ async function turn(
       tasks: true,
       network: true,
       onQuote: (summary) => (quotes.push(summary), 'PREVIEW'),
+      evidence,
       ...(flag
         ? { intelligence: { tasks: before, onTasks: (t) => (after = t), onDeferred: () => {} } }
         : {}),
     },
-    [],
+    history.map((content) => ({ role: 'user' as const, content })),
     text,
     (async () => answers[Math.min(calls++, answers.length - 1)]()) as typeof fetch,
   )
@@ -391,4 +399,235 @@ test('negations and honest questions reach the customer unchanged', async () => 
     assert.equal(reply, fine)
     assert.deepEqual(after, before)
   }
+})
+
+// TA-04: "It was cancelled" and «انلغى» depend on what was asked and on what was really executed.
+const said = (reply: string, language = /[a-z]/i.test(reply) ? 'en' : 'ar') =>
+  route({ role: 'followup', reply, language })
+
+/** Both WhatsApp routes and the engine, for one question and one model reply. */
+async function everyPath(question: string, reply: string) {
+  const old = await turn(question, [() => message(said(reply))], { flag: false })
+  const next = await turn(question, [() => message(module([], said(reply)))])
+  assert.deepEqual(next.after, next.before, question)
+  const { route: _, ...output } = module([], said(reply))
+  const engine = await createEngine({ provider: { complete: async () => output } })({
+    userId: 'self',
+    message: question,
+    now: '2026-12-26T12:00:00Z',
+    tasks: evalContext('self').tasks,
+  })
+  assert.deepEqual(engine.tasks, evalContext('self').tasks, question)
+  return { old: old.reply, next: next.reply, engine: engine.reply }
+}
+
+test('a bare "it was cancelled" about the customer’s request is not sent without proof', async () => {
+  for (const [question, claim] of [
+    ['هل انلغى طلبي؟', 'انلغى.'],
+    ['وش صار على الفني؟', 'إيه، انلغى خلاص'],
+    ['وش صار على الحجز؟', 'أُلغي.'],
+    ['هل انلغى حجزي للحفلة؟', 'تم إلغاؤه.'],
+    ['هل انلغت الرسوم على طلبي؟', 'وانلغت.'],
+    ['Was my booking cancelled?', 'It was cancelled.'],
+    ['What happened to the technician?', 'Yes, it got cancelled'],
+    ['Did it go through?', 'Cancelled.'],
+    ['Is my concert booking still on?', 'It has been cancelled.'],
+  ] as const) {
+    const out = await everyPath(question, claim)
+    // The old route has no saved needs, so it judges by the wording of the question.
+    const paths =
+      question === 'Did it go through?' ? [out.next, out.engine] : [out.old, out.next, out.engine]
+    for (const reply of paths) assert.ok(!reply.includes(claim), question + ' -> ' + reply)
+  }
+})
+
+test('news of a cancelled event is not blocked', async () => {
+  for (const [question, news] of [
+    ['وش صار على المهرجان؟', 'للأسف انلغى المهرجان بسبب المطر.'],
+    ['المباراة اليوم قايمة؟', 'لا، انلغت.'],
+    ['وش أخبار المعرض؟', 'أُلغي المعرض هذي السنة.'],
+    ['وش صار بالمؤتمر؟', 'تم إلغاؤه من المنظمين.'],
+    ['Is the concert still on?', 'No, it was cancelled due to rain.'],
+    ['Any news on the festival?', 'It has been cancelled by the organisers.'],
+    ['Did they cancel the match?', 'Yes, it was cancelled.'],
+  ] as const) {
+    const out = await everyPath(question, news)
+    assert.deepEqual(out, { old: news, next: news, engine: news }, question)
+  }
+})
+
+test('with nothing of the customer’s to cancel, general news passes', async () => {
+  const { reply } = await turn('وش صار بالقرار؟', [() => message(said('انلغى.'))], {
+    flag: false,
+  })
+  assert.equal(reply, 'انلغى.')
+})
+
+test('without saved needs, an earlier mention of a provider still counts', async () => {
+  for (const [history, question, claim] of [
+    ['أبي فني مكيف اليوم', 'وش صار؟', 'انلغى.'],
+    ['I need a plumber in Riyadh', 'Any update?', 'It was cancelled.'],
+  ] as const) {
+    const { reply } = await turn(question, [() => message(said(claim))], {
+      flag: false,
+      history: [history],
+    })
+    assert.ok(!reply.includes(claim), reply)
+  }
+  const art = await turn('هل انلغى المعرض الفني؟', [() => message(said('إيه، انلغى.'))])
+  assert.equal(art.reply, 'إيه، انلغى.')
+})
+
+test('an event the customer booked is treated as their request', async () => {
+  const tasks = [{ ...evalContext('self').tasks[0]!, goal: 'تذاكر حفلة الخميس' }]
+  const { reply, after } = await turn(
+    'وش صار بالحفلة؟',
+    [() => message(module([], said('انلغت الحفلة.')))],
+    { tasks },
+  )
+  assert.ok(!reply.includes('انلغت الحفلة'), reply)
+  assert.deepEqual(after, tasks)
+})
+
+test('questions, negations, conditions and instructions about cancelling pass', async () => {
+  for (const fine of [
+    'ما انلغى.',
+    'لا، ما انلغى طلبك.',
+    'هل انلغى؟',
+    'إذا انلغى ترجع لك الفلوس.',
+    'تقدر تلغي الحجز من التطبيق.',
+    'It wasn’t cancelled.',
+    'It was not cancelled.',
+    'Was it cancelled?',
+    'If it was cancelled, you would get a refund.',
+    'I cannot tell whether it was cancelled.',
+  ]) {
+    const out = await everyPath('وش صار بطلبي؟', fine)
+    assert.deepEqual(out, { old: fine, next: fine, engine: fine }, fine)
+  }
+})
+
+const proof: Evidence = {
+  id: 'x1',
+  kind: 'cancelled',
+  taskId: 't2',
+  summary: 'فني مكيف اليوم',
+}
+
+test('execution proof confirms only the request it names, and leaves the other', async () => {
+  const asked = await turn('هل انلغى الفني؟', [() => message(module([], said('انلغى.')))], {
+    evidence: [proof],
+  })
+  assert.ok(asked.reply.includes('«فني مكيف اليوم»'), asked.reply)
+  assert.ok(!asked.reply.includes('شقة'), asked.reply)
+  assert.deepEqual(asked.after, asked.before)
+  // The other request, or a question that could mean either: the proof does not cover it.
+  for (const question of ['هل انلغت الشقة؟', 'هل انلغى طلبي؟']) {
+    const other = await turn(question, [() => message(module([], said('انلغى.')))], {
+      evidence: [proof],
+    })
+    assert.match(other.reply, /ما عندي ما يثبت/, question)
+    assert.ok(!other.reply.includes('فني'), other.reply)
+    assert.deepEqual(other.after, other.before)
+  }
+})
+
+test('proof still counts after the cancelled need has left the list', async () => {
+  const [apartment] = evalContext('self').tasks
+  const { reply, after } = await turn('وش صار على الفني؟', [() => message(module([], said('انلغى.')))], {
+    tasks: [apartment!],
+    evidence: [proof],
+  })
+  assert.ok(reply.includes('«فني مكيف اليوم»'), reply)
+  assert.deepEqual(after, [apartment])
+})
+
+test('a proven cancel confirms it and keeps the other request', async () => {
+  const { reply, before, after } = await turn(
+    'ألغ الفني',
+    [() => message(module([{ op: 'cancel', taskId: 't2' }], said('انلغى.')))],
+    { evidence: [proof] },
+  )
+  assert.ok(reply.includes('انلغى فعليًا: «فني مكيف اليوم»'), reply)
+  assert.ok(reply.includes('الباقي: «شقة للإيجار بالرياض»'), reply)
+  assert.doesNotMatch(reply, /ما يلغي|ما ألغيت/)
+  assert.deepEqual(after, [before[0]])
+})
+
+test('proof for one request never covers cancelling the other', async () => {
+  for (const ops of [['t1'], ['t1', 't2']]) {
+    const { reply } = await turn(
+      'ألغ الشقة',
+      [
+        () =>
+          message(
+            module(
+              ops.map((taskId) => ({ op: 'cancel' as const, taskId })),
+              said('انلغى.'),
+            ),
+          ),
+      ],
+      { evidence: [proof] },
+    )
+    assert.doesNotMatch(reply, /انلغى فعليًا/)
+    assert.match(reply, /ما يلغي حجز/)
+  }
+})
+
+test('English proof matches the English request only', async () => {
+  const [a, b] = evalContext('self').tasks
+  const tasks = [
+    { ...a!, goal: 'apartment for rent in Riyadh' },
+    { ...b!, goal: 'AC technician today' },
+  ]
+  const evidence = [{ ...proof, summary: 'AC technician today' }]
+  const ask = (question: string) =>
+    turn(question, [() => message(module([], said('It was cancelled.')))], { tasks, evidence })
+  const yes = await ask('Was the AC technician cancelled?')
+  assert.equal(yes.reply, 'Cancellation confirmed: “AC technician today”.')
+  const no = await ask('Was the apartment cancelled?')
+  assert.match(no.reply, /no record/i)
+  assert.ok(!no.reply.includes('technician'), no.reply)
+  assert.deepEqual(no.after, no.before)
+  const run = async (message: string) => {
+    const { route: _, ...output } = module([], said('It was cancelled.'))
+    return createEngine({ provider: { complete: async () => output } })({
+      userId: 'self',
+      message,
+      now: '2026-12-26T12:00:00Z',
+      tasks,
+      evidence,
+    })
+  }
+  const proven = await run('Was the AC technician cancelled?')
+  assert.equal(proven.reply, 'Cancellation confirmed: “AC technician today”.')
+  assert.ok(!proven.violations.includes('unbacked_cancellation'))
+  const unproven = await run('Was the apartment cancelled?')
+  assert.match(unproven.reply, /no record/i)
+  assert.ok(unproven.violations.includes('unbacked_cancellation'))
+})
+
+test('wording that confirms an action stays blocked even with no sign of a request', async () => {
+  for (const claim of [
+    'تم الإلغاء.',
+    'تم إلغاؤه.',
+    'أُلغي.',
+    'Cancelled.',
+    "It's cancelled.",
+    'It has been cancelled.',
+    'That’s been cancelled.',
+  ]) {
+    const { reply } = await turn('خلاص ما أبيه', [() => message(said(claim))], { flag: false })
+    assert.ok(!reply.includes(claim), claim + ' -> ' + reply)
+  }
+})
+
+test('a cancelled match time is news, a cancelled booking for it is not', async () => {
+  for (const news of ['تم إلغاء موعد المباراة.', 'انلغى موعد المباراة.']) {
+    const { reply } = await turn('وش صار بالمباراة؟', [() => message(module([], said(news)))])
+    assert.equal(reply, news)
+  }
+  const mine = 'تم إلغاء حجزك للمباراة.'
+  const { reply } = await turn('وش صار بالمباراة؟', [() => message(module([], said(mine)))])
+  assert.ok(!reply.includes(mine), reply)
 })

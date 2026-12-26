@@ -2,8 +2,14 @@ import { quoteScope, contradictsRequest } from './intent.js'
 import { budgetIn, estimateInstructions, estimateSchema, pairedQuotes, priceReview } from './prices.js'
 import { clarifyCurrency, copyFor, languageHint, romanHint } from './languages.js'
 import { whatsappIntelligence } from './intelligence.js'
-import { asksToChange, claimsCancellation } from '../intelligence/quality/cancellation.js'
-import type { Task } from '../intelligence/contracts/index.js'
+import {
+  asksToChange,
+  cancellationProof,
+  claimsCancellation,
+  confirmedText,
+  unprovenText,
+} from '../intelligence/quality/cancellation.js'
+import type { Evidence, Task } from '../intelligence/contracts/index.js'
 import { z } from 'zod'
 
 export type Turn = { role: 'user' | 'assistant'; content: string }
@@ -19,6 +25,8 @@ type Config = {
   media?: boolean
   network?: boolean
   tasks?: boolean
+  /** What the application itself executed. The server does not record cancellations here yet. */
+  evidence?: Evidence[]
   onQuote?: (summary: string, language: string) => string
   /** When set, the intelligence module makes the routing call and tracks separate needs. */
   intelligence?: {
@@ -375,6 +383,7 @@ async function understand(
     now,
     history: history.slice(-8).map((t) => ({ role: t.role, text: t.content.slice(0, 2000) })),
     tasks: cfg.intelligence!.tasks,
+    evidence: cfg.evidence ?? [],
     ...(image ? { media: [{ type: 'image' as const, content: image }] } : {}),
   }).catch(() => null)
   const reasons = !out ? ['error'] : out.degraded ? out.violations : []
@@ -386,7 +395,7 @@ async function understand(
   const before = new Set(cfg.intelligence!.tasks.map((t) => t.id))
   return {
     text: JSON.stringify(out.route),
-    cancelled: out.tasks.filter((t) => t.status === 'cancelled' && before.has(t.id)).map((t) => t.goal),
+    cancelled: out.tasks.filter((t) => t.status === 'cancelled' && before.has(t.id)),
     changed: out.tasks.some(
       (t) => t.status !== 'cancelled' && (!before.has(t.id) || t.updatedAt === now),
     ),
@@ -573,16 +582,43 @@ If the user is asking about a service already in progress, do not restart the se
         (base === 'ar' ? 'وبعدها نكمل: ' : 'Then we continue with: ') + later.join('، '),
       )
   }
-  if (cancelled.length)
-    change.note = removedNote(base === 'ar' ? 'ar' : 'en', cancelled, openGoals(understood!.tasks))
+  const ar = base === 'ar'
+  const needs = cfg.intelligence?.tasks ?? []
+  const proof = cancellationProof(
+    caption,
+    cfg.evidence ?? [],
+    needs,
+    cancelled.map((t) => t.id),
+  )?.filter((goal) => safeReply(goal, '') === goal)
+  const proven = proof?.length ? confirmedText(ar, proof) : ''
+  if (cancelled.length) {
+    const left = openGoals(understood!.tasks)
+    change.note = proven
+      ? [proven, left.length ? (ar ? 'الباقي: ' : 'Still open: ') + listed(left) : '']
+          .filter(Boolean)
+          .join('\n')
+      : removedNote(
+          ar ? 'ar' : 'en',
+          cancelled.map((t) => t.goal),
+          left,
+        )
+  }
   if (cancelOnly && !['answer', 'search', 'draft'].includes(decision.role)) return ''
   // The model cannot cancel anything. Drafts and translations only quote such wording.
   if (
     !['draft', 'quotes', 'search', 'compare'].includes(decision.role) &&
     !/ترجم|translat/iu.test(caption) &&
-    claimsCancellation(decision.reply)
-  )
-    return cancelled.length ? '' : notCancelled(base === 'ar' ? 'ar' : 'en')
+    claimsCancellation(decision.reply, {
+      message: caption,
+      history: history.filter((t) => t.role === 'user').map((t) => t.content),
+      requests: needs.filter((t) => t.status === 'open' || t.status === 'waiting').map((t) => t.goal),
+      hasOffers: cfg.hasOffers,
+    })
+  ) {
+    if (cancelled.length) return ''
+    if (proven) return proven
+    return asksToChange(caption) ? notCancelled(ar ? 'ar' : 'en') : unprovenText(ar)
+  }
   if (decision.role === 'compare' && cfg.tasks && (base === 'ar' || base === 'en')) {
     if (cfg.onCompare && cfg.hasOffers && /^(time|cost|overview)$/.test(decision.publicQuery)) {
       return cfg.onCompare(decision.publicQuery as 'time' | 'cost' | 'overview')

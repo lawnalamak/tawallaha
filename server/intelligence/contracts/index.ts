@@ -36,6 +36,8 @@ export const EVIDENCE_KINDS = [
   'proposed_time',
   'confirmed_booking',
   'completed',
+  // Not a strength level: the application cancelled the request named by `taskId`.
+  'cancelled',
 ] as const
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number]
 
