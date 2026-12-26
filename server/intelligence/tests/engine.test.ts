@@ -63,7 +63,7 @@ test('creates a task and resolves action refs', async () => {
 test('cancelling one task keeps the others', async () => {
   const out = await run(
     { taskOps: [{ op: 'cancel', taskId: 'flat' }] },
-    { tasks: [task('flat', 'شقة'), task('ac', 'فني')] },
+    { message: 'ألغ الشقة', tasks: [task('flat', 'شقة'), task('ac', 'فني')] },
   )
   assert.deepEqual(
     out.tasks.map((t) => t.status),

@@ -19,6 +19,7 @@ import {
   unprovenText,
 } from '../quality/cancellation.js'
 import { checkReply, gateActions } from '../quality/guard.js'
+import { unclearCancel, whichText } from '../quality/target.js'
 
 export interface EngineOptions {
   provider: ModelProvider
@@ -89,33 +90,48 @@ export function createEngine({
 }
 
 function finalize(output: ModelOutput, input: ParsedInput, newId: () => string): EngineOutput {
-  const state = applyTaskOps(input.tasks, output.taskOps, input.userId, input.now, newId)
+  const own = input.tasks.filter((t) => t.userId === input.userId)
+  const open = own.filter((t) => t.status === 'open' || t.status === 'waiting')
+  // Decided before any state changes: a cancel the words do not support is not applied.
+  const chosen = output.taskOps.flatMap((op) => (op.op === 'cancel' ? [op.taskId] : []))
+  const unclear = unclearCancel(input.message, open, chosen)
+  const taskOps = unclear ? output.taskOps.filter((op) => op.op !== 'cancel') : output.taskOps
+  const state = applyTaskOps(input.tasks, taskOps, input.userId, input.now, newId)
   const gated = gateActions(output, input)
   const { taskOps: _, actions: __, ...rest } = output
   // The engine executes nothing: only the host's execution result can back a cancellation.
-  const cancelled = output.taskOps.flatMap((op) => (op.op === 'cancel' ? [op.taskId] : []))
-  const own = input.tasks.filter((t) => t.userId === input.userId)
-  const claimed = claimsCancellation(output.reply, {
-    message: input.message,
-    history: input.history.filter((h) => h.role === 'user').map((h) => h.text),
-    requests: own.filter((t) => t.status === 'open' || t.status === 'waiting').map((t) => t.goal),
-  })
-  const proof = claimed ? cancellationProof(input.message, input.evidence, own, cancelled) : null
+  const claimed =
+    !unclear &&
+    claimsCancellation(output.reply, {
+      message: input.message,
+      history: input.history.filter((h) => h.role === 'user').map((h) => h.text),
+      requests: open.map((t) => t.goal),
+    })
+  const proof = claimed ? cancellationProof(input.message, input.evidence, own, chosen) : null
   const arabic = dominantScript(input.message) === 'arabic'
   const correction = proof
     ? confirmedText(arabic, proof)
-    : cancelled.length || asksToChange(input.message)
+    : chosen.length || asksToChange(input.message)
       ? notExecuted(input)
       : unprovenText(arabic)
   return {
     ...rest,
     ...(claimed ? { reply: correction } : {}),
+    ...(unclear
+      ? {
+          reply: whichText(
+            arabic,
+            open.map((t) => t.goal),
+          ),
+        }
+      : {}),
     tasks: state.tasks,
     actions: gated.actions.map((a) => ({ ...a, taskRef: state.refs.get(a.taskRef) ?? a.taskRef })),
     violations: [
       ...state.violations,
       ...gated.violations,
       ...(claimed && !proof ? ['unbacked_cancellation'] : []),
+      ...(unclear ? ['unclear_cancel_target'] : []),
     ],
     degraded: false,
     promptVersion: PROMPT_VERSION,

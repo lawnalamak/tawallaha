@@ -9,6 +9,7 @@ import {
   confirmedText,
   unprovenText,
 } from '../intelligence/quality/cancellation.js'
+import { whichText } from '../intelligence/quality/target.js'
 import type { Evidence, Task } from '../intelligence/contracts/index.js'
 import { z } from 'zod'
 
@@ -396,6 +397,7 @@ async function understand(
   return {
     text: JSON.stringify(out.route),
     cancelled: out.tasks.filter((t) => t.status === 'cancelled' && before.has(t.id)),
+    unclear: out.violations.includes('unclear_cancel_target'),
     changed: out.tasks.some(
       (t) => t.status !== 'cancelled' && (!before.has(t.id) || t.updatedAt === now),
     ),
@@ -484,8 +486,9 @@ If the user is asking about a service already in progress, do not restart the se
     }
   }
   const cancelled = understood?.cancelled ?? []
+  const unclear = !!understood?.unclear
   // Nothing was added or changed, so no quote, question or search may be built for this turn.
-  const cancelOnly = cancelled.length > 0 && !understood!.changed
+  const cancelOnly = (cancelled.length > 0 || unclear) && !understood!.changed
   const result =
     understood ??
     (await generate(cfg, request, {
@@ -584,13 +587,20 @@ If the user is asking about a service already in progress, do not restart the se
   }
   const ar = base === 'ar'
   const needs = cfg.intelligence?.tasks ?? []
-  const proof = cancellationProof(
-    caption,
-    cfg.evidence ?? [],
-    needs,
-    cancelled.map((t) => t.id),
-  )?.filter((goal) => safeReply(goal, '') === goal)
+  const proof = unclear
+    ? null
+    : cancellationProof(
+        caption,
+        cfg.evidence ?? [],
+        needs,
+        cancelled.map((t) => t.id),
+      )?.filter((goal) => safeReply(goal, '') === goal)
   const proven = proof?.length ? confirmedText(ar, proof) : ''
+  // The words did not support the model's choice: every need is kept and the customer decides.
+  if (unclear) {
+    change.note = whichText(ar, openGoals(needs))
+    if (cancelOnly) return ''
+  }
   if (cancelled.length) {
     const left = openGoals(understood!.tasks)
     change.note = proven
@@ -615,7 +625,7 @@ If the user is asking about a service already in progress, do not restart the se
       hasOffers: cfg.hasOffers,
     })
   ) {
-    if (cancelled.length) return ''
+    if (cancelled.length || unclear) return ''
     if (proven) return proven
     return asksToChange(caption) ? notCancelled(ar ? 'ar' : 'en') : unprovenText(ar)
   }

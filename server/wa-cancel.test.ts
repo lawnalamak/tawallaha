@@ -555,23 +555,13 @@ test('a proven cancel confirms it and keeps the other request', async () => {
 })
 
 test('proof for one request never covers cancelling the other', async () => {
-  for (const ops of [['t1'], ['t1', 't2']]) {
-    const { reply } = await turn(
-      'ألغ الشقة',
-      [
-        () =>
-          message(
-            module(
-              ops.map((taskId) => ({ op: 'cancel' as const, taskId })),
-              said('انلغى.'),
-            ),
-          ),
-      ],
-      { evidence: [proof] },
-    )
-    assert.doesNotMatch(reply, /انلغى فعليًا/)
-    assert.match(reply, /ما يلغي حجز/)
-  }
+  const { reply } = await turn(
+    'ألغ الشقة',
+    [() => message(module([{ op: 'cancel', taskId: 't1' }], said('انلغى.')))],
+    { evidence: [proof] },
+  )
+  assert.doesNotMatch(reply, /انلغى فعليًا/)
+  assert.match(reply, /ما يلغي حجز/)
 })
 
 test('English proof matches the English request only', async () => {
@@ -630,4 +620,215 @@ test('a cancelled match time is news, a cancelled booking for it is not', async 
   const mine = 'تم إلغاء حجزك للمباراة.'
   const { reply } = await turn('وش صار بالمباراة؟', [() => message(module([], said(mine)))])
   assert.ok(!reply.includes(mine), reply)
+})
+
+// TA-05: the model's choice of request must agree with the customer's words, before anything changes.
+const arabicTasks = () => evalContext('self').tasks
+const englishTasks = () => {
+  const [a, b] = arabicTasks()
+  return [
+    { ...a!, goal: 'apartment for rent in Riyadh' },
+    { ...b!, goal: 'AC technician today' },
+  ]
+}
+const cancelling = (ids: string[], text: string) =>
+  module(
+    ids.map((taskId) => ({ op: 'cancel' as const, taskId })),
+    said('انلغى.', /[a-z]/i.test(text) ? 'en' : 'ar'),
+  )
+
+async function onBothPaths(
+  text: string,
+  ids: string[],
+  { tasks = arabicTasks(), evidence = [] as Evidence[] } = {},
+) {
+  const wa = await turn(text, [() => message(cancelling(ids, text))], { tasks, evidence })
+  const { route: _, ...output } = cancelling(ids, text)
+  const engine = await createEngine({ provider: { complete: async () => output } })({
+    userId: 'self',
+    message: text,
+    now: '2026-12-26T12:00:00Z',
+    tasks,
+    evidence,
+  })
+  const gone = (list: Task[] = []) =>
+    tasks.map((t) => t.id).filter((id) => !list.some((t) => t.id === id && t.status === 'open'))
+  return { wa, engine, waGone: gone(wa.after), engineGone: gone(engine.tasks) }
+}
+
+const proofFor = (tasks: Task[], ids: string[]): Evidence[] =>
+  ids.map((id) => ({
+    id: 'x-' + id,
+    kind: 'cancelled',
+    taskId: id,
+    summary: tasks.find((t) => t.id === id)!.goal,
+  }))
+
+async function refused(text: string, ids: string[], tasks = arabicTasks()) {
+  for (const evidence of [[], proofFor(tasks, ids)]) {
+    const out = await onBothPaths(text, ids, { tasks, evidence })
+    const label = text + ' / ' + ids.join() + (evidence.length ? ' with proof' : '')
+    assert.deepEqual(out.waGone, [], label)
+    assert.deepEqual(out.engineGone, [], label)
+    assert.ok(out.engine.violations.includes('unclear_cancel_target'), label)
+    for (const reply of [out.wa.reply, out.engine.reply]) {
+      for (const task of tasks) assert.ok(reply.includes(task.goal), label + ' -> ' + reply)
+      assert.match(reply, /أي طلب|Which request/, label)
+      assert.doesNotMatch(reply, /انلغى|شلت|confirmed|Removed/, label)
+    }
+  }
+}
+
+test('the reported case: the apartment was named and the technician chosen', async () => {
+  await refused('ألغ الشقة', ['t2'])
+})
+
+test('the reverse: the technician was named and the apartment chosen', async () => {
+  await refused('ألغ الفني', ['t1'])
+})
+
+test('English conflicts keep both requests too', async () => {
+  await refused('cancel the apartment', ['t2'], englishTasks())
+  await refused('cancel the technician', ['t1'], englishTasks())
+  await refused('cancel the technician, not the apartment', ['t1'], englishTasks())
+  await refused('cancel my request', ['t2'], englishTasks())
+})
+
+test('a choice the words do not support is not applied', async () => {
+  for (const [text, ids] of [
+    ['ألغ الطلب', ['t2']],
+    ['ألغ السباك', ['t2']],
+    ['ألغ الشقة', ['t1', 't2']],
+    ['ألغ الشقة وخل الفني', ['t2']],
+    ['ألغ الشقة مو الفني', ['t2']],
+    ['لا تلغ الشقة، ألغ الفني', ['t1']],
+    ['ألغ الكل ما عدا الفني', ['t2']],
+    ['ألغ الطلب، وأبي سباك بالرياض', ['t1']],
+  ] as const)
+    await refused(text, [...ids])
+})
+
+test('a word two requests share does not pick either', async () => {
+  const [, ac] = arabicTasks()
+  const tasks = [
+    { ...ac!, id: 't1', goal: 'فني مكيف' },
+    { ...ac!, id: 't2', goal: 'فني ثلاجة' },
+  ]
+  await refused('ألغ الفني', ['t2'], tasks)
+  const chosen = await onBothPaths('ألغ فني الثلاجة', ['t2'], { tasks })
+  assert.deepEqual(chosen.waGone, ['t2'])
+})
+
+test('choices that agree with the words still work', async () => {
+  for (const [text, ids, tasks] of [
+    ['ألغ الشقة', ['t1'], arabicTasks()],
+    ['ألغ الفني', ['t2'], arabicTasks()],
+    ['كنسل المكيف', ['t2'], arabicTasks()],
+    ['ألغ الإيجار', ['t1'], arabicTasks()],
+    ['ألغ فني الرياض', ['t2'], arabicTasks()],
+    ['ألغ شقتي لو سمحت', ['t1'], arabicTasks()],
+    ['الشقة، ألغها', ['t1'], arabicTasks()],
+    ['خلاص ما عاد أبي الفني', ['t2'], arabicTasks()],
+    ['لا تلغ الشقة، ألغ الفني', ['t2'], arabicTasks()],
+    ['ألغ الشقة وخل الفني', ['t1'], arabicTasks()],
+    ['ألغ الشقة والفني', ['t1', 't2'], arabicTasks()],
+    ['ألغ الطلبين', ['t1', 't2'], arabicTasks()],
+    ['الفني', ['t2'], arabicTasks()],
+    ['ألغ الطلب', ['t2'], [arabicTasks()[1]!]],
+    ['cancel the apartment', ['t1'], englishTasks()],
+    ['cancel the AC one', ['t2'], englishTasks()],
+    ['I no longer need the technician', ['t2'], englishTasks()],
+    ["don't cancel the apartment, cancel the technician", ['t2'], englishTasks()],
+    ['cancel both', ['t1', 't2'], englishTasks()],
+    ['cancel it', ['t2'], [englishTasks()[1]!]],
+  ] as const) {
+    const list = [...tasks] as Task[]
+    for (const evidence of [[], proofFor(list, [...ids])]) {
+      const out = await onBothPaths(text, [...ids], { tasks: list, evidence })
+      assert.deepEqual(out.waGone, ids, text)
+      assert.deepEqual(out.engineGone, ids, text)
+      assert.ok(!out.engine.violations.includes('unclear_cancel_target'), text)
+      if (evidence.length) assert.match(out.wa.reply, /انلغى فعليًا|Cancellation confirmed/, text)
+      else assert.match(out.wa.reply, /شلت|Removed/, text)
+    }
+  }
+})
+
+test('a conflict still saves the new request and asks about the cancellation', async () => {
+  const before = arabicTasks()
+  const { reply, after, quotes } = await turn('ألغ الفني وأبي سباك بالرياض', [
+    () =>
+      message(
+        module(
+          [
+            { op: 'cancel', taskId: 't1' },
+            { op: 'create', ref: 'a', goal: 'سباك', constraints: {} },
+          ],
+          route({
+            role: 'quotes',
+            reply: '',
+            service: 'سباك',
+            city: 'الرياض',
+            publicQuery: 'سباك بالرياض',
+          }),
+        ),
+      ),
+  ])
+  assert.deepEqual(after?.slice(0, 2), before)
+  assert.equal(after?.length, 3)
+  assert.equal(quotes.length, 1)
+  assert.match(reply, /أي طلب/)
+  assert.ok(reply.endsWith('PREVIEW'), reply)
+})
+
+test('the question has a way out: naming the request or saying all', async () => {
+  for (const [text, ids] of [
+    ['ألغ فني المكيف', ['t2']],
+    ['ألغ الكل', ['t1', 't2']],
+  ] as const) {
+    const out = await onBothPaths(text, [...ids])
+    assert.deepEqual(out.waGone, ids, text)
+  }
+})
+
+// «الأول» and "the second one" count in the order the requests are listed to the customer.
+test('a request can be pointed at by its place in the list', async () => {
+  for (const [text, ids, tasks] of [
+    ['الغ الأول', ['t1'], arabicTasks()],
+    ['ألغ الطلب الثاني', ['t2'], arabicTasks()],
+    ['ألغ الأخير لو سمحت', ['t2'], arabicTasks()],
+    ['cancel the first one', ['t1'], englishTasks()],
+    ['cancel the second request', ['t2'], englishTasks()],
+  ] as const) {
+    const out = await onBothPaths(text, [...ids], { tasks: [...tasks] })
+    assert.deepEqual(out.waGone, ids, text)
+    assert.deepEqual(out.engineGone, ids, text)
+  }
+  await refused('الغ الأول', ['t2'])
+  await refused('cancel the second one', ['t1'], englishTasks())
+})
+
+test('a place in the list never overrides the word said with it', async () => {
+  const [flat, ac] = arabicTasks()
+  const tasks = [flat!, ac!, { ...ac!, id: 't3', goal: 'فني ثلاجة' }]
+  await refused('ألغ الفني الأول', ['t1'], tasks)
+  const out = await onBothPaths('ألغ الفني الأول', ['t2'], { tasks })
+  assert.deepEqual(out.waGone, ['t2'])
+})
+
+// The saved goal may be in one language or one word, and the customer may use another.
+test('common Arabic and English names for a request are understood', async () => {
+  for (const [text, ids] of [
+    ['لا ترسل فني المكيف اشتغل', ['t2']],
+    ['ما عاد أبي صيانة', ['t2']],
+    ['ألغ التكييف', ['t2']],
+    ['Drop the apartment search', ['t1']],
+    ['cancel the technician', ['t2']],
+  ] as const) {
+    const out = await onBothPaths(text, [...ids])
+    assert.deepEqual(out.waGone, ids, text)
+    assert.deepEqual(out.engineGone, ids, text)
+  }
+  await refused('Drop the apartment search', ['t2'])
+  await refused('ما عاد أبي صيانة', ['t1'])
 })

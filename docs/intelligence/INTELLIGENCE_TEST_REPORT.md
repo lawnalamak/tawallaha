@@ -42,3 +42,29 @@
 - التأكيد يحتاج دليلًا من نوع `cancelled` بمعرّف الطلب نفسه، ويكتبه التطبيق باسم الطلب لا بنص النموذج.
 - **اعتماد على الخادم:** لا شيء في `server/wa` يسجل هذا الدليل بعد. بعد «إلغاء الطلب» أو «ألغ التذكير» يرد المسار على «هل انلغى؟» بأنه لا يملك ما يثبت ويحيل إلى «طلباتي» و«تذكيراتي». يلزم ربط كل طلب برابط عروضه وتذكيره، ثم تمرير النتيجة في `Config.evidence`.
 - الحدود: الكشف لفظي، وقوائم الفعاليات ومقدمي الخدمة قصيرة. خبر إلغاء لغير فعالية (قرار مثلًا) يُحجب إذا كانت للعميل طلبات مفتوحة. والمسار الحالي لا يحفظ الطلبات، فيعتمد على ألفاظ الرسالة والسجل.
+
+## TA-05: the chosen request must agree with the words (2026-12-27)
+
+Reproduced: «ألغ الشقة», the model chose `cancel` for the technician and proof for the technician
+was supplied; the technician was removed and its cancellation confirmed.
+
+Now (`server/intelligence/quality/target.ts`, used by the engine and by the WhatsApp path): before
+any state changes, every chosen request must be supported by the message — its name, an everyday
+Arabic/English synonym, its place in the listed order («الأول», "the second"), «الكل»/"both", or a
+bare cancel when only one request is open. Otherwise no cancellation is applied, both requests stay,
+proof is ignored, and the customer is asked which one. Other changes in the same message are kept.
+
+Local results, mocked model only: project tests 176/176, intelligence tests 18/18, typecheck,
+format and `wrangler deploy --dry-run` passed. The 8 cancel scenarios in the development set are
+accepted; three of them were first refused and are what the synonym list was written from. The
+held-out set was not used. One existing engine test cancelled the flat for the message
+«أبي فني مكيف»; its message is now «ألغ الشقة».
+
+Limits:
+
+- The check is word-based with a short synonym list. A correct choice named another way (for
+  example «ألغه» after talking about one request) is asked about instead of applied.
+- Other languages: cancel verbs are recognised in Arabic and English only.
+- Only `cancel` is checked. A wrong `update` target is not detected.
+- Existing routing, unchanged: a message containing «الشقة» that also asks for a quote is routed to
+  property search instead of the quote preview.

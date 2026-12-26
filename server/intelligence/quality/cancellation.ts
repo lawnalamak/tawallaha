@@ -63,7 +63,7 @@ const confirmed = compile(confirmations)
 const told = compile(narrated)
 
 /** Drops what changes how text looks but not what it says: vowel marks, stretching, formatting. */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text
     .normalize('NFKC')
     .replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, '')
