@@ -34,3 +34,23 @@ test('the character is clear and undistorted on sign-in and in the menu header',
   if (process.env.SHOTS)
     await page.screenshot({ path: `${process.env.SHOTS}/brand-${project}-home.png` })
 })
+
+test('the character stays on every step of the email path', async ({ page }) => {
+  const project = test.info().project.name
+  const shot = async (name: string) =>
+    process.env.SHOTS &&
+    (await page.screenshot({ path: `${process.env.SHOTS}/email-${project}-${name}.png` }))
+  await page.goto('/#/login/email')
+  await shownWhole(page.locator('.auth-mascot'), 120)
+  await shot('start')
+  await page.getByLabel('البريد الإلكتروني').fill('new@example.com')
+  await page.getByRole('button', { name: 'أرسل رمز التحقق' }).click()
+  await expect(page.getByTestId('demo-code')).toBeVisible()
+  await shownWhole(page.locator('.auth-mascot'), 120)
+  await shot('code')
+  await page.getByLabel('رمز التحقق').fill(await page.getByTestId('demo-code').innerText())
+  await page.getByRole('button', { name: 'تأكيد الرمز' }).click()
+  await expect(page.getByRole('heading', { name: 'أكمل تسجيل نشاطك' })).toBeVisible()
+  await shownWhole(page.locator('.auth-mascot'), 120)
+  await shot('register')
+})

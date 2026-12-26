@@ -4,6 +4,8 @@ import {
   PartnerError,
   ROUTES,
   dashboard,
+  emailChallenge,
+  emailResult,
   listResult,
   partnerRequest,
   session,
@@ -23,13 +25,30 @@ const byStatus: Record<number, ErrorCode> = {
   409: 'conflict',
   410: 'expired',
   422: 'invalid',
+  429: 'rate_limited',
 }
 
+/** A body that is not JSON matches no schema, so an HTML fallback page is never taken as success. */
+const NOT_JSON = Symbol()
+
 export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 15_000): PartnerGateway {
+  const listeners = new Set<() => void>()
+  const changed = () => listeners.forEach((listener) => listener())
+
+  /**
+   * `entry` marks session and sign-in routes. There a 404 or an unexpected answer means the service
+   * is not there, not that an item is missing.
+   */
   async function call<T>(
     route: readonly [string, string],
     schema: z.ZodType<T>,
-    { id, query, body, key }: { id?: string; query?: ListQuery; body?: unknown; key?: string } = {},
+    {
+      id,
+      query,
+      body,
+      key,
+      entry,
+    }: { id?: string; query?: ListQuery; body?: unknown; key?: string; entry?: boolean } = {},
   ): Promise<T> {
     const [method, path] = route
     const search = query
@@ -53,27 +72,50 @@ export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 1
     }
     if (!response.ok) {
       const detail = (await response.json().catch(() => null)) as { error?: string } | null
-      throw new PartnerError(byStatus[response.status] ?? 'network', detail?.error)
+      const known = response.status === 404 && entry ? undefined : byStatus[response.status]
+      if (known) throw new PartnerError(known, detail?.error)
+      if (entry) throw new PartnerError('unavailable')
+      throw new PartnerError('network', detail?.error)
     }
-    const parsed = schema.safeParse(
-      response.status === 204 ? undefined : await response.json().catch(() => null),
-    )
+    const value = response.status === 204 ? undefined : await response.json().catch(() => NOT_JSON)
+    const parsed = schema.safeParse(value)
     // A response outside the contract (for example one carrying extra private fields) is refused.
-    if (!parsed.success) throw new PartnerError('invalid', 'bad_response')
+    if (!parsed.success)
+      throw entry ? new PartnerError('unavailable') : new PartnerError('invalid', 'bad_response')
     return parsed.data
   }
 
+  const auth = { entry: true }
   return {
     mode: 'live',
     async session() {
       try {
-        return await call(ROUTES.session, session.nullable())
+        return await call(ROUTES.session, session.nullable(), auth)
       } catch (e) {
         if (e instanceof PartnerError && e.code === 'unauthorized') return null
         throw e
       }
     },
-    signOut: () => call(ROUTES.signOut, z.undefined(), { body: {} }),
+    async signOut() {
+      try {
+        await call(ROUTES.signOut, z.undefined(), { body: {}, ...auth })
+      } catch (e) {
+        // Already signed out on the server is the outcome that was asked for.
+        if (!(e instanceof PartnerError && e.code === 'unauthorized')) throw e
+      }
+      changed()
+    },
+    emailStart: (email) => call(ROUTES.emailStart, emailChallenge, { body: { email }, ...auth }),
+    emailResend: (challengeId) =>
+      call(ROUTES.emailResend, emailChallenge, { body: { challengeId }, ...auth }),
+    emailVerify: (challengeId, code) =>
+      call(ROUTES.emailVerify, emailResult, { body: { challengeId, code }, ...auth }),
+    emailRegister: (data, key) => call(ROUTES.emailRegister, session, { body: data, key, ...auth }),
+    linkEmailStart: (email) => call(ROUTES.linkEmailStart, emailChallenge, { body: { email }, ...auth }),
+    async linkEmailVerify(challengeId, code) {
+      await call(ROUTES.linkEmailVerify, z.undefined(), { body: { challengeId, code }, ...auth })
+      changed()
+    },
     workspace: () => call(ROUTES.workspace, workspace),
     act: (action: WorkspaceAction, key) => call(ROUTES.act, workspace, { body: action, key }),
     dashboard: () => call(ROUTES.dashboard, dashboard),
@@ -82,8 +124,12 @@ export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 1
     command: (id, command: RequestCommand, key) =>
       call(ROUTES.command, partnerRequest, { id, body: command, key }),
     subscribe(listener) {
+      listeners.add(listener)
       const timer = setInterval(listener, pollMs)
-      return () => clearInterval(timer)
+      return () => {
+        listeners.delete(listener)
+        clearInterval(timer)
+      }
     },
   }
 }

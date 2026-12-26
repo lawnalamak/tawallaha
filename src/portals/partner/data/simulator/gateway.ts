@@ -5,10 +5,13 @@
  */
 import {
   PartnerError,
+  emailSignup,
   requestCommand,
   signup as signupSchema,
   workspaceAction,
   normalizePhone,
+  type EmailResult,
+  type EmailSignup,
   type ListQuery,
   type ListResult,
   type PartnerGateway,
@@ -24,15 +27,18 @@ import { dashboardOf } from '../../domain/metrics'
 import { activeOffer, can } from '../../domain/machine'
 import { actionPermission, allows, commandPermission } from '../../domain/permissions'
 import { applyAction } from './actions'
+import { cleanEmail, identityFor, resendChallenge, startChallenge, takeCode } from './auth'
 import { applyCommand } from './commands'
 import { customerEvent, generate, type CustomerEvent } from './customer'
-import { event, hoursAll, iso, nextId, seed } from './seed'
+import { createPartner } from './partner'
+import { DEMO_EMAIL, event, iso, seed } from './seed'
 import { browserStore, memoryStore, STORAGE_KEY, type Store } from './store'
 import type { SimRequest, SimState } from './types'
 
 const HOUR = 3_600_000
 export { browserStore, memoryStore, STORAGE_KEY, type Store }
 export type { CustomerEvent }
+export { DEMO_EMAIL }
 
 type Options = { store?: Store; now?: () => number; latency?: number }
 
@@ -56,7 +62,7 @@ export class SimulatorGateway implements PartnerGateway {
   private load(): SimState {
     try {
       const saved = JSON.parse(this.store.read() ?? 'null') as SimState | null
-      if (saved?.version === 1) return saved
+      if (saved?.version === 2) return saved
     } catch {
       /* corrupt preview data is replaced */
     }
@@ -182,8 +188,123 @@ export class SimulatorGateway implements PartnerGateway {
   }
 
   async signOut() {
+    // No delay: like before, the session is gone as soon as this returns. Offline still fails.
+    if (this.offline) throw new PartnerError('network')
     this.state.session = null
+    this.state.identity = null
     this.commit()
+  }
+
+  // ---- email sign-in ----------------------------------------------------------------------
+
+  /** A made-up address the preview can sign in with. */
+  readonly demoEmail = DEMO_EMAIL
+
+  /** Preview only: what the message would have said. */
+  demoCode(challengeId: string) {
+    return this.state.challenges[challengeId]?.code ?? ''
+  }
+
+  /** Saves even when the step throws, so wrong tries and limits are remembered. */
+  private saving<T>(step: () => T) {
+    try {
+      return step()
+    } finally {
+      this.commit()
+    }
+  }
+
+  async emailStart(email: string) {
+    await this.wait()
+    return this.saving(() => startChallenge(this.state, email, '', this.now()))
+  }
+
+  async emailResend(challengeId: string) {
+    await this.wait()
+    // A linking code belongs to the session that asked for it.
+    const owner = this.state.challenges[challengeId]?.owner
+    if (owner && (!this.currentSession() || owner !== JSON.stringify(this.me())))
+      throw new PartnerError('expired', 'code_expired')
+    return this.saving(() => resendChallenge(this.state, challengeId, this.now()))
+  }
+
+  async emailVerify(challengeId: string, code: string): Promise<EmailResult> {
+    await this.wait()
+    const email = this.saving(() => takeCode(this.state, challengeId, code, '', this.now()))
+    const link = this.state.emails[email]
+    if (link) {
+      const member = this.state.businesses[link.businessId]?.employees.find(
+        (e) => e.id === link.employeeId,
+      )
+      if (member?.state === 'disabled') {
+        this.commit()
+        throw new PartnerError('forbidden', 'member_disabled')
+      }
+      await this.signIn(link.businessId, link.employeeId)
+      return { outcome: 'signed_in' }
+    }
+    this.state.identity = identityFor(email, this.now())
+    this.commit()
+    return { outcome: 'no_partner', possibleDuplicate: this.listedAsContact(email) }
+  }
+
+  private listedAsContact(email: string) {
+    return Object.values(this.state.businesses).some(
+      (b) => b.business.contacts.email.toLowerCase() === email,
+    )
+  }
+
+  async emailRegister(input: EmailSignup, key: string): Promise<Session> {
+    await this.wait()
+    const data = emailSignup.parse(input)
+    const receipt = `register:${key}`
+    const done = this.currentSession()
+    if (done && this.state.receipts[receipt] === JSON.stringify(data)) return done
+    const identity = this.state.identity
+    if (!identity || Date.parse(identity.expiresAt) <= this.now())
+      throw new PartnerError('unauthorized', 'identity_expired')
+    const { email } = identity
+    if (this.state.emails[email]) throw new PartnerError('conflict', 'already_registered')
+    if (this.listedAsContact(email)) throw new PartnerError('conflict', 'possible_duplicate')
+    const member = createPartner(this.state, data, { whatsapp: '', email }, this.now())
+    this.state.emails[email] = member
+    this.state.identity = null
+    this.state.receipts[receipt] = JSON.stringify(data)
+    return this.signIn(member.businessId, member.employeeId)
+  }
+
+  private me() {
+    const { session } = this.context()
+    return { businessId: session.businessId, employeeId: session.employeeId }
+  }
+
+  async linkEmailStart(email: string) {
+    await this.wait()
+    const owner = JSON.stringify(this.me())
+    return this.saving(() => startChallenge(this.state, email, owner, this.now()))
+  }
+
+  async linkEmailVerify(challengeId: string, code: string) {
+    await this.wait()
+    const me = this.me()
+    const email = this.saving(() =>
+      takeCode(this.state, challengeId, code, JSON.stringify(me), this.now()),
+    )
+    const held = this.state.emails[email]
+    // Said only after the person proved the address is theirs, so it reveals nothing to others.
+    if (held && JSON.stringify(held) !== JSON.stringify(me))
+      throw new PartnerError('conflict', 'email_taken')
+    const previous = this.emailOf(me)
+    if (previous) delete this.state.emails[previous]
+    this.state.emails[email] = me
+    this.commit()
+  }
+
+  private emailOf(member: { businessId: string; employeeId: string }) {
+    const found = Object.entries(this.state.emails).find(
+      ([, m]) => m.businessId === member.businessId && m.employeeId === member.employeeId,
+    )
+    return found?.[0] ?? null
   }
 
   /** Simulates the WhatsApp verification step having succeeded. */
@@ -194,32 +315,10 @@ export class SimulatorGateway implements PartnerGateway {
     if (!phone) throw new PartnerError('invalid', 'phone')
     if (Object.values(this.state.businesses).some((b) => b.business.contacts.whatsapp === phone))
       throw new PartnerError('conflict', 'phone_taken')
-    const id = nextId('biz')
-    const owner = `${id}_e1`
-    const base = seed(this.now()).businesses.biz_b
-    this.state.businesses[id] = {
-      ...base,
-      business: {
-        ...base.business,
-        id,
-        type: data.type,
-        name: data.name,
-        description: '',
-        fields: [data.service],
-        coverage: [{ city: data.city, districts: [] }],
-        hours: hoursAll(),
-        contacts: { whatsapp: phone, phone: '', email: data.email, website: '', social: '' },
-        consentAt: null,
-        receiving: false,
-      },
-      branches: [],
-      employees: [{ id: owner, name: data.name, phone, role: 'owner', branchIds: [], state: 'active' }],
-      services: [],
-      notifications: [
-        { id: nextId('nt'), kind: 'system', requestId: null, at: iso(this.now()), read: false },
-      ],
-    }
-    return this.signIn(id, owner)
+    if (this.state.emails[cleanEmail(data.email)])
+      throw new PartnerError('conflict', 'already_registered')
+    const member = createPartner(this.state, data, { whatsapp: phone, email: data.email }, this.now())
+    return this.signIn(member.businessId, member.employeeId)
   }
 
   // ---- reads ------------------------------------------------------------------------------
@@ -227,10 +326,11 @@ export class SimulatorGateway implements PartnerGateway {
   async workspace(): Promise<Workspace> {
     await this.wait()
     const { biz, me } = this.context()
-    const copy = structuredClone(biz)
+    const loginEmail = this.emailOf({ businessId: biz.business.id, employeeId: me.id })
+    const copy: Workspace = { ...structuredClone(biz), loginEmail }
     if (!allows(me.role, 'team.manage'))
       copy.employees = copy.employees.map((e) =>
-        e.id === me.id ? e : { ...e, phone: '••••' + e.phone.slice(-3) },
+        e.id === me.id || !e.phone ? e : { ...e, phone: '••••' + e.phone.slice(-3) },
       )
     if (!allows(me.role, 'catalog.write'))
       copy.services = copy.services.map((s) => ({ ...s, minPrice: 0 }))

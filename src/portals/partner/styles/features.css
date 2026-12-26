@@ -410,3 +410,35 @@
     display: none;
   }
 }
+
+/* how to sign in: phone or email */
+.methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.methods a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: center;
+  text-decoration: none;
+}
+.methods a[aria-current='true'] {
+  background: var(--blue-wash);
+  color: var(--ink);
+}
+input.code {
+  font-size: 1.5rem;
+  letter-spacing: 0.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

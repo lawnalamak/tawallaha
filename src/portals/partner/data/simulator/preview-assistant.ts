@@ -2,16 +2,12 @@
  * A fixed keyword rule that stands in for the intelligence engine in the preview, so the approval
  * screens can be exercised. It is not a model and every result is labelled 'rules-preview'.
  */
-import type {
-  Escalation,
-  PartnerRequest,
-  Suggestion,
-  Workspace,
-} from '../../../../../shared/contracts/partner'
+import type { Escalation, PartnerRequest, Suggestion } from '../../../../../shared/contracts/partner'
+import type { SimBusiness } from './types'
 import { fold } from '../../domain/buckets'
 import { iso, nextId } from './seed'
 
-export function previewSuggestion(ws: Workspace, request: PartnerRequest, now: number): Suggestion {
+export function previewSuggestion(ws: SimBusiness, request: PartnerRequest, now: number): Suggestion {
   const words = fold(`${request.title} ${request.need}`)
   const score = (name: string) =>
     fold(name)

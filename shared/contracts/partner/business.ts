@@ -22,7 +22,8 @@ export const coverageArea = z.strictObject({
 export type CoverageArea = z.infer<typeof coverageArea>
 
 export const contactChannels = z.strictObject({
-  whatsapp: text(20),
+  /** Empty when the partner registered by email. Changing it needs verification, never a patch. */
+  whatsapp: z.string().max(20),
   phone: z.string().max(20),
   email: z.union([z.email().max(120), z.literal('')]),
   website: z.string().max(200),

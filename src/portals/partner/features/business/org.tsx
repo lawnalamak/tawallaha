@@ -135,9 +135,11 @@ export function Team() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     const person = editing!
+    // An owner who registered by email has no number; editing them must not ask for one.
+    const keepsNone = !person.phone && ws.employees.find((x) => x.id === person.id)?.phone === ''
     const found = {
       name: person.name.trim().length < 2 ? t.error.required : undefined,
-      phone: !normalizePhone(person.phone) ? t.error.phone : undefined,
+      phone: !keepsNone && !normalizePhone(person.phone) ? t.error.phone : undefined,
     }
     setErrors(found)
     if (found.name || found.phone) return

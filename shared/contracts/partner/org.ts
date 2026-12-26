@@ -21,8 +21,8 @@ export type Permission = (typeof PERMISSIONS)[number]
 export const employee = z.strictObject({
   id,
   name: text(60, 2),
-  /** WhatsApp number used to invite and verify the employee. */
-  phone: text(20, 8),
+  /** WhatsApp number used to invite and verify; empty for an owner who registered by email. */
+  phone: z.union([z.literal(''), text(20, 8)]),
   role,
   /** Empty means all branches. */
   branchIds: z.array(id).max(50),

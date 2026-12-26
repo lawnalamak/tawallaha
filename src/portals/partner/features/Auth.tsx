@@ -1,24 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import {
-  ACCOUNT_TYPES,
-  CITY_WORDS,
-  NAME_WORDS,
-  SERVICE_WORDS,
-  normalizePhone,
-  validEmail,
-  validShortField,
-  type AccountType,
-  type Signup,
-} from '../../../../shared/contracts/partner'
+import { normalizePhone, validEmail, type Signup } from '../../../../shared/contracts/partner'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
 import { errorText, useApp } from '../app/context'
-import { href, navigate } from '../app/router'
+import { href, navigate, useRoute } from '../app/router'
 import { Button, Field, Notice } from '../ui/core'
 import mascot from '../assets/friend.webp'
 import { Brand, LanguageButton } from './Brand'
+import { EmailSignIn } from './EmailSignIn'
+import { ConsentBox, emptyProfile, PartnerFields, profileErrors, type Errors } from './PartnerFields'
 
 export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: () => void }) {
   const { t, simulator } = useApp()
+  const byEmail = useRoute().path[1] === 'email'
+  const tab = register ? 'register' : 'login'
+  const method = byEmail ? '/email' : ''
   return (
     <div className="auth">
       <div className="auth-story">
@@ -34,15 +29,29 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
       </div>
       <main className="auth-main" id="main">
         <nav className="tabs" aria-label={t.auth.login}>
-          <a href={href('login')} aria-current={!register}>
+          <a href={href(`login${method}`)} aria-current={!register}>
             {t.auth.login}
           </a>
-          <a href={href('register')} aria-current={register}>
+          <a href={href(`register${method}`)} aria-current={register}>
             {t.auth.register}
           </a>
         </nav>
-        {register ? <Register onSignedIn={onSignedIn} /> : <Login onSignedIn={onSignedIn} />}
-        {simulator && <Demo onSignedIn={onSignedIn} />}
+        <nav className="methods" aria-label={t.auth.method}>
+          <a href={href(tab)} aria-current={!byEmail}>
+            {t.auth.byPhone}
+          </a>
+          <a href={href(`${tab}/email`)} aria-current={byEmail}>
+            {t.auth.byEmail}
+          </a>
+        </nav>
+        {byEmail ? (
+          <EmailSignIn onSignedIn={onSignedIn} />
+        ) : register ? (
+          <Register onSignedIn={onSignedIn} />
+        ) : (
+          <Login onSignedIn={onSignedIn} />
+        )}
+        {simulator && <Demo byEmail={byEmail} onSignedIn={onSignedIn} />}
         <a className="small" href={PRIVACY_URL} target="_blank" rel="noreferrer">
           {t.auth.privacy}
         </a>
@@ -67,33 +76,19 @@ function hidden(values: Record<string, string>) {
   form.submit()
 }
 
-type Errors = Partial<Record<'name' | 'city' | 'service' | 'email' | 'phone' | 'agree' | 'form', string>>
-
 function Register({ onSignedIn }: { onSignedIn: () => void }) {
   const app = useApp()
   const { t, simulator } = app
-  const [values, setValues] = useState({
-    type: 'establishment' as AccountType,
-    name: '',
-    city: '',
-    service: '',
-    email: '',
-    phone: '',
-  })
+  const [values, setValues] = useState({ ...emptyProfile, email: '', phone: '' })
   const [agree, setAgree] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [verify, setVerify] = useState<Signup | null>(null)
   const [busy, setBusy] = useState(false)
-  const set = (key: keyof typeof values) => (e: { target: { value: string } }) =>
+  const set = (key: 'email' | 'phone') => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [key]: e.target.value }))
 
   function check(): Errors {
-    const found: Errors = {}
-    if (!validShortField(values.name, NAME_WORDS)) found.name = t.error.short_field
-    if (!validShortField(values.city, CITY_WORDS))
-      found.city = validShortField(values.city, 32) ? t.error.words_city : t.error.short_field
-    if (!validShortField(values.service, SERVICE_WORDS))
-      found.service = validShortField(values.service, 32) ? t.error.words_service : t.error.short_field
+    const found = profileErrors(t, values)
     if (!validEmail(values.email)) found.email = t.error.email
     if (!normalizePhone(values.phone)) found.phone = t.error.phone
     if (!agree) found.agree = t.error.required
@@ -150,38 +145,7 @@ function Register({ onSignedIn }: { onSignedIn: () => void }) {
         <p className="muted small">{t.auth.registerBody}</p>
       </div>
       {errors.form && <Notice tone="bad">{errors.form}</Notice>}
-      <fieldset className="field">
-        <legend>{t.auth.typeLabel}</legend>
-        <div className="segmented">
-          {ACCOUNT_TYPES.map((type) => (
-            <label key={type}>
-              <input
-                type="radio"
-                name="type"
-                checked={values.type === type}
-                onChange={() => setValues((v) => ({ ...v, type }))}
-              />
-              <span>{t.auth[type]}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <Field label={t.auth.businessName} error={errors.name}>
-        <input value={values.name} onChange={set('name')} maxLength={32} autoComplete="organization" />
-      </Field>
-      <div className="grid2">
-        <Field label={t.common.city} error={errors.city}>
-          <input
-            value={values.city}
-            onChange={set('city')}
-            maxLength={32}
-            autoComplete="address-level2"
-          />
-        </Field>
-        <Field label={t.auth.service} hint={t.auth.serviceHint} error={errors.service}>
-          <input value={values.service} onChange={set('service')} maxLength={32} />
-        </Field>
-      </div>
+      <PartnerFields values={values} errors={errors} onChange={setValues} />
       <Field label={t.common.phone} hint={t.auth.phoneHint} error={errors.phone}>
         <input
           className="ltr"
@@ -202,22 +166,7 @@ function Register({ onSignedIn }: { onSignedIn: () => void }) {
           maxLength={120}
         />
       </Field>
-      <div className="field">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={agree}
-            aria-invalid={errors.agree ? true : undefined}
-            onChange={(e) => setAgree(e.target.checked)}
-          />
-          <span>{t.auth.saveConsent}</span>
-        </label>
-        {errors.agree && (
-          <span className="err" role="alert">
-            {errors.agree}
-          </span>
-        )}
-      </div>
+      <ConsentBox checked={agree} error={errors.agree} onChange={setAgree} />
       <Button type="submit" variant="primary" wide>
         {t.auth.registerButton}
       </Button>
@@ -289,7 +238,7 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   )
 }
 
-function Demo({ onSignedIn }: { onSignedIn: () => void }) {
+function Demo({ byEmail, onSignedIn }: { byEmail: boolean; onSignedIn: () => void }) {
   const { t, simulator } = useApp()
   async function enter(businessId: string, employeeId: string) {
     await simulator!.signIn(businessId, employeeId)
@@ -300,6 +249,11 @@ function Demo({ onSignedIn }: { onSignedIn: () => void }) {
     <section className="panel stack tight" aria-labelledby="demo-title">
       <h2 id="demo-title">{t.auth.demoTitle}</h2>
       <p className="muted small">{t.auth.demoBody}</p>
+      {byEmail && (
+        <p className="small">
+          {t.auth.demoEmail} <span className="ltr">{simulator!.demoEmail}</span>
+        </p>
+      )}
       {simulator!.demoAccounts().map((account) => (
         <div key={account.businessId} className="stack tight">
           <h3>{account.name}</h3>

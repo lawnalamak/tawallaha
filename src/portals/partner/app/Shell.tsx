@@ -1,9 +1,10 @@
 import { Bell, Bot, Briefcase, House, Inbox, LogOut } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Brand, LanguageButton } from '../features/Brand'
+import { forgetStored } from '../features/EmailCode'
 import { SimulationBar } from '../features/SimulationBar'
 import { Button } from '../ui/core'
-import { useApp, useData, useWorkspace } from './context'
+import { errorText, useApp, useData, useWorkspace } from './context'
 import { href, navigate, useRoute } from './router'
 
 function useOnline() {
@@ -21,7 +22,7 @@ function useOnline() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { t, gateway } = useApp()
+  const { t, gateway, toast } = useApp()
   const { ws } = useWorkspace()
   const [page = ''] = useRoute().path
   const online = useOnline()
@@ -43,7 +44,13 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
     ))
   async function signOut() {
-    await gateway.signOut()
+    try {
+      await gateway.signOut()
+    } catch (error) {
+      // The session may still be open: say so instead of showing a signed-out screen.
+      return toast(errorText(t, error), true)
+    }
+    forgetStored()
     navigate('login')
   }
   return (

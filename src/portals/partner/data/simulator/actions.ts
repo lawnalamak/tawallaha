@@ -41,7 +41,13 @@ export function applyAction(
   }
   switch (action.type) {
     case 'update_business':
-      Object.assign(biz.business, action.patch)
+      // The WhatsApp number is an identity: only a verification step may change it.
+      Object.assign(biz.business, action.patch, {
+        contacts: {
+          ...(action.patch.contacts ?? biz.business.contacts),
+          whatsapp: biz.business.contacts.whatsapp,
+        },
+      })
       return
     case 'accept_opportunities':
       biz.business.consentAt = iso(now)
@@ -74,8 +80,10 @@ export function applyAction(
         (action.employee.role !== 'owner' || action.employee.state === 'disabled')
       )
         throw new PartnerError('conflict', 'last_owner')
-      const phone = normalizePhone(action.employee.phone)
-      if (!phone) throw new PartnerError('invalid', 'phone')
+      // An owner who registered by email has no number, and editing them must not require one.
+      const keepsNone = action.employee.phone === '' && existing?.phone === ''
+      const phone = keepsNone ? '' : normalizePhone(action.employee.phone)
+      if (phone === null) throw new PartnerError('invalid', 'phone')
       upsert(biz.employees, {
         ...action.employee,
         phone,
@@ -88,6 +96,8 @@ export function applyAction(
       if (target?.role === 'owner' && biz.employees.filter((e) => e.role === 'owner').length === 1)
         throw new PartnerError('conflict', 'last_owner')
       drop(biz.employees, action.id)
+      for (const [email, m] of Object.entries(state.emails))
+        if (m.businessId === biz.business.id && m.employeeId === action.id) delete state.emails[email]
       return
     }
     case 'save_service':

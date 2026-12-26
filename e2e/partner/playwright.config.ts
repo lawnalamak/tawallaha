@@ -5,6 +5,10 @@ import { defineConfig } from '@playwright/test'
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const viewport = (width: number, height: number) => ({ viewport: { width, height } })
 
+const config = '--config src/portals/partner/vite.config.ts'
+const serve = (out: string, port: number) =>
+  `npx vite build ${config}${out} && npx vite preview ${config}${out} --host 127.0.0.1 --port ${port} --strictPort`
+
 export default defineConfig({
   testDir: '.',
   testMatch: '*.e2e.ts',
@@ -15,13 +19,17 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4340',
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command:
-      'npx vite build --config src/portals/partner/vite.config.ts && npx vite preview --config src/portals/partner/vite.config.ts --host 127.0.0.1 --port 4340 --strictPort',
-    cwd: root,
-    url: 'http://127.0.0.1:4340',
-    reuseExistingServer: false,
-  },
+  // The preview (simulated) build, and the server build with nothing behind it.
+  webServer: [
+    { command: serve('', 4340), cwd: root, url: 'http://127.0.0.1:4340', reuseExistingServer: false },
+    {
+      command: serve(' --outDir ../../../dist/partner-portal-server', 4341),
+      cwd: root,
+      url: 'http://127.0.0.1:4341',
+      reuseExistingServer: false,
+      env: { VITE_PARTNER_API: '' },
+    },
+  ],
   projects: [
     { name: 'desktop', use: viewport(1366, 880) },
     { name: 'mobile', use: { ...viewport(390, 844), hasTouch: true, isMobile: true } },

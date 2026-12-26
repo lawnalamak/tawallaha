@@ -1,6 +1,6 @@
 import type { PartnerRequest, Session, Workspace } from '../../../../../shared/contracts/partner'
 
-export type SimBusiness = Workspace
+export type SimBusiness = Omit<Workspace, 'loginEmail'>
 
 /** The customer's private data stays outside `view`, the only part the portal ever receives. */
 export type SimRequest = {
@@ -10,7 +10,16 @@ export type SimRequest = {
 }
 
 export type SimState = {
-  version: 1
+  version: 2
+  /** Verified sign-in addresses. Identity is kept apart from partner profiles on purpose. */
+  emails: Record<string, { businessId: string; employeeId: string }>
+  challenges: Record<
+    string,
+    { email: string; owner: string; code: string; attempts: number; expiresAt: string; resendAt: string }
+  >
+  sends: Record<string, number[]>
+  /** A proven email with no partner yet. */
+  identity: { email: string; expiresAt: string } | null
   businesses: Record<string, SimBusiness>
   requests: SimRequest[]
   session: Session | null

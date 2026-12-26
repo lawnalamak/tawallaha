@@ -87,8 +87,8 @@ export function Profile() {
         />
       </Field>
       <div className="grid2">
-        <Field label={t.business.whatsapp}>
-          <input className="ltr" value={`+${v.contacts.whatsapp}`} readOnly />
+        <Field label={v.contacts.whatsapp ? t.business.whatsapp : t.business.whatsappNone}>
+          <input className="ltr" value={v.contacts.whatsapp && `+${v.contacts.whatsapp}`} readOnly />
         </Field>
         <Field label={t.common.phone} optional>
           <input

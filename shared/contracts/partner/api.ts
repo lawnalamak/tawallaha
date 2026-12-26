@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { assistantSettings, decision, suggestion } from './assistant'
+import type { EmailChallenge, EmailResult, EmailSignup } from './auth'
 import { attachment, id, isoTime, text } from './common'
 import { accountType, business, businessPatch } from './business'
 import { branch, employee, notification, notificationPrefs, role, service, ticket, timeOff } from './org'
@@ -26,6 +27,8 @@ export const workspace = z.strictObject({
   notificationPrefs,
   tickets: z.array(ticket),
   dataDeletionRequestedAt: isoTime.nullable(),
+  /** The signed-in person's own verified sign-in email, if any. */
+  loginEmail: z.string().max(120).nullable(),
 })
 export type Workspace = z.infer<typeof workspace>
 
@@ -81,7 +84,15 @@ export const signup = z.strictObject({
 export type Signup = z.infer<typeof signup>
 
 export type ErrorCode =
-  'network' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'expired' | 'invalid'
+  | 'network'
+  | 'unavailable'
+  | 'rate_limited'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'conflict'
+  | 'expired'
+  | 'invalid'
 export class PartnerError extends Error {
   constructor(
     public code: ErrorCode,
@@ -96,6 +107,14 @@ export interface PartnerGateway {
   readonly mode: 'simulation' | 'live'
   session(): Promise<Session | null>
   signOut(): Promise<void>
+  /** Email sign-in. None of these creates a session unless a partner is already linked. */
+  emailStart(email: string): Promise<EmailChallenge>
+  emailResend(challengeId: string): Promise<EmailChallenge>
+  emailVerify(challengeId: string, code: string): Promise<EmailResult>
+  emailRegister(data: EmailSignup, key: string): Promise<Session>
+  /** Signed in only: link a sign-in email to oneself after proving it. */
+  linkEmailStart(email: string): Promise<EmailChallenge>
+  linkEmailVerify(challengeId: string, code: string): Promise<void>
   workspace(): Promise<Workspace>
   act(action: WorkspaceAction, key: string): Promise<Workspace>
   dashboard(): Promise<Dashboard>
@@ -115,5 +134,11 @@ export const ROUTES = {
   list: ['GET', '/partner/v1/requests'],
   get: ['GET', '/partner/v1/requests/:id'],
   command: ['POST', '/partner/v1/requests/:id/commands'],
+  emailStart: ['POST', '/partner/v1/auth/email/start'],
+  emailResend: ['POST', '/partner/v1/auth/email/resend'],
+  emailVerify: ['POST', '/partner/v1/auth/email/verify'],
+  emailRegister: ['POST', '/partner/v1/auth/email/register'],
+  linkEmailStart: ['POST', '/partner/v1/auth/email/link'],
+  linkEmailVerify: ['POST', '/partner/v1/auth/email/link/verify'],
 } as const
 export type { ListQuery }

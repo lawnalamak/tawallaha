@@ -169,8 +169,8 @@ export function useWrite() {
         if (success) toast(success)
         return result
       } catch (error) {
-        if (!(error instanceof PartnerError && error.code === ('network' satisfies ErrorCode)))
-          pending.current = null
+        const unsure: ErrorCode[] = ['network', 'unavailable']
+        if (!(error instanceof PartnerError && unsure.includes(error.code))) pending.current = null
         toast(errorText(t, error), true)
       } finally {
         running.current = false

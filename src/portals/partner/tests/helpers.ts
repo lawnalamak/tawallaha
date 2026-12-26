@@ -1,5 +1,6 @@
+import assert from 'node:assert/strict'
 import { memoryStore, SimulatorGateway } from '../data/simulator/gateway'
-import type { OfferInput } from '../../../../shared/contracts/partner'
+import { PartnerError, type ErrorCode, type OfferInput } from '../../../../shared/contracts/partner'
 
 export const HOUR = 3_600_000
 
@@ -35,3 +36,6 @@ export const all = {
   limit: 100,
   offset: 0,
 } as const
+
+export const fails = (run: () => Promise<unknown>, code: ErrorCode) =>
+  assert.rejects(run, (e: unknown) => e instanceof PartnerError && e.code === code)

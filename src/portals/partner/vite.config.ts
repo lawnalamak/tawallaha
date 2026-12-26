@@ -13,5 +13,6 @@ export default defineConfig({
     outDir: fileURLToPath(new URL('../../../dist/partner-portal', import.meta.url)),
     emptyOutDir: true,
     assetsInlineLimit: process.env.PARTNER_SINGLE_FILE ? 10_000_000 : 4096,
+    rollupOptions: { output: { inlineDynamicImports: !!process.env.PARTNER_SINGLE_FILE } },
   },
 })

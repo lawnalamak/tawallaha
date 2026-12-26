@@ -14,6 +14,9 @@ import type {
 } from '../../../../../shared/contracts/partner'
 import type { SimBusiness, SimRequest, SimState } from './types'
 
+/** A made-up address already linked to the first demo business. */
+export const DEMO_EMAIL = 'owner@demo.example'
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -394,5 +397,15 @@ export function seed(now = Date.now()): SimState {
         at: r.view.updatedAt,
         read: false,
       }))
-  return { version: 1, businesses: { biz_a: a, biz_b: b }, requests, session: null, receipts: {} }
+  return {
+    version: 2,
+    businesses: { biz_a: a, biz_b: b },
+    requests,
+    session: null,
+    receipts: {},
+    emails: { [DEMO_EMAIL]: { businessId: 'biz_a', employeeId: a.employees[0].id } },
+    challenges: {},
+    sends: {},
+    identity: null,
+  }
 }

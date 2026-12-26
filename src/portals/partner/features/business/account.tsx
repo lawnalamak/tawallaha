@@ -4,6 +4,58 @@ import { PRIVACY_URL, SUPPORT_EMAIL } from '../../app/config'
 import { useApp, useWorkspace } from '../../app/context'
 import { Badge, Button, Field, Notice, Sheet } from '../../ui/core'
 import { LanguageButton } from '../Brand'
+import { CodeStep, EmailForm, useStored, type Pending } from '../EmailCode'
+
+/** Links a sign-in email to the person's own membership, only after they prove it. */
+function SignInEmail() {
+  const { t, gateway, toast } = useApp()
+  const { ws, employeeId } = useWorkspace()
+  const [pending, setPending] = useStored<Pending>(`link.${employeeId}`)
+  const [adding, setAdding] = useState(false)
+  const close = () => {
+    setPending(null)
+    setAdding(false)
+  }
+  return (
+    <section className="panel stack tight">
+      <h2>{t.auth.linkTitle}</h2>
+      <p>{ws.loginEmail ? <span className="ltr">{ws.loginEmail}</span> : t.auth.linkNone}</p>
+      <p className="muted small">
+        {t.auth.approval}: {t.business[`v_${ws.business.verification.state}`]}
+      </p>
+      {pending ? (
+        <CodeStep
+          pending={pending}
+          onPending={setPending}
+          send={(email) => gateway.linkEmailStart(email)}
+          resend={(id) => gateway.emailResend(id)}
+          verify={async (id, code) => {
+            await gateway.linkEmailVerify(id, code)
+            close()
+            toast(t.auth.linkDone)
+          }}
+          onChangeEmail={() => {
+            setPending(null)
+            setAdding(true)
+          }}
+        />
+      ) : adding ? (
+        <>
+          <EmailForm send={(email) => gateway.linkEmailStart(email)} onSent={setPending} />
+          <Button variant="ghost" onClick={close}>
+            {t.common.cancel}
+          </Button>
+        </>
+      ) : (
+        <div>
+          <Button onClick={() => setAdding(true)}>
+            {ws.loginEmail ? t.auth.linkChange : t.auth.linkButton}
+          </Button>
+        </div>
+      )}
+    </section>
+  )
+}
 
 export function Settings() {
   const { t } = useApp()
@@ -14,6 +66,7 @@ export function Settings() {
     void act({ type: 'save_notification_prefs', prefs: { ...prefs, ...patch } })
   return (
     <>
+      <SignInEmail />
       <section className="panel stack tight">
         <h2>{t.business.notifPrefs}</h2>
         <fieldset disabled={!can('business.write')} className="stack tight">
