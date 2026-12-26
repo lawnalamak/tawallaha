@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import { Clock, Copy, MoreHorizontal, Reply, RotateCw, Share2, Trash2 } from 'lucide-react'
+import type { Message } from '../../../../shared/contracts/personal'
+import { useStore } from '../data/store'
+import { copyText, shareText } from '../lib/device'
+import { linkPattern, safeUrl } from '../lib/format'
+import { AttachmentView } from './Attachments'
+import { AppointmentCard, ApprovalCard, OffersSummary, ResultCard } from './cards'
+import { setDraft } from './Composer'
+import { usePrefs } from './prefs'
+
+const LONG = 500
+
+/** نص مع روابط قابلة للضغط. لا يُفسَّر أي HTML. */
+function RichText({ text }: { text: string }) {
+  const links = text.match(linkPattern) ?? []
+  const parts = text.split(linkPattern)
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={i}>
+          {part}
+          {links[i] && (
+            <a href={safeUrl(links[i]) ?? undefined} target="_blank" rel="noreferrer noopener" dir="ltr">
+              {links[i]}
+            </a>
+          )}
+        </span>
+      ))}
+    </>
+  )
+}
+
+export function MessageView({ message }: { message: Message }) {
+  const { t, fmt, toast } = usePrefs()
+  const { data, messages, retry, discard } = useStore()
+  const [open, setOpen] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const long = message.text.length > LONG
+  const text = long && !open ? message.text.slice(0, LONG) + '…' : message.text
+  const replied = message.replyTo ? messages.find((m) => m.id === message.replyTo) : undefined
+  const mine = message.from === 'me'
+
+  return (
+    <li className={'message ' + (mine ? 'mine' : 'theirs')} id={'m-' + message.id}>
+      <div className="bubble">
+        {replied && <blockquote dir="auto">{replied.text.slice(0, 90)}</blockquote>}
+        {message.text && (
+          <p dir="auto">
+            <RichText text={text} />
+          </p>
+        )}
+        {long && (
+          <button className="link" onClick={() => setOpen(!open)}>
+            {t(open ? 'showLess' : 'showMore')}
+          </button>
+        )}
+        {message.attachments.map((item) => (
+          <AttachmentView key={item.id} item={item} />
+        ))}
+      </div>
+      {message.cards.map((card) => {
+        if (card.type === 'approval') {
+          const approval = data?.approvals.find((a) => a.id === card.ref)
+          return approval && <ApprovalCard key={card.ref} approval={approval} />
+        }
+        if (card.type === 'offers') return <OffersSummary key={card.ref} requestId={card.ref} />
+        if (card.type === 'appointment') {
+          const appointment = data?.appointments.find((a) => a.id === card.ref)
+          return appointment && <AppointmentCard key={card.ref} appointment={appointment} />
+        }
+        return data?.results
+          .filter((r) => r.requestId === card.ref)
+          .map((r) => <ResultCard key={r.id} result={r} />)
+      })}
+      <div className="meta">
+        <time dateTime={message.at}>{fmt.short(message.at)}</time>
+        {message.channel === 'whatsapp' && <span>{t('viaWhatsApp')}</span>}
+        {message.delivery === 'queued' && (
+          <span className="queued">
+            <Clock size={13} /> {t('queued')}
+          </span>
+        )}
+        {message.delivery === 'failed' ? (
+          <>
+            <span className="error">{t('failed')}</span>
+            <button className="link" onClick={() => void retry(message.id)}>
+              <RotateCw size={14} /> {t('retry')}
+            </button>
+            <button className="link" onClick={() => void discard(message.id)}>
+              <Trash2 size={14} /> {t('remove')}
+            </button>
+          </>
+        ) : (
+          <button
+            className="icon more"
+            aria-expanded={menu}
+            aria-label={t('reply') + ' / ' + t('copy')}
+            onClick={() => setMenu(!menu)}
+          >
+            <MoreHorizontal size={16} />
+          </button>
+        )}
+        {menu && (
+          <span className="menu">
+            <button
+              className="link"
+              onClick={() => {
+                setDraft((d) => ({ ...d, replyTo: message.id, requestId: message.requestId }))
+                setMenu(false)
+                document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus()
+              }}
+            >
+              <Reply size={14} /> {t('reply')}
+            </button>
+            <button
+              className="link"
+              onClick={() =>
+                void copyText(message.text).then((ok) => toast(ok ? 'copied' : 'errGeneric'))
+              }
+            >
+              <Copy size={14} /> {t('copy')}
+            </button>
+            <button
+              className="link"
+              onClick={() => void shareText(message.text).then((r) => r === 'copied' && toast('copied'))}
+            >
+              <Share2 size={14} /> {t('share')}
+            </button>
+          </span>
+        )}
+      </div>
+    </li>
+  )
+}

@@ -1,0 +1,269 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { commandSchema, snapshotSchema, type CommandInput } from '../../shared/contracts/personal'
+import { demoGateway, type Storage } from '../../src/portals/personal/data/demo'
+import { httpGateway } from '../../src/portals/personal/data/http'
+import { LANGUAGES, ar, detectLang } from '../../src/portals/personal/i18n'
+import { looksSensitive, normalizePhone, safeUrl } from '../../src/portals/personal/lib/format'
+import { calendarFile } from '../../src/portals/personal/lib/ics'
+
+function memory(): Storage {
+  const map = new Map<string, unknown>()
+  return {
+    get: async <T>(key: string) => structuredClone(map.get(key)) as T | undefined,
+    set: async (key, value) => void map.set(key, structuredClone(value)),
+    del: async (key) => void map.delete(key),
+  }
+}
+
+function setup() {
+  let clock = Date.parse('2027-01-10T08:00:00Z')
+  const gateway = demoGateway(memory(), { arabic: () => true, now: () => clock })
+  const send = (input: CommandInput, id: string = crypto.randomUUID()) =>
+    gateway.send(commandSchema.parse({ ...input, id }))
+  const ask = async (text: string) => {
+    const snapshot = await send({ type: 'message.send', text, attachments: [] })
+    return snapshot.requests[0]
+  }
+  return { gateway, send, ask, advance: (ms: number) => (clock += ms) }
+}
+
+/** يصل بالطلب إلى موافقة التواصل ثم إلى العرضين. */
+async function toOffers(env: ReturnType<typeof setup>, requestId: string) {
+  let snapshot = await env.gateway.load()
+  for (let i = 0; i < 4; i++) snapshot = await env.gateway.simulate(requestId)
+  const approval = snapshot.approvals.find((a) => a.requestId === requestId && a.state === 'pending')!
+  await env.send({ type: 'approval.decide', approvalId: approval.id, approve: true })
+  return env.gateway.simulate(requestId)
+}
+
+test('إعادة إرسال نفس الأمر لا تكرر الطلب', async () => {
+  const env = setup()
+  await env.send(
+    { type: 'message.send', text: 'دور لي شقة', attachments: [] },
+    '0a1b2c3d-1111-4222-8333-444455556666',
+  )
+  const snapshot = await env.send(
+    { type: 'message.send', text: 'دور لي شقة', attachments: [] },
+    '0a1b2c3d-1111-4222-8333-444455556666',
+  )
+  assert.equal(snapshot.requests.length, 1)
+  assert.equal(snapshot.messages.filter((m) => m.from === 'me').length, 1)
+  snapshotSchema.parse(snapshot)
+})
+
+test('احتياجات مختلفة وغير مصنفة ومتزامنة تصير طلبات مستقلة', async () => {
+  const env = setup()
+  const needs = [
+    'أبي أحد يعلّم أبوي على الجوال',
+    'سيارتي تعطلت',
+    'ودي بهدية لجدتي',
+    'قطتي تحتاج من يهتم فيها يومين',
+  ]
+  await Promise.all(needs.map((text) => env.send({ type: 'message.send', text, attachments: [] })))
+  const snapshot = await env.gateway.load()
+  assert.equal(snapshot.requests.length, 4)
+  assert.equal(new Set(snapshot.requests.map((r) => r.ref)).size, 4)
+  assert.ok(snapshot.requests.every((r) => r.status === 'received'))
+})
+
+test('لا تواصل ولا عروض قبل موافقة المستخدم', async () => {
+  const env = setup()
+  const request = await env.ask('مكيف خربان')
+  let snapshot = await env.gateway.load()
+  for (let i = 0; i < 10; i++) snapshot = await env.gateway.simulate(request.id)
+  assert.equal(snapshot.offers.length, 0)
+  assert.equal(snapshot.approvals.filter((a) => a.state === 'pending').length, 1)
+  assert.ok(!snapshot.requests[0].events.some((e) => e.type === 'sent'))
+})
+
+test('رفض الموافقة يبقي الطلب دون تواصل', async () => {
+  const env = setup()
+  const request = await env.ask('مورد أكياس')
+  let snapshot = await env.gateway.load()
+  for (let i = 0; i < 4; i++) snapshot = await env.gateway.simulate(request.id)
+  await env.send({ type: 'approval.decide', approvalId: snapshot.approvals[0].id, approve: false })
+  for (let i = 0; i < 5; i++) snapshot = await env.gateway.simulate(request.id)
+  assert.equal(snapshot.offers.length, 0)
+  assert.ok(!snapshot.requests[0].events.some((e) => e.type === 'sent'))
+})
+
+test('تعديل الوصف يبطل الموافقة القديمة ويطلب موافقة على الجديد دون مسح السجل', async () => {
+  const env = setup()
+  const request = await env.ask('أبي ستائر')
+  for (let i = 0; i < 4; i++) await env.gateway.simulate(request.id)
+  await env.send({ type: 'request.edit', requestId: request.id, detail: 'أبي ستائر رمادية' })
+  const snapshot = await env.gateway.simulate(request.id)
+  const states = snapshot.approvals.map((a) => a.state)
+  assert.deepEqual(states, ['expired', 'pending'])
+  assert.deepEqual(snapshot.approvals[1].shares, ['أبي ستائر رمادية'])
+  assert.equal(snapshot.requests[0].events.filter((e) => e.type === 'approval_requested').length, 2)
+})
+
+test('التفاوض ثم اختيار العرض ثم التأكيد ثم الإكمال', async () => {
+  const env = setup()
+  const request = await env.ask('مكيف خربان')
+  let snapshot = await toOffers(env, request.id)
+  assert.equal(snapshot.offers.length, 2)
+  const [first, second] = snapshot.offers
+
+  await env.send({ type: 'offer.action', offerId: first.id, action: 'discount', target: 200 })
+  snapshot = await env.gateway.simulate(request.id)
+  const reduced = snapshot.offers.find((o) => o.id === first.id)!
+  assert.equal(reduced.previousPrice, 280)
+  assert.equal(reduced.price, 252)
+
+  snapshot = await env.send({ type: 'offer.action', offerId: second.id, action: 'accept' })
+  assert.equal(snapshot.appointments.length, 0, 'الاختيار وحده لا يحجز')
+  // تبديل الاختيار يلغي التأكيد المعلق للعرض السابق.
+  snapshot = await env.send({ type: 'offer.action', offerId: first.id, action: 'accept' })
+  const pending = snapshot.approvals.filter((a) => a.state === 'pending')
+  assert.equal(pending.length, 1)
+  assert.equal(pending[0].offerId, first.id)
+  assert.ok(pending[0].shares.length > 0)
+
+  snapshot = await env.send({ type: 'approval.decide', approvalId: pending[0].id, approve: true })
+  assert.equal(snapshot.requests[0].status, 'confirmed')
+  assert.equal(snapshot.offers.find((o) => o.id === second.id)!.state, 'rejected')
+  assert.equal(snapshot.appointments.length, 1)
+
+  await env.gateway.simulate(request.id)
+  snapshot = await env.gateway.simulate(request.id)
+  assert.equal(snapshot.requests[0].status, 'completed')
+  const keys = snapshot.notifications.map((n) => n.dedupeKey)
+  assert.equal(new Set(keys).size, keys.length, 'لا تنبيهات مكررة')
+})
+
+test('العرض المنتهي لا يُقبل', async () => {
+  const env = setup()
+  const request = await env.ask('مكيف')
+  const snapshot = await toOffers(env, request.id)
+  env.advance(49 * 3600_000)
+  assert.equal((await env.gateway.load()).offers[0].state, 'expired')
+  await assert.rejects(
+    env.send({ type: 'offer.action', offerId: snapshot.offers[0].id, action: 'accept' }),
+  )
+})
+
+test('الإلغاء يسحب العروض والمواعيد والتذكيرات والموافقات', async () => {
+  const env = setup()
+  const request = await env.ask('مكيف')
+  const offers = await toOffers(env, request.id)
+  await env.send({ type: 'offer.action', offerId: offers.offers[0].id, action: 'accept' })
+  await env.send({
+    type: 'reminder.create',
+    note: 'راجع العروض',
+    due: '2027-02-01T08:00:00.000Z',
+    repeat: 'none',
+    delivery: 'calendar',
+    requestId: request.id,
+  })
+  const snapshot = await env.send({ type: 'request.cancel', requestId: request.id })
+  assert.equal(snapshot.requests[0].status, 'cancelled')
+  assert.ok(snapshot.offers.every((o) => o.state === 'withdrawn'))
+  assert.ok(snapshot.approvals.every((a) => a.state !== 'pending'))
+  assert.ok(snapshot.reminders.every((r) => r.state === 'cancelled'))
+  await assert.rejects(env.send({ type: 'request.pause', requestId: request.id }))
+})
+
+test('الذاكرة لا تحفظ قبل أن يسمح المستخدم، وتذكير الماضي مرفوض', async () => {
+  const env = setup()
+  const save: CommandInput = { type: 'memory.upsert', category: 'city', value: 'جدة' }
+  await assert.rejects(env.send(save))
+  await env.send({ type: 'preferences.set', preferences: { memoryEnabled: true } })
+  assert.equal((await env.send(save)).memory.length, 1)
+  assert.equal((await env.send({ type: 'memory.delete' })).memory.length, 0)
+  await assert.rejects(
+    env.send({
+      type: 'reminder.create',
+      note: 'x',
+      due: '2020-01-01T00:00:00.000Z',
+      repeat: 'none',
+      delivery: 'server',
+    }),
+  )
+})
+
+test('مستخدم واتساب السابق يستعيد بياناته، والجديد يبدأ فارغًا', async () => {
+  for (const existing of [true, false]) {
+    const env = setup()
+    const link = await env.gateway.startLink('+966501234567')
+    assert.equal((await env.gateway.linkStatus(link.linkId)).state, 'pending')
+    await env.gateway.simulateVerification(link.linkId, existing)
+    const status = await env.gateway.linkStatus(link.linkId)
+    assert.equal(status.state, 'verified')
+    const snapshot = await env.gateway.load()
+    assert.equal(snapshot.account?.hasWhatsAppHistory, existing)
+    assert.equal(snapshot.requests.length, existing ? 1 : 0)
+    if (existing) assert.equal(snapshot.requests[0].channel, 'whatsapp')
+    assert.ok(!JSON.stringify(snapshot).includes('501234567'), 'الرقم لا يظهر كاملًا')
+    env.advance(11 * 60_000)
+    assert.equal((await env.gateway.linkStatus(link.linkId)).state, 'expired')
+  }
+})
+
+test('الربط الحقيقي يصنف الأخطاء ولا يقبل ردًا مخالفًا للعقد', async () => {
+  const reply = (status: number, body: unknown = {}) =>
+    httpGateway('/api/personal/', async () => new Response(JSON.stringify(body), { status }))
+  await assert.rejects(reply(503).load(), { kind: 'network' })
+  await assert.rejects(reply(401).load(), { kind: 'auth' })
+  await assert.rejects(reply(422).load(), { kind: 'rejected' })
+  await assert.rejects(reply(200, { nope: true }).load(), { kind: 'rejected' })
+  await assert.rejects(
+    httpGateway('/x', async () => {
+      throw new TypeError('offline')
+    }).load(),
+    { kind: 'network' },
+  )
+  let seen: { url: string; init?: RequestInit } | undefined
+  const empty = await setup().gateway.load()
+  await httpGateway('/api/personal/', async (url, init) => {
+    seen = { url: String(url), init }
+    return new Response(JSON.stringify(empty))
+  }).load()
+  assert.equal(seen!.url, '/api/personal/snapshot')
+  assert.equal(seen!.init!.credentials, 'include')
+  assert.equal(new Headers(seen!.init!.headers).get('x-tawallaha-client'), 'personal')
+})
+
+test('كل لغة تحمل كل المفاتيح ونفس المتغيرات', async () => {
+  const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
+  for (const [code, info] of Object.entries(LANGUAGES)) {
+    const dict = await info.load()
+    assert.deepEqual(Object.keys(dict).sort(), Object.keys(ar).sort(), code)
+    for (const [key, value] of Object.entries(dict)) {
+      assert.ok(value.trim(), code + ' ' + key)
+      assert.equal(slots(value), slots(ar[key as keyof typeof ar]), code + ' ' + key)
+    }
+  }
+  assert.equal(detectLang(['ar-EG']), 'ar')
+  assert.equal(detectLang(['ur-PK', 'en']), 'ur')
+  assert.equal(detectLang(['fr-FR']), 'ar')
+})
+
+test('الأرقام والروابط والبيانات الحساسة', () => {
+  assert.equal(normalizePhone('٠٥٠١٢٣٤٥٦٧'), '+966501234567')
+  assert.equal(normalizePhone('+249 91 234 5678'), '+249912345678')
+  assert.equal(normalizePhone('123'), null)
+  assert.ok(looksSensitive('هويتي 1012345678'))
+  assert.ok(looksSensitive('4111 1111 1111 1111'))
+  assert.ok(!looksSensitive('ميزانيتي 3000 ريال'))
+  assert.equal(safeUrl('javascript:alert(1)'), null)
+  assert.equal(safeUrl('data:text/html,x'), null)
+})
+
+test('ملف التقويم يهرب النص ويطوي الأسطر دون قطع الحروف', () => {
+  const file = calendarFile({
+    id: '1',
+    title: 'موعد; مع, فني التكييف '.repeat(6) + '\nسطر',
+    start: '2027-01-12T07:00:00.000Z',
+    repeat: 'weekly',
+  })
+  assert.ok(file.includes('DTSTART:20270112T070000Z'))
+  assert.ok(file.includes('RRULE:FREQ=WEEKLY'))
+  for (const line of file.split('\r\n')) assert.ok(Buffer.byteLength(line) <= 75, line)
+  const unfolded = file.replace(/\r\n /g, '')
+  assert.ok(unfolded.includes('موعد\\; مع\\, فني'))
+  assert.ok(unfolded.includes('\\nسطر'))
+  assert.ok(!unfolded.includes('\uFFFD'))
+})

@@ -1,0 +1,207 @@
+import { useEffect, useState } from 'react'
+import type { LinkStart } from '../../../../shared/contracts/personal'
+import type { DemoGateway } from '../data/demo'
+import { useStore } from '../data/store'
+import { LANGUAGES, type Lang } from '../i18n'
+import { normalizePhone } from '../lib/format'
+import { go } from '../lib/router'
+import { Mark, Page } from '../ui/common'
+import { usePrefs } from '../ui/prefs'
+
+export const markWelcomed = () => {
+  try {
+    localStorage.setItem('tw.welcomed', '1')
+  } catch {
+    /* بلا تخزين تظهر شاشة الترحيب مرة أخرى. */
+  }
+}
+
+export function LanguageSelect() {
+  const { t, chosen, setLang } = usePrefs()
+  return (
+    <label className="field language">
+      {t('language')}
+      <select value={chosen} onChange={(e) => setLang(e.target.value as Lang | 'auto')}>
+        <option value="auto">{t('langAuto')}</option>
+        {Object.entries(LANGUAGES).map(([code, info]) => (
+          <option key={code} value={code}>
+            {info.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+export function Welcome() {
+  const { t } = usePrefs()
+  const enter = (path: string) => {
+    markWelcomed()
+    go(path, true)
+  }
+  return (
+    <section className="page welcome">
+      <Mark size={132} className="opening" />
+      <h1>{t('appName')}</h1>
+      <p className="tagline">{t('tagline')}</p>
+      <ul>
+        <li>{t('intro1')}</li>
+        <li>{t('intro2')}</li>
+        <li>{t('intro3')}</li>
+      </ul>
+      <button className="button" onClick={() => enter('/')}>
+        {t('startNow')}
+      </button>
+      <button className="button quiet" onClick={() => enter('/link')}>
+        {t('linkWhatsApp')}
+      </button>
+      <LanguageSelect />
+    </section>
+  )
+}
+
+export function LinkPhone() {
+  const { t, toast } = usePrefs()
+  const { gateway, data, reload } = useStore()
+  const [phone, setPhone] = useState('')
+  const [invalid, setInvalid] = useState(false)
+  const [link, setLink] = useState<LinkStart | null>(null)
+  const [expired, setExpired] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const account = data?.account
+
+  async function start() {
+    const number = normalizePhone(phone)
+    if (!number) return setInvalid(true)
+    setInvalid(false)
+    setBusy(true)
+    try {
+      setLink(await gateway.startLink(number))
+      setExpired(false)
+    } catch {
+      toast('errNetwork')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!link || expired) return
+    let alive = true
+    const timer = window.setInterval(async () => {
+      try {
+        const status = await gateway.linkStatus(link.linkId)
+        if (!alive) return
+        if (status.state === 'expired') setExpired(true)
+        if (status.state === 'verified') {
+          clearInterval(timer)
+          await reload()
+          setLink(null)
+        }
+      } catch {
+        /* نعيد المحاولة في الدورة القادمة. */
+      }
+    }, 1500)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [link, expired, gateway, reload])
+
+  if (account?.verified)
+    return (
+      <Page title={t('linked')} back="/">
+        <div className="linked">
+          <Mark size={72} />
+          <p>{t('linkedAs', { phone: account.phoneMasked })}</p>
+          {account.name && (
+            <p>
+              {account.name}
+              {account.city ? '، ' + account.city : ''}
+            </p>
+          )}
+          {account.hasWhatsAppHistory && <p>{t('welcomeBack')}</p>}
+          <button className="button" onClick={() => go('/', true)}>
+            {t('startNow')}
+          </button>
+        </div>
+      </Page>
+    )
+
+  const demo = gateway.mode === 'demo' ? (gateway as DemoGateway) : null
+  return (
+    <Page title={t('linkTitle')} back="/">
+      <p>{t('linkWhy')}</p>
+      {!link ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void start()
+          }}
+        >
+          <label className="field">
+            {t('phoneLabel')}
+            <input
+              type="tel"
+              dir="ltr"
+              autoComplete="tel"
+              value={phone}
+              aria-invalid={invalid}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+            <small>{t('phoneHint')}</small>
+          </label>
+          {invalid && (
+            <p className="error" role="alert">
+              {t('phoneInvalid')}
+            </p>
+          )}
+          <button className="button" disabled={busy || !phone.trim()}>
+            {t('getCode')}
+          </button>
+        </form>
+      ) : expired ? (
+        <>
+          <p role="alert">{t('codeExpired')}</p>
+          <button className="button" onClick={() => void start()}>
+            {t('newCode')}
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="code" dir="ltr">
+            {link.code}
+          </p>
+          <p>{t('sendCodeHint')}</p>
+          {!demo && (
+            <a className="button" href={link.waUrl} target="_blank" rel="noreferrer noopener">
+              {t('openWhatsApp')}
+            </a>
+          )}
+          <p className="waiting" role="status">
+            {t('waitingCode')}
+          </p>
+          {demo && (
+            <div className="simulate">
+              <button
+                className="button small"
+                onClick={() => void demo.simulateVerification(link.linkId, false)}
+              >
+                {t('simNewUser')}
+              </button>
+              <button
+                className="button small"
+                onClick={() => void demo.simulateVerification(link.linkId, true)}
+              >
+                {t('simOldUser')}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <button className="link" onClick={() => go('/', true)}>
+        {t('skip')}
+      </button>
+    </Page>
+  )
+}

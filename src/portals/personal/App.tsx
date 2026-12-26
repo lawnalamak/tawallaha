@@ -1,0 +1,160 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { CalendarDays, House, ListChecks, UserRound, WifiOff } from 'lucide-react'
+import { useStore } from './data/store'
+import type { Key } from './i18n'
+import { go, match, useRoute } from './lib/router'
+import { Account, ACCOUNT_PAGES, AccountSub, type AccountPage } from './screens/Account'
+import { Calendar } from './screens/Calendar'
+import { Chat } from './screens/Chat'
+import { Compare } from './screens/Compare'
+import { Home } from './screens/Home'
+import { Notifications } from './screens/Notifications'
+import { RequestDetail } from './screens/RequestDetail'
+import { Requests } from './screens/Requests'
+import { LinkPhone, Welcome } from './screens/Welcome'
+import { Empty, Mark, Page } from './ui/common'
+import { usePrefs } from './ui/prefs'
+
+const NAV: [string, Key, typeof House][] = [
+  ['/', 'navHome', House],
+  ['/requests', 'navRequests', ListChecks],
+  ['/calendar', 'navCalendar', CalendarDays],
+  ['/account', 'navAccount', UserRound],
+]
+
+/** تنبيه الجهاز للجديد فقط أثناء غياب المستخدم، ولمرة واحدة لكل مفتاح. */
+function useDeviceAlerts() {
+  const { data } = useStore()
+  const { t } = usePrefs()
+  const seen = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!data) return
+    const fresh = data.notifications.filter(
+      (n) => !n.read && seen.current && !seen.current.has(n.dedupeKey),
+    )
+    seen.current = new Set([...(seen.current ?? []), ...data.notifications.map((n) => n.dedupeKey)])
+    if (
+      data.preferences.notifyChannel !== 'app' ||
+      document.visibilityState === 'visible' ||
+      !('Notification' in window) ||
+      Notification.permission !== 'granted'
+    )
+      return
+    for (const n of fresh) {
+      try {
+        const alert = new Notification(t(`nt_${n.type}`), { body: n.title, tag: n.dedupeKey })
+        alert.onclick = () => {
+          window.focus()
+          go('/requests/' + n.requestId)
+        }
+      } catch {
+        /* بعض متصفحات الجوال تسمح بالإشعار من service worker فقط. */
+      }
+    }
+  }, [data, t])
+}
+
+function firstVisit() {
+  try {
+    return !localStorage.getItem('tw.welcomed')
+  } catch {
+    return false
+  }
+}
+
+function screen(path: string) {
+  const clean = path.split('?')[0]
+  let params
+  if (clean === '/') return <Home />
+  if (clean === '/chat') return <Chat />
+  if (clean === '/requests') return <Requests />
+  if ((params = match('/requests/:id', clean))) return <RequestDetail key={params.id} id={params.id} />
+  if ((params = match('/requests/:id/compare', clean))) return <Compare key={params.id} id={params.id} />
+  if (clean === '/calendar') return <Calendar />
+  if (clean === '/account') return <Account />
+  if ((params = match('/account/:page', clean)) && ACCOUNT_PAGES.includes(params.page as AccountPage))
+    return <AccountSub page={params.page as AccountPage} />
+  if (clean === '/notifications') return <Notifications />
+  if (clean === '/link') return <LinkPhone />
+  return null
+}
+
+export function App() {
+  const { t } = usePrefs()
+  const { data, gateway, online, loadError, reload } = useStore()
+  const route = useRoute()
+  useDeviceAlerts()
+
+  useEffect(() => {
+    // رابط مباشر لطلب يفتحه مباشرة؛ الترحيب للدخول من الصفحة الرئيسية فقط.
+    if (route === '/' && firstVisit()) go('/welcome', true)
+  }, [route])
+  // قبل تأثيرات الشاشة، حتى لا يلغي تمرير المحادثة إلى آخرها.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [route])
+
+  if (route === '/welcome')
+    return (
+      <main className="app bare">
+        <Welcome />
+      </main>
+    )
+
+  const content = screen(route)
+  return (
+    <div className="app">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+      >
+        {t('navHome')}
+      </a>
+      <nav className="nav" aria-label={t('appName')}>
+        <Mark size={40} className="nav-mark" />
+        {NAV.map(([path, key, Icon]) => {
+          const active = path === '/' ? route === '/' || route === '/chat' : route.startsWith(path)
+          return (
+            <a key={path} href={'#' + path} aria-current={active ? 'page' : undefined}>
+              <Icon size={22} />
+              <span>{t(key)}</span>
+            </a>
+          )
+        })}
+      </nav>
+      <main id="main" tabIndex={-1}>
+        {gateway.mode === 'demo' && <p className="demo-banner">{t('demoBanner')}</p>}
+        {!online && (
+          <p className="offline" role="status">
+            <WifiOff size={16} /> {t('offline')}
+          </p>
+        )}
+        {loadError === 'auth' && route !== '/link' && (
+          <div className="offline" role="alert">
+            {t('needLink')}{' '}
+            <button className="link" onClick={() => go('/link')}>
+              {t('linkTitle')}
+            </button>
+          </div>
+        )}
+        {loadError === 'network' && !data && (
+          <div className="offline" role="alert">
+            {t('errNetwork')}{' '}
+            <button className="link" onClick={() => void reload()}>
+              {t('retry')}
+            </button>
+          </div>
+        )}
+        {content ?? (
+          <Page title={t('appName')} back="/">
+            <Empty>{t('notFound')}</Empty>
+          </Page>
+        )}
+      </main>
+    </div>
+  )
+}
