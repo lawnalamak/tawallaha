@@ -10,7 +10,7 @@ import { usePrefs } from '../ui/prefs'
 
 export function Chat() {
   const { t, fmt } = usePrefs()
-  const { messages, data } = useStore()
+  const { messages, data, awaiting } = useStore()
   const [query, setQuery] = useState<string | null>(null)
   const words = query ? normalizeText(query) : ''
   const shown = words
@@ -25,7 +25,7 @@ export function Chat() {
 
   useEffect(() => {
     if (!words) window.scrollTo(0, document.documentElement.scrollHeight)
-  }, [messages.length, words, last?.id])
+  }, [messages.length, words, last?.id, awaiting])
 
   return (
     <Page
@@ -61,6 +61,11 @@ export function Chat() {
         </ol>
       ) : (
         <Empty>{t(words ? 'noMatches' : 'chatEmpty')}</Empty>
+      )}
+      {!words && awaiting && (
+        <p className="waiting" role="status">
+          {t('awaitingReply')}
+        </p>
       )}
       {!words && request && last && (
         <div className="progress">

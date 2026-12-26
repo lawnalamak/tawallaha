@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Account, LinkStart } from '../../../../shared/contracts/personal'
 import type { DemoGateway } from '../data/demo'
+import { GatewayError } from '../data/gateway'
 import { useStore } from '../data/store'
 import { LANGUAGES, type Lang } from '../i18n'
 import { normalizePhone } from '../lib/format'
@@ -71,6 +72,7 @@ export function LinkPhone() {
   const [link, setLink] = useState<LinkStart | null>(null)
   const [expired, setExpired] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const account = data?.account
 
   async function start() {
@@ -81,8 +83,9 @@ export function LinkPhone() {
     try {
       setLink(await gateway.startLink(number))
       setExpired(false)
-    } catch {
-      toast('errNetwork')
+    } catch (error) {
+      if (error instanceof GatewayError && error.message === 'unavailable') setUnavailable(true)
+      else toast('errNetwork')
     } finally {
       setBusy(false)
     }
@@ -139,6 +142,11 @@ export function LinkPhone() {
           {invalid && (
             <p className="error" role="alert">
               {t('phoneInvalid')}
+            </p>
+          )}
+          {unavailable && (
+            <p className="error" role="alert">
+              {t('linkUnavailable')}
             </p>
           )}
           <button className="button" disabled={busy || !phone.trim()}>

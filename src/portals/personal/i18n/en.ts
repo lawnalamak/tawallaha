@@ -266,7 +266,10 @@ const en: Dict = {
   byServer: 'Tawallaha reminds me',
   byCalendar: 'Add to my device calendar',
   serverNote: 'Sent by the service. It needs the server, so it will not arrive in this demo.',
-  serverNoteLive: 'Sent by the service through your chosen channel.',
+  serverNoteLive:
+    'The reminder appears in your app chat when due. No notification is sent while the app is closed.',
+  awaitingReply: 'Tawallaha is preparing a reply…',
+  linkUnavailable: 'Phone linking is not available yet. You can sign in with email.',
   calendarNote: 'We download an .ics file that you import. Your calendar alerts you, not Tawallaha.',
   addToCalendar: 'Add to calendar',
   reschedule: 'Change time',

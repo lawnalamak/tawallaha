@@ -22,7 +22,17 @@ const empty = (): Snapshot => ({
 })
 
 /** لكل حساب لقطته ورسائله المستلمة، والجلسة واحدة كما في الكوكي. */
-async function server(page: Page, options: { session: string | null; fail?: number; hang?: boolean }) {
+async function server(
+  page: Page,
+  options: {
+    session: string | null
+    fail?: number
+    hang?: boolean
+    linkStatus?: number
+    /** يصل رد المساعد بعد هذه المدة، كما يعمل الخادم الحقيقي. */
+    replyAfter?: number
+  },
+) {
   const snapshots = new Map<string, Snapshot>()
   const account = (id: string, extra: object) => {
     let snapshot = snapshots.get(id)
@@ -50,6 +60,8 @@ async function server(page: Page, options: { session: string | null; fail?: numb
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/api/personal', '')
     expect(request.headers()['x-tawallaha-client']).toBe('personal')
+    if (path === '/link' && state.linkStatus)
+      return route.fulfill({ status: state.linkStatus, json: { error: 'whatsapp_unavailable' } })
     if (path === '/link')
       return route.fulfill({
         json: {
@@ -108,6 +120,20 @@ async function server(page: Page, options: { session: string | null; fail?: numb
           cards: [],
           delivery: 'sent',
         })
+        if (state.replyAfter)
+          setTimeout(() => {
+            snapshot.revision++
+            snapshot.messages.push({
+              id: 'reply-' + command.id,
+              from: 'assistant',
+              at: new Date().toISOString(),
+              text: 'أبشر، وش المدينة؟',
+              channel: 'app',
+              replyTo: command.id,
+              attachments: [],
+              cards: [],
+            })
+          }, state.replyAfter)
       }
     }
     return route.fulfill({ json: snapshot })
@@ -277,4 +303,21 @@ test('الخروج يمسح رسائل الحساب ومسودته من الجه
   await expect(page.getByText('تنتظر ثم تمسح')).toHaveCount(0)
   await expect(page.locator('.unclaimed')).toHaveCount(0)
   expect(api.received).toHaveLength(0)
+})
+
+test('يظهر أن تولاها يجهز الرد، ويصل خلال ثوانٍ دون تحديث يدوي', async ({ page }) => {
+  await server(page, { session: 'a', replyAfter: 2500 })
+  await page.goto('/#/chat')
+  await write(page, 'أبي دهان')
+  await expect(page.getByText('تولاها يجهز الرد…')).toBeVisible()
+  await expect(page.getByText('أبشر، وش المدينة؟')).toBeVisible({ timeout: 7000 })
+  await expect(page.getByText('تولاها يجهز الرد…')).toHaveCount(0)
+})
+
+test('ربط الجوال غير المفعّل على الخادم يقال بوضوح', async ({ page }) => {
+  await server(page, { session: null, linkStatus: 422 })
+  await page.goto('/#/link')
+  await page.getByRole('textbox', { name: /رقم الجوال/ }).fill('0501234567')
+  await page.getByRole('button', { name: 'أعطني الرمز' }).click()
+  await expect(page.getByText('ربط الجوال غير متاح حاليًا')).toBeVisible()
 })

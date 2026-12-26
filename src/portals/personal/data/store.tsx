@@ -35,6 +35,8 @@ type Store = {
   retry(id: string): Promise<void>
   discard(id: string): Promise<void>
   wipe(): Promise<void>
+  /** رسالة وصلت الخادم ولم يصل ردها بعد. */
+  awaiting: boolean
 }
 
 const Context = createContext<Store | null>(null)
@@ -250,7 +252,26 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     await persist(queueRef.current.filter((q) => !ids.has(q.id)))
   }
 
+  // الرد يُصنع على الخادم بعد استلام الرسالة، فنسأل عنه كل ثانيتين ما دام منتظرًا.
+  const awaiting =
+    gateway.mode === 'server' &&
+    !!data?.messages.some(
+      (m) =>
+        m.from === 'me' &&
+        m.delivery === 'sent' &&
+        Date.now() - Date.parse(m.at) < 180_000 &&
+        !data.messages.some((r) => r.from !== 'me' && r.replyTo === m.id),
+    )
+  useEffect(() => {
+    if (!awaiting) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void reload()
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [awaiting, reload])
+
   const value: Store = {
+    awaiting,
     gateway,
     data,
     messages,
