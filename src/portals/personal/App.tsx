@@ -3,7 +3,7 @@ import { CalendarDays, House, ListChecks, UserRound, WifiOff } from 'lucide-reac
 import { useStore } from './data/store'
 import type { Key } from './i18n'
 import { go, match, useRoute } from './lib/router'
-import { Account, ACCOUNT_PAGES, AccountSub, type AccountPage } from './screens/Account'
+import { Account, ACCOUNT_PAGES, AccountSub, DeleteAccount, type AccountPage } from './screens/Account'
 import { Calendar } from './screens/Calendar'
 import { Chat } from './screens/Chat'
 import { Compare } from './screens/Compare'
@@ -11,6 +11,7 @@ import { Home } from './screens/Home'
 import { Notifications } from './screens/Notifications'
 import { RequestDetail } from './screens/RequestDetail'
 import { Requests } from './screens/Requests'
+import { SignIn } from './screens/SignIn'
 import { LinkPhone, Welcome } from './screens/Welcome'
 import { Empty, Mark, Page } from './ui/common'
 import { usePrefs } from './ui/prefs'
@@ -76,7 +77,34 @@ function screen(path: string) {
     return <AccountSub page={params.page as AccountPage} />
   if (clean === '/notifications') return <Notifications />
   if (clean === '/link') return <LinkPhone />
+  if (clean === '/signin') return <SignIn />
+  if (clean === '/delete-account') return <DeleteAccount />
   return null
+}
+
+/** رسائل كُتبت قبل الدخول: لا تُرسل لهذا الحساب إلا بموافقته. */
+function Unclaimed() {
+  const { t } = usePrefs()
+  const { unclaimed, claim, dropUnclaimed } = useStore()
+  if (!unclaimed.length) return null
+  return (
+    <div className="unclaimed" role="alert">
+      <p>{t('unclaimedText', { n: unclaimed.length })}</p>
+      <ul>
+        {unclaimed.slice(0, 3).map((item) => (
+          <li key={item.id} dir="auto">
+            {item.text.slice(0, 80) || t('attach')}
+          </li>
+        ))}
+      </ul>
+      <button className="button small" onClick={() => void claim()}>
+        {t('unclaimedSend')}
+      </button>{' '}
+      <button className="button small quiet" onClick={() => void dropUnclaimed()}>
+        {t('unclaimedDrop')}
+      </button>
+    </div>
+  )
 }
 
 export function App() {
@@ -133,14 +161,18 @@ export function App() {
             <WifiOff size={16} /> {t('offline')}
           </p>
         )}
-        {loadError === 'auth' && route !== '/link' && (
+        {loadError === 'auth' && route !== '/link' && route !== '/signin' && (
           <div className="offline" role="alert">
-            {t('needLink')}{' '}
+            {t('needSignIn')}{' '}
+            <button className="link" onClick={() => go('/signin')}>
+              {t('emailSignIn')}
+            </button>{' '}
             <button className="link" onClick={() => go('/link')}>
               {t('linkTitle')}
             </button>
           </div>
         )}
+        <Unclaimed />
         {loadError === 'network' && !data && (
           <div className="offline" role="alert">
             {t('errNetwork')}{' '}

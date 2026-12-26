@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { LinkStart } from '../../../../shared/contracts/personal'
+import type { Account, LinkStart } from '../../../../shared/contracts/personal'
 import type { DemoGateway } from '../data/demo'
 import { useStore } from '../data/store'
 import { LANGUAGES, type Lang } from '../i18n'
@@ -51,6 +51,9 @@ export function Welcome() {
       </ul>
       <button className="button" onClick={() => enter('/')}>
         {t('startNow')}
+      </button>
+      <button className="button quiet" onClick={() => enter('/signin')}>
+        {t('emailSignIn')}
       </button>
       <button className="button quiet" onClick={() => enter('/link')}>
         {t('linkWhatsApp')}
@@ -108,25 +111,7 @@ export function LinkPhone() {
     }
   }, [link, expired, gateway, reload])
 
-  if (account?.verified)
-    return (
-      <Page title={t('linked')} back="/">
-        <div className="linked">
-          <Mark size={72} />
-          <p>{t('linkedAs', { phone: account.phoneMasked })}</p>
-          {account.name && (
-            <p>
-              {account.name}
-              {account.city ? '، ' + account.city : ''}
-            </p>
-          )}
-          {account.hasWhatsAppHistory && <p>{t('welcomeBack')}</p>}
-          <button className="button" onClick={() => go('/', true)}>
-            {t('startNow')}
-          </button>
-        </div>
-      </Page>
-    )
+  if (account?.verified) return <SignedIn account={account} />
 
   const demo = gateway.mode === 'demo' ? (gateway as DemoGateway) : null
   return (
@@ -204,4 +189,36 @@ export function LinkPhone() {
       </button>
     </Page>
   )
+}
+
+/** ما يراه صاحب الحساب بعد الدخول بالبريد أو ربط الجوال. */
+export function SignedIn({ account }: { account: Account }) {
+  const { t } = usePrefs()
+  return (
+    <Page title={t(account.phoneMasked ? 'linked' : 'signedInTitle')} back="/">
+      <div className="linked">
+        <Mark size={72} />
+        <p>
+          <AccountLabel account={account} />
+        </p>
+        {account.name && (
+          <p>
+            {account.name}
+            {account.city ? '، ' + account.city : ''}
+          </p>
+        )}
+        {account.hasWhatsAppHistory && <p>{t('welcomeBack')}</p>}
+        <button className="button" onClick={() => go('/', true)}>
+          {t('startNow')}
+        </button>
+      </div>
+    </Page>
+  )
+}
+
+export function AccountLabel({ account }: { account: Account }) {
+  const { t } = usePrefs()
+  return account.phoneMasked
+    ? t('linkedAs', { phone: account.phoneMasked })
+    : t('signedInAs', { email: '\u2066' + (account.emailMasked ?? '') + '\u2069' })
 }

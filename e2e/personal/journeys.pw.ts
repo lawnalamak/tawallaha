@@ -252,6 +252,37 @@ test('التذكيرات: ملف تقويم مقابل تذكير من النظ�
   await expect(page.getByText('محفوظ على الجهاز فقط')).toBeVisible()
 })
 
+test('دخول البريد التجريبي: كل حساب يرى طلباته فقط، والخروج والعودة', async ({ page }) => {
+  async function signIn(email: string) {
+    await page.goto('/#/signin')
+    await page.getByRole('textbox', { name: 'البريد الإلكتروني' }).fill(email)
+    await page.getByRole('button', { name: 'أرسل الرمز' }).click()
+    const hint = await page.getByText('رمزك').textContent()
+    await page.getByRole('textbox', { name: 'رمز الدخول' }).fill(hint!.match(/\d{6}/)![0])
+    await page.getByRole('button', { name: 'دخول', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'تم الدخول' })).toBeVisible()
+  }
+  async function signOut() {
+    await page.goto('/#/account')
+    await page.getByRole('button', { name: 'سجّل الخروج من هذا الجهاز' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'سجّل الخروج من هذا الجهاز' }).click()
+    await expect(page).toHaveURL(/#\/welcome/)
+  }
+  await page.goto('/')
+  await page.getByRole('button', { name: 'الدخول بالبريد' }).click()
+  await signIn('first@example.com')
+  await ask(page, 'طلب الأول')
+  await expect(page.locator('.message.mine')).not.toHaveCount(0)
+  await signOut()
+  await signIn('second@example.com')
+  await page.goto('/#/requests')
+  await expect(page.locator('.request-row')).toHaveCount(0)
+  await signOut()
+  await signIn('first@example.com')
+  await page.goto('/#/requests')
+  await expect(page.locator('.request-row')).toHaveCount(1)
+})
+
 test('الذاكرة والمظهر والتقييم وحذف الحساب', async ({ page }) => {
   await start(page)
   await page.goto('/#/account/memory')
@@ -305,6 +336,8 @@ const ROUTES = [
   '/account/legal',
   '/notifications',
   '/link',
+  '/signin',
+  '/delete-account',
   '/welcome',
 ]
 for (const [locale, lang, dir] of [
@@ -363,4 +396,17 @@ test.describe('PWA', () => {
     expect(manifest.display).toBe('standalone')
     expect(manifest.icons.length).toBeGreaterThanOrEqual(3)
   })
+})
+
+test('الإبلاغ عن رد المساعد وصفحة حذف الحساب', async ({ page }) => {
+  await page.goto('/#/delete-account')
+  await expect(page.getByRole('heading', { name: 'احذف حسابي' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'الدخول بالبريد' })).toBeVisible()
+  await start(page)
+  await ask(page, 'أبي سباك')
+  const reply = page.locator('.message.theirs').first()
+  await reply.getByRole('button', { name: 'رد / نسخ' }).click()
+  await reply.getByRole('button', { name: 'إبلاغ عن الرد' }).click()
+  await page.getByRole('button', { name: 'معلومة خاطئة' }).click()
+  await expect(page.getByText('وصلنا بلاغك.')).toBeVisible()
 })

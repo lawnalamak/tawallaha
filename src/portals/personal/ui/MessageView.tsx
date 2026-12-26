@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Clock, Copy, MoreHorizontal, Reply, RotateCw, Share2, Trash2 } from 'lucide-react'
-import type { Message } from '../../../../shared/contracts/personal'
+import { Clock, Copy, Flag, MoreHorizontal, Reply, RotateCw, Share2, Trash2 } from 'lucide-react'
+import { reportReasonSchema, type Message } from '../../../../shared/contracts/personal'
 import { useStore } from '../data/store'
 import { copyText, shareText } from '../lib/device'
 import { linkPattern, safeUrl } from '../lib/format'
+import { useAct } from './actions'
 import { AttachmentView } from './Attachments'
 import { AppointmentCard, ApprovalCard, OffersSummary, ResultCard } from './cards'
-import { Friend } from './common'
-import { setDraft } from './Composer'
+import { Friend, Sheet } from './common'
+import { setDraft } from '../data/draft'
 import { usePrefs } from './prefs'
 
 const LONG = 500
@@ -34,6 +35,8 @@ function RichText({ text }: { text: string }) {
 
 export function MessageView({ message }: { message: Message }) {
   const { t, fmt, toast } = usePrefs()
+  const act = useAct()
+  const [reporting, setReporting] = useState(false)
   const { data, messages, retry, discard } = useStore()
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -131,9 +134,42 @@ export function MessageView({ message }: { message: Message }) {
             >
               <Share2 size={14} /> {t('share')}
             </button>
+            {message.from === 'assistant' && (
+              <button
+                className="link"
+                onClick={() => {
+                  setReporting(true)
+                  setMenu(false)
+                }}
+              >
+                <Flag size={14} /> {t('report')}
+              </button>
+            )}
           </span>
         )}
       </div>
+      {reporting && (
+        <Sheet title={t('report')} onClose={() => setReporting(false)}>
+          <p>{t('reportWhy')}</p>
+          <div className="stack">
+            {reportReasonSchema.options.map((reason) => (
+              <button
+                key={reason}
+                className="button quiet"
+                onClick={() =>
+                  void act({ type: 'message.report', messageId: message.id, reason }).then((ok) => {
+                    if (!ok) return
+                    setReporting(false)
+                    toast('reportSent')
+                  })
+                }
+              >
+                {t(`report_${reason}`)}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
     </li>
   )
 }

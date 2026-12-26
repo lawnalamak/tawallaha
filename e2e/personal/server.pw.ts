@@ -21,8 +21,30 @@ const empty = (): Snapshot => ({
   sessions: [],
 })
 
-async function server(page: Page, options: { signedIn: boolean; fail?: number }) {
-  const state = { ...options, snapshot: empty(), received: [] as string[] }
+/** لكل حساب لقطته ورسائله المستلمة، والجلسة واحدة كما في الكوكي. */
+async function server(page: Page, options: { session: string | null; fail?: number }) {
+  const snapshots = new Map<string, Snapshot>()
+  const account = (id: string, extra: object) => {
+    let snapshot = snapshots.get(id)
+    if (!snapshot) {
+      snapshot = { ...empty(), account: { id, verified: true, hasWhatsAppHistory: false, ...extra } }
+      snapshots.set(id, snapshot)
+    }
+    return snapshot
+  }
+  const state = {
+    ...options,
+    /** 'ok' | 410 انتهى الرمز */
+    codeStatus: 200,
+    starts: 0,
+    received: [] as { account: string; id: string; text: string }[],
+    switchTo(id: string) {
+      account(id, { emailMasked: id + '•••@example.com' })
+      this.session = id
+    },
+  }
+  if (state.session) account(state.session, { emailMasked: state.session + '•••@example.com' })
+  let pending = ''
   await page.addInitScript(() => localStorage.setItem('tw.welcomed', '1'))
   await page.route('**/api/personal/**', async (route) => {
     const request = route.request()
@@ -38,27 +60,44 @@ async function server(page: Page, options: { signedIn: boolean; fail?: number })
         },
       })
     if (path === '/link/l1') {
-      state.signedIn = true
+      state.session = 'wa'
+      const snapshot = account('wa', { phoneMasked: '•••• 4567' })
+      return route.fulfill({ json: { state: 'verified', account: snapshot.account } })
+    }
+    if (path === '/auth/email/start') {
+      state.starts++
+      pending = String(request.postDataJSON().email)[0]
       return route.fulfill({
         json: {
-          state: 'verified',
-          account: {
-            id: 'a1',
-            phoneMasked: '•••• 4567',
-            verified: true,
-            hasWhatsAppHistory: false,
-          },
+          challengeId: 'c' + state.starts,
+          expiresAt: new Date(Date.now() + 600_000).toISOString(),
+          resendAt: new Date(Date.now() + 2000).toISOString(),
         },
       })
     }
-    if (!state.signedIn) return route.fulfill({ status: 401, json: {} })
+    if (path === '/auth/email/verify') {
+      if (state.codeStatus !== 200) return route.fulfill({ status: state.codeStatus, json: {} })
+      if (request.postDataJSON().code !== '123456')
+        return route.fulfill({ status: 400, json: { attemptsLeft: 4 } })
+      state.session = pending
+      const snapshot = account(pending, { emailMasked: pending + '•••@example.com' })
+      return route.fulfill({ json: { account: snapshot.account } })
+    }
+    if (path === '/session') {
+      state.session = null
+      return route.fulfill({ status: 204 })
+    }
+    if (!state.session) return route.fulfill({ status: 401, json: {} })
+    const snapshot = snapshots.get(state.session)!
     if (path === '/commands') {
+      if (request.headers()['x-tawallaha-account'] !== state.session)
+        return route.fulfill({ status: 409, json: {} })
       if (state.fail) return route.fulfill({ status: state.fail, json: {} })
       const command = commandSchema.parse(request.postDataJSON())
-      state.received.push(command.id)
       if (command.type === 'message.send') {
-        state.snapshot.revision++
-        state.snapshot.messages.push({
+        state.received.push({ account: state.session, id: command.id, text: command.text })
+        snapshot.revision++
+        snapshot.messages.push({
           id: command.id,
           from: 'me',
           at: new Date().toISOString(),
@@ -70,20 +109,29 @@ async function server(page: Page, options: { signedIn: boolean; fail?: number })
         })
       }
     }
-    return route.fulfill({ json: state.snapshot })
+    return route.fulfill({ json: snapshot })
   })
   return state
 }
 
+const box = (page: Page) => page.getByRole('textbox', { name: 'اكتب طلبك هنا…' })
 async function write(page: Page, text: string) {
-  await page.getByRole('textbox', { name: 'اكتب طلبك هنا…' }).fill(text)
+  await box(page).fill(text)
   await page.getByRole('button', { name: 'أرسل', exact: true }).click()
 }
 
-test('بلا جلسة: يُطلب ربط الرقم، والرسالة تنتظر ثم تُرسل مرة واحدة', async ({ page }) => {
-  const api = await server(page, { signedIn: false })
+async function signIn(page: Page, email: string, code = '123456') {
+  await page.goto('/#/signin')
+  await page.getByRole('textbox', { name: 'البريد الإلكتروني' }).fill(email)
+  await page.getByRole('button', { name: 'أرسل الرمز' }).click()
+  await page.getByRole('textbox', { name: 'رمز الدخول' }).fill(code)
+  await page.getByRole('button', { name: 'دخول', exact: true }).click()
+}
+
+test('بلا جلسة: الرسالة تنتظر، ولا تُرسل للحساب إلا بعد تأكيده', async ({ page }) => {
+  const api = await server(page, { session: null })
   await page.goto('/')
-  await expect(page.getByText('اربط رقمك لنستلم طلبك')).toBeVisible()
+  await expect(page.getByText('سجّل الدخول لنستلم طلبك')).toBeVisible()
   await expect(page.locator('.demo-banner')).toHaveCount(0)
   await write(page, 'أبي سباك')
   await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
@@ -92,14 +140,17 @@ test('بلا جلسة: يُطلب ربط الرقم، والرسالة تنتظ�
   await page.getByRole('button', { name: 'أعطني الرمز' }).click()
   await expect(page.getByRole('link', { name: 'افتح واتساب وأرسل الرمز' })).toBeVisible()
   await expect(page.getByText('محاكاة', { exact: false })).toHaveCount(0)
+  await expect(page.locator('.unclaimed')).toContainText('أبي سباك')
+  expect(api.received).toHaveLength(0)
+  await page.getByRole('button', { name: 'أرسلها بهذا الحساب' }).click()
   await expect.poll(() => api.received.length).toBe(1)
   await page.goto('/#/chat')
   await expect(page.locator('.message.mine')).toHaveCount(1)
-  await expect(page.getByText('محفوظة، تنتظر الاتصال')).toHaveCount(0)
+  await expect(page.locator('.unclaimed')).toHaveCount(0)
 })
 
 test('خطأ مؤقت يبقي الرسالة، والرفض يعرض إعادة المحاولة', async ({ page }) => {
-  const api = await server(page, { signedIn: true, fail: 503 })
+  const api = await server(page, { session: 'a', fail: 503 })
   await page.goto('/#/chat')
   await write(page, 'أبي نجار')
   await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
@@ -108,7 +159,83 @@ test('خطأ مؤقت يبقي الرسالة، والرفض يعرض إعادة
   await expect(page.getByText('لم تُرسل')).toBeVisible()
   api.fail = undefined
   await page.getByRole('button', { name: 'أعد المحاولة' }).click()
+  await expect.poll(() => api.received.length).toBe(1)
   await expect(page.getByText('لم تُرسل')).toHaveCount(0)
   await expect(page.locator('.message.mine')).toHaveCount(1)
-  expect(api.received).toHaveLength(1)
+})
+
+test('دخول البريد: رمز خاطئ ومنتهٍ وإعادة إرسال ثم دخول دون جوال', async ({ page }) => {
+  const api = await server(page, { session: null })
+  await signIn(page, 'a@example.com', '000000')
+  await expect(page.getByText('الرمز غير صحيح. بقي لك 4')).toBeVisible()
+  api.codeStatus = 410
+  await page.getByRole('textbox', { name: 'رمز الدخول' }).fill('123456')
+  await page.getByRole('button', { name: 'دخول', exact: true }).click()
+  await expect(page.getByText('انتهى الرمز.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'دخول', exact: true })).toBeDisabled()
+  api.codeStatus = 200
+  await page.getByRole('button', { name: 'أعد إرسال الرمز' }).click()
+  await expect.poll(() => api.starts).toBe(2)
+  await expect(page.getByRole('button', { name: /إعادة الإرسال بعد/ })).toBeDisabled()
+  await page.getByRole('textbox', { name: 'رمز الدخول' }).fill('١٢٣٤٥٦')
+  await page.getByRole('button', { name: 'دخول', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'تم الدخول' })).toBeVisible()
+  await expect(page.getByText('a•••@example.com')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: /رقم الجوال/ })).toHaveCount(0)
+})
+
+test('رسالة الحساب المنتهية جلسته لا تظهر ولا تُرسل لحساب آخر', async ({ page }) => {
+  const api = await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'رسالة الحساب الأول')
+  await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
+  api.session = null
+  api.fail = undefined
+  await page.reload()
+  await expect(page.getByText('سجّل الدخول لنستلم طلبك')).toBeVisible()
+  await signIn(page, 'b@example.com')
+  await expect(page.getByRole('heading', { name: 'تم الدخول' })).toBeVisible()
+  await page.goto('/#/chat')
+  await expect(page.getByText('رسالة الحساب الأول')).toHaveCount(0)
+  await expect(page.locator('.unclaimed')).toHaveCount(0)
+  await write(page, 'رسالة الحساب الثاني')
+  await expect.poll(() => api.received.map((m) => m.account)).toEqual(['b'])
+  api.session = null
+  await page.reload()
+  await signIn(page, 'a@example.com')
+  await expect
+    .poll(() => api.received.map((m) => m.account + ':' + m.text))
+    .toEqual(['b:رسالة الحساب الثاني', 'a:رسالة الحساب الأول'])
+})
+
+test('تبدل الجلسة من تبويب آخر: الخادم يرد 409 فلا تصل الرسالة للحساب الجديد', async ({ page }) => {
+  const api = await server(page, { session: 'a' })
+  await page.goto('/#/chat')
+  await expect(box(page)).toBeVisible()
+  await expect(page.locator('.offline')).toHaveCount(0)
+  // الجلسة صارت للحساب الثاني (تبويب آخر) قبل أن يعرف هذا التبويب.
+  api.switchTo('b')
+  await write(page, 'خاصة بالأول')
+  await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
+  expect(api.received).toHaveLength(0)
+})
+
+test('الخروج يمسح رسائل الحساب ومسودته من الجهاز', async ({ page }) => {
+  const api = await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'تنتظر ثم تمسح')
+  await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
+  await box(page).fill('مسودة الأول')
+  await page.goto('/#/account')
+  await page.getByRole('button', { name: 'سجّل الخروج من هذا الجهاز' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'سجّل الخروج من هذا الجهاز' }).click()
+  await expect(page).toHaveURL(/#\/welcome/)
+  expect(api.session).toBeNull()
+  api.fail = undefined
+  await signIn(page, 'b@example.com')
+  await page.goto('/#/chat')
+  await expect(box(page)).toHaveValue('')
+  await expect(page.getByText('تنتظر ثم تمسح')).toHaveCount(0)
+  await expect(page.locator('.unclaimed')).toHaveCount(0)
+  expect(api.received).toHaveLength(0)
 })

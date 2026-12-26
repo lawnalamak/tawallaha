@@ -265,7 +265,9 @@ export type Preferences = z.infer<typeof preferencesSchema>
 
 export const accountSchema = z.object({
   id,
-  phoneMasked: z.string().max(24),
+  /** حساب الجوال يحمل phoneMasked، وحساب البريد emailMasked. لا يربط أحدهما بالآخر تلقائيًا. */
+  phoneMasked: z.string().max(24).optional(),
+  emailMasked: z.string().max(120).optional(),
   verified: z.boolean(),
   name: short.optional(),
   city: short.optional(),
@@ -300,6 +302,9 @@ export const snapshotSchema = z.object({
 export type Snapshot = z.infer<typeof snapshotSchema>
 
 const base = { id: z.uuid() }
+export const reportReasonSchema = z.enum(['offensive', 'unsafe', 'wrong', 'other'])
+export type ReportReason = z.infer<typeof reportReasonSchema>
+
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({
     ...base,
@@ -377,6 +382,13 @@ export const commandSchema = z.discriminatedUnion('type', [
     city: short.optional(),
   }),
   z.object({ ...base, type: z.literal('session.revoke'), sessionId: z.string() }),
+  /** إبلاغ عن رد من المساعد (شرط متجر لمحتوى الذكاء الاصطناعي). يصل لمن يراجع الردود. */
+  z.object({
+    ...base,
+    type: z.literal('message.report'),
+    messageId: z.string(),
+    reason: reportReasonSchema,
+  }),
   z.object({
     ...base,
     type: z.literal('rating.submit'),
@@ -402,3 +414,17 @@ export const linkStatusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('verified'), account: accountSchema }),
 ])
 export type LinkStatus = z.infer<typeof linkStatusSchema>
+
+/**
+ * دخول البريد: رمز من ٦ أرقام صالح ١٠ دقائق، لمرة واحدة، و٥ محاولات.
+ * إعادة الإرسال بعد دقيقة وتلغي الرمز السابق. الرد لا يكشف وجود الحساب.
+ */
+export const emailStartSchema = z.object({ challengeId: id, expiresAt: iso, resendAt: iso })
+export type EmailStart = z.infer<typeof emailStartSchema>
+export const emailVerifySchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('verified'), account: accountSchema }),
+  z.object({ state: z.literal('invalid'), attemptsLeft: z.number().int().nonnegative() }),
+  z.object({ state: z.literal('expired') }),
+  z.object({ state: z.literal('locked') }),
+])
+export type EmailVerify = z.infer<typeof emailVerifySchema>

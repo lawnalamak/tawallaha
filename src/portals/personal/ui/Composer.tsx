@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Camera, Check, Link2, MapPin, Mic, Paperclip, Trash2, X } from 'lucide-react'
 import type { Attachment, Request } from '../../../../shared/contracts/personal'
+import { currentDraft, EMPTY_DRAFT, setDraft, subscribeDraft, type Draft } from '../data/draft'
 import { idb } from '../data/idb'
 import { useStore } from '../data/store'
 import type { Key } from '../i18n'
@@ -11,36 +12,11 @@ import { AttachmentView } from './Attachments'
 import { Sheet } from './common'
 import { usePrefs } from './prefs'
 
-export type Draft = { text: string; attachments: Attachment[]; requestId?: string; replyTo?: string }
-const EMPTY: Draft = { text: '', attachments: [] }
 const MAX_BYTES = 15 * 1024 * 1024
 
-/** مسودة واحدة تنتقل بين الرئيسية والمحادثة وتبقى بعد إغلاق التطبيق. */
-let cached: Draft | null = null
-const listeners = new Set<(d: Draft) => void>()
-export function setDraft(update: (draft: Draft) => Draft) {
-  cached = update(cached ?? EMPTY)
-  void idb.set('draft', cached)
-  listeners.forEach((fn) => fn(cached!))
-}
-export const forgetDraft = () => {
-  cached = null
-  listeners.forEach((fn) => fn(EMPTY))
-}
 function useDraft() {
-  const [draft, set] = useState<Draft>(cached ?? EMPTY)
-  useEffect(() => {
-    listeners.add(set)
-    if (cached) set(cached)
-    else
-      void idb.get<Draft>('draft').then((saved) => {
-        if (saved && !cached) {
-          cached = saved
-          listeners.forEach((fn) => fn(saved))
-        }
-      })
-    return () => void listeners.delete(set)
-  }, [])
+  const [draft, set] = useState<Draft>(currentDraft)
+  useEffect(() => subscribeDraft(set), [])
   return draft
 }
 
@@ -63,13 +39,13 @@ export function Composer({ onSent }: { onSent?: () => void }) {
 
   async function attach(blob: Blob, meta: Omit<Attachment, 'id' | 'mime' | 'size'>) {
     if (blob.size > MAX_BYTES) return toast('tooBig')
-    if ((cached?.attachments.length ?? 0) >= 10) return toast('tooMany')
+    if (currentDraft().attachments.length >= 10) return toast('tooMany')
     const id = crypto.randomUUID()
     await idb.set('blob:' + id, blob)
     add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size })
   }
   function add(item: Attachment) {
-    if ((cached?.attachments.length ?? 0) >= 10) return toast('tooMany')
+    if (currentDraft().attachments.length >= 10) return toast('tooMany')
     setDraft((d) => ({ ...d, attachments: [...d.attachments, item] }))
   }
   function removeAttachment(id: string) {
@@ -98,7 +74,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
   }
 
   async function submit(mode?: 'same' | 'new') {
-    const current = cached ?? EMPTY
+    const current = currentDraft()
     if (sending.current || (!current.text.trim() && !current.attachments.length)) return
     let requestId = current.requestId
     if (!requestId && !mode && current.text.trim()) {
@@ -121,7 +97,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
         replyTo: current.replyTo,
       })
       // الرسالة صارت في صندوق الإرسال حتى لو لم تصل، فلا تضيع ولا تتكرر.
-      setDraft(() => EMPTY)
+      setDraft(() => EMPTY_DRAFT)
       if (result === 'queued' && !navigator.onLine) toast('offline')
       if (result === 'rejected') toast('errRejected')
       onSent?.()

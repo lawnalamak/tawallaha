@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { commandSchema, snapshotSchema, type CommandInput } from '../../shared/contracts/personal'
 import { demoGateway, type Storage } from '../../src/portals/personal/data/demo'
 import { httpGateway } from '../../src/portals/personal/data/http'
+import { nextToSend, unclaimed, visible, type Queued } from '../../src/portals/personal/data/outbox'
 import { LANGUAGES, ar, detectLang } from '../../src/portals/personal/i18n'
 import { looksSensitive, normalizePhone, safeUrl } from '../../src/portals/personal/lib/format'
 import { calendarFile } from '../../src/portals/personal/lib/ics'
@@ -266,4 +267,120 @@ test('ملف التقويم يهرب النص ويطوي الأسطر دون ق�
   assert.ok(unfolded.includes('موعد\\; مع\\, فني'))
   assert.ok(unfolded.includes('\\nسطر'))
   assert.ok(!unfolded.includes('\uFFFD'))
+})
+
+const codeFor = async (env: ReturnType<typeof setup>, email: string) => {
+  const started = await env.gateway.startEmail(email, 'ar')
+  return { ...started, code: (await env.gateway.demoCode(started.challengeId))! }
+}
+const wrong = (code: string) => (code === '000000' ? '111111' : '000000')
+
+test('رمز البريد: خاطئ، منتهٍ، لمرة واحدة، وإعادة الإرسال تلغي السابق', async () => {
+  const env = setup()
+  const first = await codeFor(env, 'a@example.com')
+  assert.deepEqual(await env.gateway.verifyEmail(first.challengeId, wrong(first.code)), {
+    state: 'invalid',
+    attemptsLeft: 4,
+  })
+  await assert.rejects(env.gateway.startEmail('a@example.com', 'ar'), { kind: 'rejected' })
+  env.advance(61_000)
+  const second = await codeFor(env, 'a@example.com')
+  assert.equal((await env.gateway.verifyEmail(first.challengeId, first.code)).state, 'expired')
+  env.advance(11 * 60_000)
+  assert.equal((await env.gateway.verifyEmail(second.challengeId, second.code)).state, 'expired')
+  const third = await codeFor(env, 'a@example.com')
+  for (let i = 0; i < 4; i++)
+    assert.equal((await env.gateway.verifyEmail(third.challengeId, wrong(third.code))).state, 'invalid')
+  assert.equal((await env.gateway.verifyEmail(third.challengeId, wrong(third.code))).state, 'locked')
+  assert.equal((await env.gateway.verifyEmail(third.challengeId, third.code)).state, 'locked')
+  env.advance(61_000)
+  const fourth = await codeFor(env, 'a@example.com')
+  const result = await env.gateway.verifyEmail(fourth.challengeId, fourth.code)
+  assert.equal(result.state, 'verified')
+  assert.equal((await env.gateway.verifyEmail(fourth.challengeId, fourth.code)).state, 'expired')
+  const snapshot = snapshotSchema.parse(await env.gateway.load())
+  assert.equal(snapshot.account?.phoneMasked, undefined)
+  assert.equal(snapshot.account?.emailMasked, 'a•••@example.com')
+})
+
+test('لكل حساب بياناته، والضيف لا يُدمج، ولا يُقبل أمر لحساب غير صاحب الجلسة', async () => {
+  const env = setup()
+  const signIn = async (email: string) => {
+    env.advance(61_000)
+    const c = await codeFor(env, email)
+    const result = await env.gateway.verifyEmail(c.challengeId, c.code)
+    assert.equal(result.state, 'verified')
+    return result.state === 'verified' ? result.account.id : ''
+  }
+  await env.ask('طلب ضيف')
+  const a = await signIn('a@example.com')
+  assert.equal((await env.gateway.load()).requests.length, 0)
+  await env.ask('طلب الأول')
+  await env.gateway.unlink()
+  assert.equal((await env.gateway.load()).account, null)
+  const b = await signIn('b@example.com')
+  assert.notEqual(a, b)
+  assert.equal((await env.gateway.load()).requests.length, 0)
+  const command = commandSchema.parse({
+    type: 'message.send',
+    text: 'للأول',
+    attachments: [],
+    id: crypto.randomUUID(),
+  })
+  await assert.rejects(env.gateway.send(command, a), { kind: 'identity' })
+  await assert.rejects(env.gateway.send(command, null), { kind: 'identity' })
+  await env.gateway.deleteAccount()
+  await signIn('a@example.com')
+  assert.equal((await env.gateway.load()).requests[0].detail, 'طلب الأول')
+})
+
+test('صندوق الإرسال: لا يُرسل قبل التحقق ولا لغير صاحبه، ورسالة الضيف تحتاج تأكيدًا', () => {
+  const item = (id: string, owner?: string): Queued => ({
+    id,
+    owner,
+    type: 'message.send',
+    text: id,
+    attachments: [],
+    at: '2027-01-10T08:00:00Z',
+  })
+  const queue = [item('guest'), item('of-a', 'a'), item('of-b', 'b')]
+  assert.equal(nextToSend(queue, 'a', false), undefined)
+  assert.equal(nextToSend(queue, 'a', true)?.id, 'of-a')
+  assert.equal(nextToSend(queue, 'b', true)?.id, 'of-b')
+  assert.equal(nextToSend(queue, null, true)?.id, 'guest')
+  assert.equal(nextToSend(queue, 'c', true), undefined)
+  assert.deepEqual(
+    unclaimed(queue, 'b').map((q) => q.id),
+    ['guest'],
+  )
+  assert.equal(unclaimed(queue, null).length, 0)
+  assert.deepEqual(
+    visible(queue, 'b', true).map((q) => q.id),
+    ['of-b'],
+  )
+})
+
+test('ربط البريد الحقيقي: حالات الرمز وترويسة صاحب الأمر', async () => {
+  const reply = (status: number, body: unknown = {}) =>
+    httpGateway('/api/personal', async () => new Response(JSON.stringify(body), { status }))
+  assert.deepEqual(await reply(400, { attemptsLeft: 2 }).verifyEmail('c', '000000'), {
+    state: 'invalid',
+    attemptsLeft: 2,
+  })
+  assert.equal((await reply(410).verifyEmail('c', '000000')).state, 'expired')
+  assert.equal((await reply(429).verifyEmail('c', '000000')).state, 'locked')
+  await assert.rejects(reply(503).verifyEmail('c', '000000'), { kind: 'network' })
+  await assert.rejects(reply(429).startEmail('a@example.com', 'ar'), { kind: 'rejected' })
+  await assert.rejects(reply(409).load(), { kind: 'identity' })
+  let headers = new Headers()
+  const empty = await setup().gateway.load()
+  const gateway = httpGateway('/api/personal', async (_url, init) => {
+    headers = new Headers(init!.headers)
+    return new Response(JSON.stringify(empty))
+  })
+  const command = commandSchema.parse({ type: 'memory.delete', id: crypto.randomUUID() })
+  await gateway.send(command, 'acc-1')
+  assert.equal(headers.get('x-tawallaha-account'), 'acc-1')
+  await gateway.send(command, null)
+  assert.equal(headers.get('x-tawallaha-account'), null)
 })

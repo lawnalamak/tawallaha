@@ -14,7 +14,7 @@ import {
   Simulate,
 } from '../ui/cards'
 import { Confirm, Empty, Page, Sheet, Status } from '../ui/common'
-import { setDraft } from '../ui/Composer'
+import { setDraft } from '../data/draft'
 import { usePrefs } from '../ui/prefs'
 
 export const WHATSAPP_NUMBER = '966530999475'

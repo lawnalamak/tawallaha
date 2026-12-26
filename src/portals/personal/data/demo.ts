@@ -6,6 +6,8 @@ import {
   PROTOCOL_VERSION,
   type Account,
   type Command,
+  type EmailStart,
+  type EmailVerify,
   type EventType,
   type LinkStart,
   type LinkStatus,
@@ -33,6 +35,8 @@ export interface DemoGateway extends Gateway {
   simulate(requestId: string, step?: DemoStep): Promise<Snapshot>
   /** يحاكي وصول رمز التحقق من رقم المستخدم على واتساب. */
   simulateVerification(linkId: string, existing: boolean): Promise<void>
+  /** لا يُرسل بريد في النسخة التجريبية، فيظهر الرمز على الشاشة. */
+  demoCode(challengeId: string): Promise<string | undefined>
   /** يحمّل طلبات أمثلة لتجربة الشاشات. */
   seedExamples(): Promise<Snapshot>
 }
@@ -40,7 +44,22 @@ export interface DemoGateway extends Gateway {
 type State = Snapshot & { seen: string[] }
 type Link = { id: string; phone: string; expires: number; verified?: boolean; existing?: boolean }
 
+/** حالة الضيف تحت KEY، ولكل حساب حالته المستقلة تحت KEY:<id>. */
 const KEY = 'demo:state'
+const SESSION = 'demo:session'
+type Challenge = {
+  id: string
+  email: string
+  code: string
+  expires: number
+  resendAt: number
+  attempts: number
+}
+const hash = (value: string) => {
+  let h = 2166136261
+  for (const c of value) h = Math.imul(h ^ c.codePointAt(0)!, 16777619)
+  return (h >>> 0).toString(36)
+}
 const uid = () => crypto.randomUUID()
 
 export function emptySnapshot(): Snapshot {
@@ -71,16 +90,22 @@ export function demoGateway(
   const say = (ar: string, en: string) => (options.arabic() ? ar : en)
   let queue: Promise<unknown> = Promise.resolve()
 
-  const read = async (): Promise<State> =>
-    (await storage.get<State>(KEY)) ?? { ...emptySnapshot(), seen: [] }
+  const session = () => storage.get<string>(SESSION)
+  const stateKey = async () => {
+    const id = await session()
+    return id ? KEY + ':' + id : KEY
+  }
+  const read = async (key?: string): Promise<State> =>
+    (await storage.get<State>(key ?? (await stateKey()))) ?? { ...emptySnapshot(), seen: [] }
 
   /** التعديلات بالتسلسل حتى لا يضيع أمران متزامنان. */
   function change(work: (state: State) => void): Promise<Snapshot> {
     const next = queue.then(async () => {
-      const state = await read()
+      const key = await stateKey()
+      const state = await read(key)
       work(state)
       state.revision++
-      await storage.set(KEY, state)
+      await storage.set(key, state)
       return view(state)
     })
     queue = next.catch(() => {})
@@ -629,6 +654,7 @@ export function demoGateway(
       case 'session.revoke':
         state.sessions = state.sessions.filter((s) => s.current || s.id !== command.sessionId)
         break
+      case 'message.report':
       case 'rating.submit':
         break
     }
@@ -637,12 +663,67 @@ export function demoGateway(
   return {
     mode: 'demo',
     load: async () => view(await read()),
-    send: (command) =>
-      change((state) => {
+    async send(command, owner) {
+      if (owner !== undefined && owner !== ((await session()) ?? null))
+        throw new GatewayError('identity changed', 'identity')
+      return change((state) => {
         if (state.seen.includes(command.id)) return
         apply(state, command)
         state.seen = [...state.seen.slice(-499), command.id]
-      }),
+      })
+    },
+    async startEmail(email): Promise<EmailStart> {
+      const address = email.trim().toLowerCase()
+      const previous = await storage.get<Challenge>('demo:email')
+      if (previous?.email === address && now() < previous.resendAt)
+        throw new GatewayError('throttled', 'rejected')
+      const random = crypto.getRandomValues(new Uint32Array(1))[0]
+      const challenge: Challenge = {
+        id: uid(),
+        email: address,
+        code: String(random % 1_000_000).padStart(6, '0'),
+        expires: now() + 600_000,
+        resendAt: now() + 60_000,
+        attempts: 0,
+      }
+      await storage.set('demo:email', challenge)
+      return {
+        challengeId: challenge.id,
+        expiresAt: new Date(challenge.expires).toISOString(),
+        resendAt: new Date(challenge.resendAt).toISOString(),
+      }
+    },
+    async demoCode(challengeId) {
+      const challenge = await storage.get<Challenge>('demo:email')
+      return challenge?.id === challengeId ? challenge.code : undefined
+    },
+    async verifyEmail(challengeId, code): Promise<EmailVerify> {
+      const challenge = await storage.get<Challenge>('demo:email')
+      if (!challenge || challenge.id !== challengeId || now() > challenge.expires)
+        return { state: 'expired' }
+      if (challenge.attempts >= 5) return { state: 'locked' }
+      if (challenge.code !== code) {
+        const attempts = challenge.attempts + 1
+        await storage.set('demo:email', { ...challenge, attempts })
+        return attempts >= 5 ? { state: 'locked' } : { state: 'invalid', attemptsLeft: 5 - attempts }
+      }
+      await storage.del('demo:email')
+      const [name, domain] = challenge.email.split('@')
+      const account: Account = {
+        id: 'demo-email-' + hash(challenge.email),
+        emailMasked: `${name.slice(0, 1)}•••@${domain}`.slice(0, 120),
+        verified: true,
+        hasWhatsAppHistory: false,
+      }
+      await storage.set(SESSION, account.id)
+      const snapshot = await change((state) => {
+        state.account ??= account
+        state.sessions = [
+          { id: uid(), label: say('هذا الجهاز', 'This device'), lastSeen: iso(), current: true },
+        ]
+      })
+      return { state: 'verified', account: snapshot.account! }
+    },
     simulate: (requestId, kind = 'next') =>
       change((state) => step(state, find(state.requests, requestId), kind)),
     async startLink(phone): Promise<LinkStart> {
@@ -673,6 +754,7 @@ export function demoGateway(
           ? { name: say('سارة (مثال)', 'Sara (sample)'), city: say('الرياض', 'Riyadh') }
           : {}),
       }
+      await storage.set(SESSION, account.id)
       await change((state) => {
         state.account = account
         state.sessions = [
@@ -724,11 +806,14 @@ export function demoGateway(
       })
     },
     async unlink() {
-      await storage.del(KEY)
+      // الخروج من حساب يبقي بياناته في «الخادم»؛ الضيف لا خادم له فتُمسح.
+      if (await session()) await storage.del(SESSION)
+      else await storage.del(KEY)
       await storage.del('demo:link')
     },
     async deleteAccount() {
-      await storage.del(KEY)
+      await storage.del(await stateKey())
+      await storage.del(SESSION)
       await storage.del('demo:link')
     },
   }

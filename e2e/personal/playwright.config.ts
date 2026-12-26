@@ -29,7 +29,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: `npx vite build -c ${app} --outDir ${serverBuild} && npx vite preview -c ${app} --outDir ${serverBuild} --port 4322`,
+      command: `npx vite build -c ${app} --outDir "${serverBuild}" && npx vite preview -c ${app} --outDir "${serverBuild}" --port 4322`,
       cwd: root,
       env: { VITE_PERSONAL_API: '/api/personal' },
       url: 'http://127.0.0.1:4322',

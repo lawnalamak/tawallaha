@@ -12,9 +12,8 @@ import { useInstall } from '../lib/install'
 import { go } from '../lib/router'
 import { useAct } from '../ui/actions'
 import { Confirm, Empty, Page, Segmented, Sheet } from '../ui/common'
-import { forgetDraft } from '../ui/Composer'
 import { usePrefs, type Theme } from '../ui/prefs'
-import { LanguageSelect } from './Welcome'
+import { AccountLabel, LanguageSelect } from './Welcome'
 
 const SUPPORT = 'tawallaha.sa@gmail.com'
 
@@ -52,7 +51,6 @@ export function Account() {
     try {
       await (remove ? gateway.deleteAccount() : gateway.unlink())
       await wipe()
-      forgetDraft()
       await reload()
       if (remove) toast('deleteDone')
       go('/welcome', true)
@@ -64,11 +62,16 @@ export function Account() {
   return (
     <Page title={t('accountTitle')}>
       <div className="profile">
-        <p>{account ? t('linkedAs', { phone: account.phoneMasked }) : t('notLinked')}</p>
+        <p>{account ? <AccountLabel account={account} /> : t('notSignedIn')}</p>
         {!account && (
-          <button className="button small" onClick={() => go('/link')}>
-            {t('linkTitle')}
-          </button>
+          <>
+            <button className="button small" onClick={() => go('/signin')}>
+              {t('emailSignIn')}
+            </button>{' '}
+            <button className="button small quiet" onClick={() => go('/link')}>
+              {t('linkTitle')}
+            </button>
+          </>
         )}
         {account && (
           <form
@@ -512,5 +515,66 @@ function Legal() {
       <h2 className="section">{t('termsOfUse')}</h2>
       <p>{t('termsPending')}</p>
     </>
+  )
+}
+
+/** صفحة حذف الحساب برابط مستقل: يطلبها المتجر، وتعمل من المتصفح دون تثبيت التطبيق. */
+export function DeleteAccount() {
+  const { t, toast } = usePrefs()
+  const { data, gateway, wipe, reload } = useStore()
+  const [confirm, setConfirm] = useState(false)
+
+  async function remove() {
+    try {
+      await gateway.deleteAccount()
+      await wipe()
+      await reload()
+      toast('deleteDone')
+      go('/welcome', true)
+    } catch {
+      toast('errNetwork')
+    }
+  }
+
+  return (
+    <Page title={t('deleteAccount')} back="/account">
+      <p>{t('deleteWhat')}</p>
+      {data?.account ? (
+        <>
+          <p>
+            <AccountLabel account={data.account} />
+          </p>
+          <button className="button" onClick={() => setConfirm(true)}>
+            {t('deleteAccount')}
+          </button>
+        </>
+      ) : (
+        <>
+          <p>{t('deleteSignIn')}</p>
+          <div className="stack">
+            <button className="button" onClick={() => go('/signin')}>
+              {t('emailSignIn')}
+            </button>
+            <button className="button quiet" onClick={() => go('/link')}>
+              {t('linkTitle')}
+            </button>
+          </div>
+        </>
+      )}
+      <p className="hint">{t('deleteByMail')}</p>
+      <a className="button quiet" href={'mailto:' + SUPPORT} dir="ltr">
+        {SUPPORT}
+      </a>
+      {confirm && (
+        <Confirm
+          title={t('deleteAccount')}
+          text={t('deleteConfirm')}
+          yes={t('deleteAccount')}
+          no={t('cancel')}
+          onYes={() => void remove()}
+          onClose={() => setConfirm(false)}
+        />
+      )}
+    </Page>
   )
 }

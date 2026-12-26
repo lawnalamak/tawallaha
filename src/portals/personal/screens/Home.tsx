@@ -4,7 +4,8 @@ import { useStore } from '../data/store'
 import { go } from '../lib/router'
 import { ApprovalCard, RequestRow } from '../ui/cards'
 import { Mark } from '../ui/common'
-import { Composer, setDraft } from '../ui/Composer'
+import { setDraft } from '../data/draft'
+import { Composer } from '../ui/Composer'
 import { usePrefs } from '../ui/prefs'
 
 export function Home() {
