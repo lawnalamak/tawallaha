@@ -11,6 +11,7 @@ import { FILE_LIMIT } from './files.js'
 import { PersonalGate } from './gate.js'
 import { checkLink, inbound, LINK_COOKIE, linkEnabled, linkSchema, startLink } from './link.js'
 import { canMail, sendCode } from './mail.js'
+import { app, assetLinks } from './static.js'
 
 export { PersonalAccount, PersonalGate }
 
@@ -285,6 +286,8 @@ export default {
     try {
       if (url.pathname.startsWith(API + '/'))
         return await api(env, request, url.pathname.slice(API.length))
+      if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return await app(env, request)
+      if (url.pathname === '/.well-known/assetlinks.json') return assetLinks(env)
       return fail(404, 'unknown')
     } catch (error) {
       // اسم الخطأ فقط: الرسائل قد تحمل بيانات المستخدم.

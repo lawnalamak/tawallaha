@@ -506,7 +506,7 @@ function Legal() {
     <>
       <a
         className="button quiet"
-        href="https://tawallaha.com/privacy"
+        href="./privacy.html"
         target="_blank"
         rel="noreferrer noopener"
       >

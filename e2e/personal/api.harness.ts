@@ -114,7 +114,11 @@ export const defaults = {
   ENABLE_SEARCH: 'on',
 }
 
-export async function server(bindings: Record<string, string> = defaults) {
+export async function server(
+  bindings: Record<string, string> = defaults,
+  /** مجلد ملفات حقيقي لتقديمه كما يفعل Cloudflare؛ بدونه يُستعمل بديل يعيد المسار. */
+  options: { assets?: string } = {},
+) {
   const fake: Fake = { mail: [], ai: [] }
   const mf = new Miniflare({
     modules: true,
@@ -125,12 +129,22 @@ export async function server(bindings: Record<string, string> = defaults) {
       GATES: { className: 'PersonalGate', useSQLite: true },
     },
     bindings,
-    serviceBindings: {
-      ASSETS: (request: any) =>
-        new MfResponse('asset:' + new URL(request.url).pathname, {
-          headers: { 'content-type': 'text/html' },
+    ...(options.assets
+      ? {
+          assets: {
+            directory: options.assets,
+            binding: 'ASSETS',
+            routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true },
+          },
+        }
+      : {
+          serviceBindings: {
+            ASSETS: (request: any) =>
+              new MfResponse('asset:' + new URL(request.url).pathname, {
+                headers: { 'content-type': 'text/html' },
+              }),
+          },
         }),
-    },
     outboundService: (request: MfRequest) => outbound(fake, request),
   })
   await mf.ready
