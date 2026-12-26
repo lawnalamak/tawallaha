@@ -2,6 +2,7 @@ import { quoteScope, contradictsRequest } from './intent.js'
 import { budgetIn, estimateInstructions, estimateSchema, pairedQuotes, priceReview } from './prices.js'
 import { clarifyCurrency, copyFor, languageHint, romanHint } from './languages.js'
 import { whatsappIntelligence } from './intelligence.js'
+import { asksToChange, claimsCancellation } from '../intelligence/quality/cancellation.js'
 import type { Task } from '../intelligence/contracts/index.js'
 import { z } from 'zod'
 
@@ -296,6 +297,52 @@ const understandingRules = `Host contract. You also fill "route", which the appl
 Create one task per separate need, ordered so the first is the one route handles. Update or cancel existing tasks on follow-ups instead of creating duplicates.
 route.role, route.publicQuery, route.service and route.city describe only the first need.`
 
+const openGoals = (tasks: Task[]) =>
+  tasks
+    .filter((t) => t.status === 'open' || t.status === 'waiting')
+    .map((t) => t.goal)
+    .filter((goal) => safeReply(goal, '') === goal && !claimsCancellation(goal))
+    .slice(-10)
+const listed = (goals: string[]) => goals.map((goal) => '«' + goal + '»').join('، ')
+
+function notCancelled(base: string) {
+  return base === 'ar'
+    ? 'ما ألغيت أي شي فعليًا. رابط العروض يتلغي بكتابة «إلغاء الطلب»، والتذكير بكتابة «ألغ التذكير»، وأي اتفاق مع مزوّد أكّد إلغاءه معه مباشرة.'
+    : 'I have not cancelled anything. Type “Cancel request” to close a quote link or “Cancel reminder” for a reminder, and confirm any arrangement with the provider directly.'
+}
+
+// Dropping a need from the conversation list is the one thing that really happened.
+function removedNote(base: string, removed: string[], left: string[]) {
+  const ar = base === 'ar'
+  const names = listed(removed.filter((goal) => safeReply(goal, '') === goal))
+  return [
+    ar
+      ? 'شلت ' +
+        (names || 'الطلب') +
+        ' من طلباتك المحفوظة في هذي المحادثة. هذا ما يلغي حجز ولا رابط عروض ولا تذكير ولا تواصل مع مزوّد.'
+      : 'Removed ' +
+        (names || 'the need') +
+        ' from the needs saved in this chat. This does not cancel a booking, quote link, reminder or provider contact.',
+    ar
+      ? 'للرابط أو النص المنتظر اعتمادك اكتب «إلغاء الطلب»، وللتذكير «ألغ التذكير».'
+      : 'For a quote link or draft type “Cancel request”, for a reminder “Cancel reminder”.',
+    left.length ? (ar ? 'الباقي: ' : 'Still open: ') + listed(left) : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+// The module failed on a change: the old router does not know the saved needs, so it gets no say.
+function keptNote(base: string, goals: string[]) {
+  return base === 'ar'
+    ? 'ما قدرت أعالج الإلغاء أو التعديل الآن، فما غيّرت شي ولا ألغيت شي. طلباتك: ' +
+        listed(goals) +
+        '. أرسل رسالتك مرة ثانية بعد شوي.'
+    : 'I could not process that change, so nothing was changed or cancelled. Your needs: ' +
+        listed(goals) +
+        '. Please send it again shortly.'
+}
+
 // Returns null on any failure so the existing router answers instead.
 async function understand(
   cfg: Config,
@@ -321,10 +368,11 @@ async function understand(
       },
     },
   )
+  const now = new Date().toISOString()
   const out = await engine({
     userId: 'self',
     message,
-    now: new Date().toISOString(),
+    now,
     history: history.slice(-8).map((t) => ({ role: t.role, text: t.content.slice(0, 2000) })),
     tasks: cfg.intelligence!.tasks,
     ...(image ? { media: [{ type: 'image' as const, content: image }] } : {}),
@@ -338,16 +386,36 @@ async function understand(
   const before = new Set(cfg.intelligence!.tasks.map((t) => t.id))
   return {
     text: JSON.stringify(out.route),
+    cancelled: out.tasks.filter((t) => t.status === 'cancelled' && before.has(t.id)).map((t) => t.goal),
+    changed: out.tasks.some(
+      (t) => t.status !== 'cancelled' && (!before.has(t.id) || t.updatedAt === now),
+    ),
     tasks: out.tasks.filter((t) => t.status === 'open' || t.status === 'waiting').slice(-10),
     later: out.tasks.filter((t) => t.status === 'open' && !before.has(t.id)).slice(1),
   }
 }
+
+type Change = { tasks?: Task[]; note?: string }
 
 export async function assist(
   cfg: Config,
   history: Turn[],
   text: string,
   request: typeof fetch = fetch,
+): Promise<string> {
+  const change: Change = {}
+  const reply = await respond(cfg, history, text, request, change)
+  // A change to the saved needs counts only when there is a reply to report it with.
+  if (change.tasks) cfg.intelligence!.onTasks(change.tasks)
+  return [change.note, reply].filter(Boolean).join('\n').slice(0, 4000)
+}
+
+async function respond(
+  cfg: Config,
+  history: Turn[],
+  text: string,
+  request: typeof fetch,
+  change: Change,
 ): Promise<string> {
   if (!cfg.key.trim() || !cfg.model.trim()) throw new Error('assistant_not_configured')
   const previous =
@@ -398,8 +466,17 @@ If the user is asking about a service already in progress, do not restart the se
   const understood = cfg.intelligence
     ? await understand(cfg, history, text.trim(), instructions, shape, request)
     : null
-  // Saved now: the application may answer with its own text and return early below.
-  if (understood) cfg.intelligence!.onTasks(understood.tasks)
+  if (understood) change.tasks = understood.tasks
+  else if (cfg.intelligence && asksToChange(caption)) {
+    const goals = openGoals(cfg.intelligence.tasks)
+    if (goals.length) {
+      cfg.onLanguage?.(hint)
+      return keptNote(hint.split('-')[0], goals)
+    }
+  }
+  const cancelled = understood?.cancelled ?? []
+  // Nothing was added or changed, so no quote, question or search may be built for this turn.
+  const cancelOnly = cancelled.length > 0 && !understood!.changed
   const result =
     understood ??
     (await generate(cfg, request, {
@@ -430,6 +507,7 @@ If the user is asking about a service already in progress, do not restart the se
       : route.parse(parsed)
     if (
       intent &&
+      !cancelOnly &&
       cfg.tasks &&
       ['ar', 'en'].includes(intent.language.split('-')[0]) &&
       !['safety', 'compare', 'draft'].includes(intent.role)
@@ -495,6 +573,16 @@ If the user is asking about a service already in progress, do not restart the se
         (base === 'ar' ? 'وبعدها نكمل: ' : 'Then we continue with: ') + later.join('، '),
       )
   }
+  if (cancelled.length)
+    change.note = removedNote(base === 'ar' ? 'ar' : 'en', cancelled, openGoals(understood!.tasks))
+  if (cancelOnly && !['answer', 'search', 'draft'].includes(decision.role)) return ''
+  // The model cannot cancel anything. Drafts and translations only quote such wording.
+  if (
+    !['draft', 'quotes', 'search', 'compare'].includes(decision.role) &&
+    !/ترجم|translat/iu.test(caption) &&
+    claimsCancellation(decision.reply)
+  )
+    return cancelled.length ? '' : notCancelled(base === 'ar' ? 'ar' : 'en')
   if (decision.role === 'compare' && cfg.tasks && (base === 'ar' || base === 'en')) {
     if (cfg.onCompare && cfg.hasOffers && /^(time|cost|overview)$/.test(decision.publicQuery)) {
       return cfg.onCompare(decision.publicQuery as 'time' | 'cost' | 'overview')

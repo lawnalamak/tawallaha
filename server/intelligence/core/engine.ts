@@ -11,6 +11,7 @@ import {
 } from '../contracts/index.js'
 import { dominantScript } from '../languages/detect.js'
 import { buildPrompt, PROMPT_VERSION } from '../prompts/v1.js'
+import { claimsCancellation } from '../quality/cancellation.js'
 import { checkReply, gateActions } from '../quality/guard.js'
 
 export interface EngineOptions {
@@ -85,15 +86,27 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
   const state = applyTaskOps(input.tasks, output.taskOps, input.userId, input.now, newId)
   const gated = gateActions(output, input)
   const { taskOps: _, actions: __, ...rest } = output
+  // The engine executes nothing, so it cannot say that something outside it was cancelled.
+  const claimed = claimsCancellation(output.reply)
   return {
     ...rest,
+    ...(claimed ? { reply: notExecuted(input) } : {}),
     tasks: state.tasks,
     actions: gated.actions.map((a) => ({ ...a, taskRef: state.refs.get(a.taskRef) ?? a.taskRef })),
-    violations: [...state.violations, ...gated.violations],
+    violations: [
+      ...state.violations,
+      ...gated.violations,
+      ...(claimed ? ['unbacked_cancellation'] : []),
+    ],
     degraded: false,
     promptVersion: PROMPT_VERSION,
   }
 }
+
+const notExecuted = (input: ParsedInput) =>
+  dominantScript(input.message) === 'arabic'
+    ? 'ما ألغيت أي حجز أو اتفاق خارجي. أكّد الإلغاء مع الجهة نفسها.'
+    : 'No booking or outside arrangement was cancelled. Please confirm it with the provider.'
 
 /** Says honestly that nothing was done; keeps every task as it was. */
 function fallback(input: ParsedInput, violations: string[]): EngineOutput {
