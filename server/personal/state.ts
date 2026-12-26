@@ -4,7 +4,6 @@ import type {
   Approval,
   DeviceSession,
   MemoryItem,
-  Message,
   Notification,
   Offer,
   Preferences,
@@ -24,7 +23,6 @@ export type Profile = {
   city?: string
 }
 export type Session = Omit<DeviceSession, 'current'> & { hash: string }
-export type Stored = Message
 export type State = {
   revision: number
   seq: number
@@ -45,6 +43,9 @@ export type State = {
   language?: string
   /** رسائل تنتظر رد المساعد. */
   queue: Job[]
+  /** عداد أرقام الطلبات، وأوقات رسائل الساعة الأخيرة. */
+  refs?: number
+  sent?: number[]
 }
 export type Job = { id: string; text: string; requestId?: string; attempts: number }
 

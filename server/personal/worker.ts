@@ -4,8 +4,9 @@
  * لا يمس الموقع ولا بوابة الشركاء ولا خدمة واتساب.
  */
 import { z } from 'zod'
+import { commandSchema } from '../../shared/contracts/personal/index.js'
 import { PersonalAccount } from './account.js'
-import { ask, empty, fail, json, random, sha256, type Env } from './env.js'
+import { ask, empty, fail, json, sha256, type Env } from './env.js'
 import { PersonalGate } from './gate.js'
 import { canMail, sendCode } from './mail.js'
 
@@ -181,6 +182,15 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
   }
   const route = method + ' ' + path
   switch (route) {
+    case 'POST /commands': {
+      if (!session(request)) return fail(401, 'auth')
+      const command = await body(request, commandSchema)
+      if (!command) return fail(400, 'invalid')
+      return inAccount(env, request, 'command', {
+        command,
+        account: request.headers.get('x-tawallaha-account'),
+      })
+    }
     case 'GET /health':
       return json({
         ok: true,
@@ -219,5 +229,3 @@ export default {
     }
   },
 }
-
-export { random }

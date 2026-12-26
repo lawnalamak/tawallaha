@@ -2,10 +2,16 @@
 import {
   PROTOCOL_VERSION,
   type Account,
+  type Command,
   type Snapshot,
 } from '../../shared/contracts/personal/index.js'
+import { answer, prepare, settle } from './chat.js'
+import { apply, Rejected, type Context, type Report } from './commands.js'
 import { ask, empty, fail, json, random, same, sha256, type DoState, type Env } from './env.js'
-import { emptyState, type Profile, type State, type Stored } from './state.js'
+import { canMail, sendMail } from './mail.js'
+import { messages } from './records.js'
+import { fire, nextDue } from './reminders.js'
+import { emptyState, type Profile, type State } from './state.js'
 
 const SESSIONS = 10
 const MESSAGES = 300
@@ -25,10 +31,11 @@ export class PersonalAccount {
     const body = (await request.json()) as any
     if (op === 'open') return this.open(body)
 
+    // البصمة قبل القراءة، حتى لا يتداخل طلب آخر بين القراءة والكتابة.
+    const hash = await sha256(String(body.secret))
     const profile = await this.db.get<Profile>('profile')
     const state = profile && (await this.db.get<State>('state'))
     if (!profile || !state) return fail(401, 'auth')
-    const hash = await sha256(String(body.secret))
     const session = state.sessions.find((s) => same(s.hash, hash))
     if (!session) return fail(401, 'auth')
 
@@ -41,6 +48,9 @@ export class PersonalAccount {
         }
         return json(await this.snapshot(profile, state, session.id))
       }
+      case 'command':
+        if (body.account !== profile.id) return fail(409, 'identity')
+        return this.command(profile, state, session.id, body.command as Command)
       case 'logout':
         state.sessions = state.sessions.filter((s) => s.id !== session.id)
         await this.db.put('state', state)
@@ -53,6 +63,74 @@ export class PersonalAccount {
         return empty()
     }
     return fail(404, 'unknown')
+  }
+
+  private async command(profile: Profile, state: State, current: string, command: Command) {
+    const context: Context = {
+      db: this.db,
+      profile,
+      state,
+      perHour: Number(this.env.MESSAGES_PER_HOUR) || 60,
+    }
+    if (!state.done.includes(command.id)) {
+      try {
+        await apply(context, command)
+      } catch (error) {
+        if (error instanceof Rejected) return fail(error.status, error.reason)
+        throw error
+      }
+      state.done = [...state.done.slice(-499), command.id]
+      state.revision++
+      await this.db.put('state', state)
+      await this.schedule(state)
+      if (context.report) await this.report(profile.id, context.report)
+    }
+    return json(await this.snapshot(profile, state, current))
+  }
+
+  private async report(account: string, report: Report) {
+    const entry = { ...report, account, at: new Date().toISOString() }
+    await ask(this.env.GATES, 'reports', 'inbox.add', entry)
+    if (this.env.REPORT_EMAIL && canMail(this.env))
+      await sendMail(
+        this.env,
+        this.env.REPORT_EMAIL,
+        'تطبيق تولاها: ' + (report.kind === 'rating' ? 'تقييم' : 'بلاغ'),
+        JSON.stringify(entry, null, 2),
+      )
+  }
+
+  /** منبّه واحد للحساب: الآن إن كان هناك رد منتظر، وإلا أقرب تذكير. */
+  private async schedule(state: State) {
+    const at = state.queue.length ? Date.now() : nextDue(state)
+    if (Number.isFinite(at)) await this.db.setAlarm(Math.max(at, Date.now()))
+  }
+
+  async alarm() {
+    let state = await this.db.get<State>('state')
+    if (!state) return
+    if (await fire(this.db, state)) {
+      state.revision++
+      await this.db.put('state', state)
+    }
+    const job = state.queue[0]
+    if (job) {
+      const input = await prepare(this.db, state, job)
+      const thought = await answer(this.env, input)
+      // أثناء انتظار النموذج قد يُحذف الحساب أو تتغير حالته.
+      state = await this.db.get<State>('state')
+      if (!state) return
+      const current = state.queue.find((j) => j.id === job.id)
+      if (current) {
+        if (await settle(this.db, state, current, input.tasks, thought)) {
+          state.queue = state.queue.filter((j) => j.id !== job.id)
+          state.revision++
+        }
+        await this.db.put('state', state)
+        if (state.queue[0]?.id === job.id) return this.db.setAlarm(Date.now() + 1500)
+      }
+    }
+    await this.schedule(state)
   }
 
   /** يُستدعى بعد إثبات ملكية البريد أو الرقم فقط. */
@@ -86,13 +164,13 @@ export class PersonalAccount {
   }
 
   private async snapshot(profile: Profile, state: State, current: string): Promise<Snapshot> {
-    const stored = await this.db.list<Stored>({ prefix: 'm:', reverse: true, limit: MESSAGES })
+    const stored = await messages(this.db, MESSAGES)
     const now = Date.now()
     return {
       protocol: PROTOCOL_VERSION,
       revision: state.revision,
       account: publicAccount(profile),
-      messages: [...stored.values()].reverse(),
+      messages: stored.map(([, message]) => message),
       requests: state.requests,
       results: state.results,
       offers: state.offers.map((o) =>

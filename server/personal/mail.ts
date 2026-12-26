@@ -29,11 +29,13 @@ const codeText: Record<string, [string, (code: string) => string]> = {
   ],
   en: [
     'Your Tawallaha sign-in code',
-    (code) => `Sign-in code: ${code}\nValid for 10 minutes, one use. If you did not ask for it, ignore this email.`,
+    (code) =>
+      `Sign-in code: ${code}\nValid for 10 minutes, one use. If you did not ask for it, ignore this email.`,
   ],
   ur: [
     'تولاها میں داخلے کا کوڈ',
-    (code) => `داخلہ کوڈ: ${code}\nیہ ۱۰ منٹ اور ایک بار کے لیے ہے۔ اگر آپ نے نہیں مانگا تو نظر انداز کریں۔`,
+    (code) =>
+      `داخلہ کوڈ: ${code}\nیہ ۱۰ منٹ اور ایک بار کے لیے ہے۔ اگر آپ نے نہیں مانگا تو نظر انداز کریں۔`,
   ],
   hi: [
     'Tawallaha साइन-इन कोड',

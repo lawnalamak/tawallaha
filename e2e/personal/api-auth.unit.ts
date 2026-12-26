@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
-import {
-  accountSchema,
-  emailStartSchema,
-  snapshotSchema,
-} from '../../shared/contracts/personal'
+import { accountSchema, emailStartSchema, snapshotSchema } from '../../shared/contracts/personal'
 import { defaults, server, signIn, type Server } from './api.harness'
 
 describe('دخول البريد والجلسات', () => {
@@ -90,15 +86,17 @@ describe('دخول البريد والجلسات', () => {
     let status = 200
     let sent = 0
     for (; sent < 40 && status === 200; sent++)
-      status = (await c.post('/auth/email/start', { email: `ip${sent}@example.com`, lang: 'ar' }))
-        .status
+      status = (await c.post('/auth/email/start', { email: `ip${sent}@example.com`, lang: 'ar' })).status
     assert.equal(status, 429)
     assert.ok(sent <= 21, 'توقف عند ' + sent)
   })
 
   test('الطلبات المغيّرة دون ترويسة التطبيق أو من أصل آخر مرفوضة', async () => {
     const { c } = await signIn(srv, 'csrf@example.com')
-    assert.equal((await c.call('DELETE', '/account', undefined, { 'x-tawallaha-client': '' })).status, 403)
+    assert.equal(
+      (await c.call('DELETE', '/account', undefined, { 'x-tawallaha-client': '' })).status,
+      403,
+    )
     assert.equal(
       (await c.call('DELETE', '/account', undefined, { origin: 'https://evil.example' })).status,
       403,
@@ -145,7 +143,10 @@ describe('بلا مزود بريد', () => {
 
 describe('حساب المراجعة', () => {
   let srv: Server
-  before(async () => (srv = await server({ ...defaults, REVIEW_EMAIL: 'review@tawallaha.com', REVIEW_CODE: '482915' })))
+  before(
+    async () =>
+      (srv = await server({ ...defaults, REVIEW_EMAIL: 'review@tawallaha.com', REVIEW_CODE: '482915' })),
+  )
   after(() => srv.stop())
 
   test('رمز ثابت لهذا البريد وحده دون بريد مرسل، ومع بقاء حد المحاولات', async () => {
@@ -153,11 +154,17 @@ describe('حساب المراجعة', () => {
     const start = await c.post('/auth/email/start', { email: 'review@tawallaha.com', lang: 'en' })
     assert.equal(start.status, 200)
     assert.equal(srv.fake.mail.length, 0)
-    const ok = await c.post('/auth/email/verify', { challengeId: start.json.challengeId, code: '482915' })
+    const ok = await c.post('/auth/email/verify', {
+      challengeId: start.json.challengeId,
+      code: '482915',
+    })
     assert.equal(ok.status, 200, ok.raw)
 
     const other = await c.post('/auth/email/start', { email: 'someone@example.com', lang: 'en' })
-    const bad = await c.post('/auth/email/verify', { challengeId: other.json.challengeId, code: '482915' })
+    const bad = await c.post('/auth/email/verify', {
+      challengeId: other.json.challengeId,
+      code: '482915',
+    })
     assert.ok(bad.status === 400 || srv.fake.mail[0].text.includes('482915'))
   })
 })

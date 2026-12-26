@@ -16,6 +16,8 @@ export interface Env {
   REVIEW_EMAIL?: string
   REVIEW_CODE?: string
   REPORT_EMAIL?: string
+  /** حد رسائل كل حساب في الساعة. الافتراضي ٦٠. */
+  MESSAGES_PER_HOUR?: string
   /** سر مشترك مع خادم واتساب لتأكيد ربط الرقم، ورقم تولاها على واتساب. */
   WA_LINK_SECRET?: string
   WA_NUMBER?: string
@@ -29,11 +31,7 @@ export interface Storage {
   put<T>(key: string, value: T): Promise<void>
   delete(key: string | string[]): Promise<unknown>
   deleteAll(): Promise<void>
-  list<T>(options: {
-    prefix: string
-    reverse?: boolean
-    limit?: number
-  }): Promise<Map<string, T>>
+  list<T>(options: { prefix: string; reverse?: boolean; limit?: number }): Promise<Map<string, T>>
   getAlarm(): Promise<number | null>
   setAlarm(time: number): Promise<void>
   deleteAlarm(): Promise<void>
@@ -43,7 +41,11 @@ export type DoState = { storage: Storage }
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   })
 export const fail = (status: number, error: string, extra: Record<string, unknown> = {}) =>
   json({ error, ...extra }, status)

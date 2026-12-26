@@ -72,7 +72,12 @@ async function outbound(fake: Fake, request: MfRequest): Promise<MfResponse> {
   if (url.host === 'api.resend.com') {
     if (fake.mailDown) return new MfResponse('down', { status: 500 })
     const body = (await request.json()) as any
-    fake.mail.push({ to: body.to[0] ?? body.to, subject: body.subject, text: body.text, from: body.from })
+    fake.mail.push({
+      to: body.to[0] ?? body.to,
+      subject: body.subject,
+      text: body.text,
+      from: body.from,
+    })
     return MfResponse.json({ id: 'mail_' + fake.mail.length })
   }
   if (url.host !== 'api.openai.com') return new MfResponse('blocked', { status: 599 })
