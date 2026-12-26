@@ -9,6 +9,7 @@ import { PersonalAccount } from './account.js'
 import { ask, empty, fail, json, sha256, type Env } from './env.js'
 import { FILE_LIMIT } from './files.js'
 import { PersonalGate } from './gate.js'
+import { checkLink, inbound, LINK_COOKIE, linkEnabled, linkSchema, startLink } from './link.js'
 import { canMail, sendCode } from './mail.js'
 
 export { PersonalAccount, PersonalGate }
@@ -170,6 +171,32 @@ async function inAccount(env: Env, request: Request, op: string, extra: object =
   )
 }
 
+const linkCookie = (value: string, age = 600) =>
+  `${LINK_COOKIE}=${value}; Path=${API}/link; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`
+
+async function beginLink(env: Env, request: Request) {
+  if (!linkEnabled(env)) return fail(422, 'whatsapp_unavailable')
+  const input = await body(request, linkSchema)
+  if (!input) return fail(400, 'invalid')
+  const started = await startLink(env, input.phone, await ip(request))
+  if (started instanceof Response) return started
+  return json(started.body, 200, { 'set-cookie': linkCookie(started.device) })
+}
+
+async function linkStatus(env: Env, request: Request, linkId: string) {
+  const status = await checkLink(env, linkId, cookies(request).get(LINK_COOKIE) ?? '')
+  if (status.state !== 'verified') return json(status)
+  // حساب الرقم مستقل عن حساب البريد؛ لا دمج دون طلب صاحبه.
+  const identity = 'phone:' + (await sha256('phone:' + status.phone)).slice(0, 32)
+  const { account } = await ask<{ account: string }>(env.GATES, identity, 'account')
+  const opened = await open(env, request, {
+    account,
+    identity,
+    phoneMasked: '•••• ' + status.phone.slice(-4),
+  })
+  return json({ state: 'verified', account: opened.account }, 200, { 'set-cookie': opened.cookie })
+}
+
 async function upload(env: Env, request: Request) {
   const who = session(request)
   if (!who) return fail(401, 'auth')
@@ -198,6 +225,8 @@ async function upload(env: Env, request: Request) {
 
 async function api(env: Env, request: Request, path: string): Promise<Response> {
   const method = request.method
+  // طلب من خادم لخادم: يحميه التوقيع لا الكوكي ولا ترويسة التطبيق.
+  if (method === 'POST' && path === '/internal/whatsapp/verify') return inbound(env, request)
   if (method !== 'GET') {
     // لا CORS: ترويسة خاصة لا يرسلها أصل آخر دون إذن، ومطابقة الأصل إن وُجد.
     const origin = request.headers.get('origin')
@@ -209,8 +238,12 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
   }
   if (method === 'GET' && path.startsWith('/files/'))
     return inAccount(env, request, 'file', { id: path.slice('/files/'.length) })
+  if (method === 'GET' && path.startsWith('/link/'))
+    return linkStatus(env, request, path.slice('/link/'.length))
   const route = method + ' ' + path
   switch (route) {
+    case 'POST /link':
+      return beginLink(env, request)
     case 'POST /attachments':
       return upload(env, request)
     case 'POST /commands': {
@@ -227,7 +260,7 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
         ok: true,
         email: canMail(env),
         ai: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL),
-        whatsapp: Boolean(env.WA_LINK_SECRET && env.WA_NUMBER),
+        whatsapp: linkEnabled(env),
         providers: Boolean(env.PROVIDER_SECRET),
       })
     case 'POST /auth/email/start':
