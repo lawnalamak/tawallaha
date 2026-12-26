@@ -118,6 +118,9 @@ const scenario = (text: string, intent: string, expected?: string): Scenario => 
 const cases = [
   scenario('عدل الأول فقط', 'modify', 'update:t1'),
   scenario('الغ الأول لو سمحت', 'cancel', 'cancel:t1'),
+  // The model changes both: refused, so neither moves and the action is not counted as correct.
+  scenario('عدل الأول وبس يا غالي', 'modify', 'update:t1'),
+  // Both are named, so the change to the second one goes through and is measured against the label.
   scenario('عدل الأول والثاني يا غالي', 'modify', 'update:t1'),
   scenario('هذي ترجع للمسار السابق', 'modify', 'update:t2'),
   scenario('رتب لي يومي', 'request'),
@@ -131,8 +134,9 @@ function mock(seen: Seen[] = []) {
     seen.push(input)
     if (input.message === cases[0].text) return understood([change('t1')])
     if (input.message === cases[1].text) return understood([{ op: 'cancel', taskId: 't1' }], 'cancel')
-    if (input.message === cases[2].text) return understood([change('t1'), change('t2')])
-    if (input.message === cases[3].text) return new Response('no', { status: 500 })
+    if (input.message === cases[2].text || input.message === cases[3].text)
+      return understood([change('t1'), change('t2')])
+    if (input.message === cases[4].text) return new Response('no', { status: 500 })
     return understood([], 'question')
   }) as typeof fetch
 }
@@ -147,15 +151,15 @@ test('engine use, fallback, intent and action are counted separately', async () 
     log: (line) => lines.push(line),
   })
   assert.deepEqual(summary.engine, {
-    used: 4,
+    used: 5,
     fallback: 1,
     notCalled: 0,
     reasons: { provider_error: 1 },
   })
-  assert.deepEqual(summary.intent, { correct: 3, measured: 4, unmeasured: 1 })
+  assert.deepEqual(summary.intent, { correct: 4, measured: 5, unmeasured: 1 })
   assert.deepEqual(summary.action, {
     correct: 2,
-    measured: 3,
+    measured: 4,
     unmeasured: 1,
     unlabeled: 1,
     otherRequestChanged: 1,

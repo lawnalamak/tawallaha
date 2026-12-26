@@ -20,6 +20,7 @@ import {
 } from '../quality/cancellation.js'
 import { checkReply, gateActions } from '../quality/guard.js'
 import { unclearCancel, unclearUpdate, whichChangeText, whichText } from '../quality/target.js'
+import { misstatedValue } from '../quality/values.js'
 
 export interface EngineOptions {
   provider: ModelProvider
@@ -107,7 +108,14 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
     return differs ? [same.id] : []
   }
   const updates = output.taskOps.flatMap(changedBy)
-  const misaimed = unclearUpdate(input.message, input.history, open, updates)
+  const wrongTarget = unclearUpdate(input.message, input.history, open, updates)
+  const changes = output.taskOps.flatMap((op) =>
+    op.op === 'cancel'
+      ? []
+      : changedBy(op).map((taskId) => ({ taskId, constraints: op.constraints })),
+  )
+  const wrongValue = !wrongTarget && misstatedValue(input.message, input.history, open, changes)
+  const misaimed = wrongTarget || wrongValue
   const taskOps = output.taskOps.filter(
     (op) => !(unclear && op.op === 'cancel') && !(misaimed && changedBy(op).length),
   )
@@ -138,6 +146,8 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
           reply: whichChangeText(
             output.language,
             open.map((t) => t.goal),
+            [],
+            wrongValue,
           ),
         }
       : {}),
@@ -159,6 +169,7 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
       ...(claimed && !proof ? ['unbacked_cancellation'] : []),
       ...(unclear ? ['unclear_cancel_target'] : []),
       ...(misaimed ? ['unclear_update_target'] : []),
+      ...(wrongValue ? ['unclear_update_value'] : []),
     ],
     degraded: false,
     promptVersion: PROMPT_VERSION,

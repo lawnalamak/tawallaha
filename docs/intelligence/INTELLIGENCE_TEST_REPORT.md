@@ -103,3 +103,31 @@ Limits:
   question.
 - Only which request changes is checked, not whether the new value is what the customer said.
 - No paid model run, nothing sent, nothing deployed or merged.
+
+## TA-07: excluded requests and wrong values (2026-12-27)
+
+Reproduced on 6794121: «غيّر ميزانية الكل إلا الفني» changed the technician too, «الكل إلا الشقة»
+changed the apartment, and «غير ميزانية الشقة إلى ٢٠ ألف» accepted 30000 from the model.
+
+Now:
+
+- «الكل»/"both" means every open request except the excluded ones («إلا», «ما عدا», «باستثناء»,
+  «غير», «مو», "except", "other than", «کے علاوہ», «को छोड़कर», «ছাড়া»). An exception that names no
+  request is asked about. Cancellation honours the same exceptions.
+- `server/intelligence/quality/values.ts`: a number in a change must be one the customer wrote for
+  that request, read from Arabic, Persian, Devanagari, Bengali or Latin digits and from number words
+  and thousands. A negated, replaced or alternative amount does not count, and an amount of 1000 or
+  more that no change recorded is asked about. A bare «٣٠» is not taken as 30000.
+
+Local results, mocked model only: project tests 203/203, intelligence tests 18/18, typecheck,
+format and `wrangler deploy --dry-run` passed. «عدل الأول وبس» is back as a refusal when the model
+changes both. Four older test messages asked for a change without any amount while the mock wrote
+one; they now state the amount.
+
+Limits:
+
+- Only numbers are checked. A wrong city, date in words or other text value is not detected.
+- A computed value («زود ٥ آلاف») is asked about, as is anything said with a number word the list
+  does not have. Urdu, Hindi and Bengali number words cover ten and the tens only.
+- Values of a new request are not checked, only changes to an existing one.
+- Word-based; no native speaker review; no paid model run, nothing sent, deployed or merged.

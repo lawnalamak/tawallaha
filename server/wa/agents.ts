@@ -403,6 +403,7 @@ async function understand(
     cancelled: out.tasks.filter((t) => t.status === 'cancelled' && before.has(t.id)),
     unclear: out.violations.includes('unclear_cancel_target'),
     misaimed: out.violations.includes('unclear_update_target'),
+    wrongValue: out.violations.includes('unclear_update_value'),
     added: out.tasks.filter((t) => !before.has(t.id)).map((t) => t.goal),
     changed: out.tasks.some(
       (t) => t.status !== 'cancelled' && (!before.has(t.id) || t.updatedAt === now),
@@ -631,6 +632,7 @@ If the user is asking about a service already in progress, do not restart the se
         language!,
         openGoals(understood!.tasks.filter((t) => !added.has(t.goal))),
         openGoals(understood!.tasks.filter((t) => added.has(t.goal))),
+        understood!.wrongValue,
       ),
     ]
       .filter(Boolean)

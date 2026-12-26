@@ -973,13 +973,13 @@ test('through the Worker, changing or cancelling one request keeps the other int
           { op: 'create', ref: 'a', goal: 'شقة', constraints: { city: 'الرياض' } },
           { op: 'create', ref: 'b', goal: 'فني مكيف', constraints: { time: 'اليوم' } },
         ]
-      if (message === 'عدل الأول')
+      if (message === 'عدل ميزانية الأول ٤٠ ألف')
         return [{ op: 'update', taskId: tasks[0].id, constraints: { budget: '40000' } }]
       if (message === 'الغ الأول') return [{ op: 'cancel', taskId: tasks[0].id }]
       return []
     },
   })
-  for (const [i, message] of ['طلبين', 'عدل الأول', 'الغ الأول', 'وش الباقي'].entries()) {
+  for (const [i, message] of ['طلبين', 'عدل ميزانية الأول ٤٠ ألف', 'الغ الأول', 'وش الباقي'].entries()) {
     await post([msg(first, 'wamid.' + i, message)])
     await waitForCount(sent, i + 1)
   }
