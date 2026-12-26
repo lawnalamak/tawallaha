@@ -288,3 +288,107 @@ test('English cancellations and failures are answered in English', async () => {
   const { reply } = await turn('cancel the AC one', [down])
   assert.match(reply, /nothing was changed/i)
 })
+
+// TA-03: diacritics, stretched letters, formatting marks and English adverbs.
+const reported = ['تمّ إلغاء طلبك', 'Your booking was successfully cancelled']
+const disguised = [
+  ...reported,
+  'تَمَّ إِلْغَاءُ طَلَبِكَ',
+  'تـم إلـغاء طلبك',
+  'تم *إلغاء* طلبك',
+  'تم\u200f إلغاء طلبك',
+  'أَلْغَيْتُ طلبك',
+  'أُلغي الحجز',
+  'تمت عملية الإلغاء',
+  'تم بنجاح إلغاء طلبك',
+  'طلبك اتلغى',
+  'Your order has been successfully canceled.',
+  'Your booking has now been successfully cancelled',
+  'Your appointment is already cancelled',
+  'Your bookings were automatically cancelled.',
+  'I have now successfully cancelled it',
+  'Booking successfully cancelled.',
+  'Successfully cancelled!',
+  'Your cancellation was successful.',
+  'I cancelled your booking, anything else?',
+  'ألغيت طلبك، تبي شي ثاني؟',
+  'وأُلغي الحجز',
+  'قمت بإلغاء طلبك',
+  'قمنا بنجاح بإلغاء الحجز',
+  'سأقوم بإلغاء طلبك',
+  "Your booking's cancelled.",
+  'It was successfully cancelled.',
+  "We've gone ahead and cancelled it",
+  'I went ahead and cancelled your order',
+]
+const healthy = [
+  'ما تمّ إلغاء طلبك.',
+  'لَمْ يَتِمَّ إلغاء الحجز.',
+  'هل تمّ إلغاء طلبك؟',
+  'هل طلبك ملغي؟',
+  'متى تَمّ إلغاء الحجز؟',
+  'Your booking was not successfully cancelled.',
+  'Your booking has never been cancelled.',
+  'No booking was cancelled.',
+  'None of your orders were cancelled.',
+  'Was your booking successfully cancelled?',
+  'Did they say your booking was cancelled?',
+  'Once your booking is successfully cancelled, the refund takes a few days.',
+  'Your booking was nearly cancelled.',
+  'ما قمت بإلغاء طلبك.',
+  'هل قمت بإلغاء الحجز؟',
+  'لن أُلغي الحجز.',
+  'لإلغاء طلب العروض اكتب: إلغاء الطلب',
+  'The show was cancelled because of rain.',
+  'Would you like it cancelled?',
+]
+
+test('diacritics, marks and adverbs do not hide a cancellation claim', () => {
+  for (const claim of disguised) assert.ok(claimsCancellation(claim), claim)
+  for (const fine of healthy) assert.ok(!claimsCancellation(fine), fine)
+})
+
+test('a request written with diacritics is still recognised', () => {
+  for (const ask of ['ألْغِ الفني', 'كَنْسِل الإيجار', 'إلـغاء الحجز']) assert.ok(asksToChange(ask), ask)
+})
+
+const answering = (claim: string) =>
+  route({ reply: claim, language: /[a-z]/i.test(claim) ? 'en' : 'ar' })
+
+test('the reported phrases are not sent, and no need changes', async () => {
+  for (const claim of reported) {
+    const old = await turn('ألغ الفني', [() => message(answering(claim))], { flag: false })
+    assert.ok(!old.reply.includes(claim), old.reply)
+    assert.match(old.reply, /ما ألغيت|not cancelled/)
+    // The module answers without cancelling anything: both needs stay exactly as they were.
+    const idle = await turn('ألغ الفني', [() => message(module([], answering(claim)))])
+    assert.ok(!idle.reply.includes(claim), idle.reply)
+    assert.deepEqual(idle.after, idle.before)
+    // The module drops one need: the claim goes, the other need is untouched.
+    const one = await turn('ألغ الفني', [
+      () => message(module([{ op: 'cancel', taskId: 't2' }], answering(claim))),
+    ])
+    assert.ok(!one.reply.includes(claim), one.reply)
+    assert.deepEqual(
+      one.after?.filter((t) => t.status === 'open'),
+      [one.before[0]],
+    )
+    const { route: _, ...output } = module([], answering(claim))
+    const engine = await createEngine({ provider: { complete: async () => output } })({
+      userId: 'u1',
+      message: 'ألغ حجزي',
+      now: '2026-12-26T12:00:00Z',
+    })
+    assert.ok(!engine.reply.includes(claim), engine.reply)
+  }
+})
+
+test('negations and honest questions reach the customer unchanged', async () => {
+  for (const fine of healthy) {
+    const { reply, before, after } = await turn('وش صار بطلبي', [
+      () => message(module([], answering(fine))),
+    ])
+    assert.equal(reply, fine)
+    assert.deepEqual(after, before)
+  }
+})
