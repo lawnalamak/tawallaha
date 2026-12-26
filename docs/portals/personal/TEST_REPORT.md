@@ -3,7 +3,7 @@
 | الفحص | النتيجة |
 |---|---|
 | `npm run typecheck` | ناجح |
-| `npm test` (المشروع الحالي) | ١٢٦: ‏١٢٤ ناجحة، ٠ فاشلة، ٢ متخطاة |
+| `npm test` (المشروع الحالي) | ١٣٤: ‏١٣٢ ناجحة، ٠ فاشلة، ٢ متخطاة |
 | `npm run build` (الموقع الحالي) | ناجح |
 | `npx tsx --test e2e/personal/*.unit.ts` | ١٤ من ١٤ |
 | `npx playwright test -c e2e/personal/playwright.config.ts` | ٣٨ من ٣٨ (‏١٩ حالة على جوال 390×844 وكمبيوتر 1366×880) |
