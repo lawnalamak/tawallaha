@@ -1,3 +1,7 @@
 export { createEngine, type EngineOptions } from './core/engine.js'
 export { anthropicProvider } from './core/anthropic.js'
 export * from './contracts/index.js'
+export * from './matching/rank.js'
+export * from './negotiation/limits.js'
+export * from './memory/store.js'
+export * from './translation/fidelity.js'
