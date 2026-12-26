@@ -1,0 +1,81 @@
+diff --git a/server/wa/personal-link.ts b/server/wa/personal-link.ts
+new file mode 100644
+index 0000000..a02c8ed
+--- /dev/null
++++ b/server/wa/personal-link.ts
+@@ -0,0 +1,45 @@
++/**
++ * يمرر رسالة ربط تطبيق الأفراد (تحوي TW-XXXXXXXX) إلى خادمه موقّعة، ويرد بما يقوله.
++ * بلا PERSONAL_LINK_URL وWA_LINK_SECRET لا يحدث شيء.
++ */
++import { sendText, type Incoming } from './transport.js'
++
++export type PersonalLinkEnv = {
++  PERSONAL_LINK_URL?: string
++  WA_LINK_SECRET?: string
++  PHONE_ID: string
++  WA_ACCESS_TOKEN: string
++  GRAPH_VERSION: string
++}
++
++/** true: عولجت الرسالة هنا ولا تمر على المساعد. */
++export async function personalLink(env: PersonalLinkEnv, item: Incoming, request: typeof fetch = fetch) {
++  if (!env.PERSONAL_LINK_URL || !env.WA_LINK_SECRET) return false
++  if (item.type !== 'text' || !/TW-[A-Z2-9]{8}/i.test(item.text)) return false
++  const body = JSON.stringify({ from: item.from, text: item.text, at: item.timestamp * 1000 })
++  const key = await crypto.subtle.importKey(
++    'raw',
++    new TextEncoder().encode(env.WA_LINK_SECRET),
++    { name: 'HMAC', hash: 'SHA-256' },
++    false,
++    ['sign'],
++  )
++  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))
++  const signature = 'sha256=' + [...mac].map((b) => b.toString(16).padStart(2, '0')).join('')
++  const response = await request(env.PERSONAL_LINK_URL, {
++    method: 'POST',
++    headers: { 'content-type': 'application/json', 'x-tawallaha-signature': signature },
++    body,
++    signal: AbortSignal.timeout(8000),
++  }).catch(() => null)
++  if (!response?.ok) return false
++  const result = (await response.json()) as { handled?: boolean; reply?: string }
++  if (!result.handled || !result.reply) return false
++  await sendText(
++    { phoneId: env.PHONE_ID, token: env.WA_ACCESS_TOKEN, version: env.GRAPH_VERSION },
++    item.from,
++    result.reply.slice(0, 4096),
++    request,
++  )
++  return true
++}
+diff --git a/server/wa/worker.ts b/server/wa/worker.ts
+index dc242a6..7f1681c 100644
+--- a/server/wa/worker.ts
++++ b/server/wa/worker.ts
+@@ -13,6 +13,7 @@ import {
+ import { fastest } from './availability.js'
+ import { calendarCommand, calendarResponse } from './calendar.js'
+ import * as accounts from './accounts.js'
++import { personalLink } from './personal-link.js'
+ import * as voice from './voice.js'
+ import * as market from './market.js'
+ import * as net from './network.js'
+@@ -56,6 +57,9 @@ interface StoragePort {
+   deleteAll(): Promise<void>
+ }
+ export interface Environment extends voice.VoiceConfig {
++  /** ربط تطبيق الأفراد (server/wa/personal-link.ts). */
++  PERSONAL_LINK_URL?: string
++  WA_LINK_SECRET?: string
+   CHATS: {
+     idFromName(name: string): unknown
+     idFromString(id: string): unknown
+@@ -218,6 +222,7 @@ export default {
+       )
+     for (const item of incoming(payload, env.PHONE_ID, env.WABA_ID)) {
+       if (!allowed(env, item) || !fresh(item)) continue
++      if (await personalLink(env, item)) continue
+       const room = roomFor(item.from)
+       const accepted = await room.fetch(
+         new Request('https://chat.internal/inbox', { method: 'POST', body: JSON.stringify(item) }),
