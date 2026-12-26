@@ -6,6 +6,7 @@ import { copyText, shareText } from '../lib/device'
 import { linkPattern, safeUrl } from '../lib/format'
 import { AttachmentView } from './Attachments'
 import { AppointmentCard, ApprovalCard, OffersSummary, ResultCard } from './cards'
+import { Friend } from './common'
 import { setDraft } from './Composer'
 import { usePrefs } from './prefs'
 
@@ -43,21 +44,24 @@ export function MessageView({ message }: { message: Message }) {
 
   return (
     <li className={'message ' + (mine ? 'mine' : 'theirs')} id={'m-' + message.id}>
-      <div className="bubble">
-        {replied && <blockquote dir="auto">{replied.text.slice(0, 90)}</blockquote>}
-        {message.text && (
-          <p dir="auto">
-            <RichText text={text} />
-          </p>
-        )}
-        {long && (
-          <button className="link" onClick={() => setOpen(!open)}>
-            {t(open ? 'showLess' : 'showMore')}
-          </button>
-        )}
-        {message.attachments.map((item) => (
-          <AttachmentView key={item.id} item={item} />
-        ))}
+      <div className="said">
+        {message.from === 'assistant' && <Friend size={48} alt={t('appName')} className="avatar" />}
+        <div className="bubble">
+          {replied && <blockquote dir="auto">{replied.text.slice(0, 90)}</blockquote>}
+          {message.text && (
+            <p dir="auto">
+              <RichText text={text} />
+            </p>
+          )}
+          {long && (
+            <button className="link" onClick={() => setOpen(!open)}>
+              {t(open ? 'showLess' : 'showMore')}
+            </button>
+          )}
+          {message.attachments.map((item) => (
+            <AttachmentView key={item.id} item={item} />
+          ))}
+        </div>
       </div>
       {message.cards.map((card) => {
         if (card.type === 'approval') {

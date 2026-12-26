@@ -622,11 +622,30 @@ textarea {
   align-self: flex-end;
   align-items: flex-end;
 }
+.said {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+}
+/* الشخصية المعتمدة: مربعة كاملة، بلا دائرة أو قص أو مرشحات لون. */
+.friend {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.friend.avatar {
+  width: 48px;
+}
 .bubble {
   background: var(--surface);
   border-radius: 18px;
   border-start-start-radius: 4px;
   padding: 10px 14px;
+  min-width: 0;
   max-width: 100%;
   white-space: pre-wrap;
 }
@@ -1085,6 +1104,9 @@ main.app.bare {
   justify-content: center;
   padding-block: 32px;
 }
+.welcome .friend.hello {
+  width: min(240px, 64vw, 32dvh);
+}
 .welcome h1 {
   font-size: 2.6rem;
   color: var(--link);
@@ -1104,32 +1126,6 @@ main.app.bare {
 }
 .welcome .language {
   width: min(100%, 340px);
-}
-/* حركة واحدة مقصودة عند الافتتاح: النقطتان تنزلان والقوس يُرسم. */
-@media (prefers-reduced-motion: no-preference) {
-  .opening .mark-dot {
-    animation: drop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both 0.55s;
-  }
-  .opening .mark-dot + .mark-dot {
-    animation-delay: 0.68s;
-  }
-  .opening .mark-curve {
-    animation: draw 0.7s ease-out both;
-  }
-}
-@keyframes drop {
-  from {
-    opacity: 0;
-    transform: translateY(-14px);
-  }
-}
-@keyframes draw {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
 }
 .code {
   font-size: 2rem;

@@ -5,7 +5,7 @@ import { useStore } from '../data/store'
 import { LANGUAGES, type Lang } from '../i18n'
 import { normalizePhone } from '../lib/format'
 import { go } from '../lib/router'
-import { Mark, Page } from '../ui/common'
+import { Friend, Mark, Page } from '../ui/common'
 import { usePrefs } from '../ui/prefs'
 
 export const markWelcomed = () => {
@@ -41,7 +41,7 @@ export function Welcome() {
   }
   return (
     <section className="page welcome">
-      <Mark size={132} className="opening" />
+      <Friend size={240} className="hello" />
       <h1>{t('appName')}</h1>
       <p className="tagline">{t('tagline')}</p>
       <ul>

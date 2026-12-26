@@ -6,7 +6,13 @@ try {
   /* بلا قائمة مسبقة: نخزن ما يُطلب. */
 }
 const CACHE = 'tw-personal-' + (self.__BUILD__ || 'dev')
-const SHELL = ['./', './manifest.webmanifest', './icons/mark.svg', './fonts/readex-ar.woff2']
+const SHELL = [
+  './',
+  './manifest.webmanifest',
+  './icons/mark.svg',
+  './fonts/readex-ar.woff2',
+  './brand/friend.webp',
+]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

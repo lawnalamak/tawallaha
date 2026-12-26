@@ -183,3 +183,28 @@ export function useAttachmentUrl(attachment: Attachment) {
   }, [attachment.id, attachment.url])
   return url
 }
+
+/**
+ * شخصية تولاها المعتمدة (TW-BRAND-01). الملف الأصلي كما هو: لا قص ولا إعادة رسم،
+ * فلا تُوضع داخل دائرة ولا يُغيَّر لونها.
+ */
+export function Friend({
+  size,
+  alt = '',
+  className = '',
+}: {
+  size: number
+  alt?: string
+  className?: string
+}) {
+  return (
+    <img
+      className={'friend ' + className}
+      src="./brand/friend.webp"
+      alt={alt}
+      width={size}
+      height={size}
+      decoding="async"
+    />
+  )
+}
