@@ -28,3 +28,13 @@ const out = await handle({ userId, message, now: new Date().toISOString(), histo
 - لم يُنشر على خادم الاختبار bd4912ed.
 
 المجموعة المحجوبة `heldout.txt` كتبها مطوّر التعليمات نفسه، فليست محجوبة فعلًا. يلزم أن يكتب غيره مجموعة تقييم.
+
+## أوامر التقييم المخوّل (بيئة فيها OPENAI_API_KEY و OPENAI_MODEL)
+
+```sh
+EVAL_LIMIT=30 npx tsx server/evaluate-whatsapp.ts   # مسار واتساب: كم مرة استُخدمت الوحدة وسبب الرجوع
+npx tsx server/evaluate-whatsapp.ts                 # كل سيناريوهات التطوير
+npm --prefix server/intelligence run eval           # المحرك وحده: النية وتغيّر المهام
+```
+
+لا ترسل شيئًا لواتساب ولا تبحث في الويب، وتستهلك رصيد النموذج. السجل في الإنتاج: `{"event":"intelligence_route","reasons":[]}`، والقائمة الفارغة تعني أن مسار الوحدة استُخدم.

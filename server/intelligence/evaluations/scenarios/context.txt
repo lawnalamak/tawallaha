@@ -10,3 +10,46 @@ negotiation|saudi|question|السعر يشمل التركيب؟|none
 negotiation|saudi|approve|اعتمد الثاني|none
 negotiation|saudi|negotiate|لا ترسل له، شف غيره|none
 negotiation|saudi|compare|مين يوصل أسرع؟|none
+conversation|saudi|modify|الشقة أبيها مفروشة|update:t1
+conversation|saudi|modify|ميزانية الشقة ما تتعدى ٤٠ ألف|update:t1
+conversation|saudi|modify|الفني خله بعد العشا|update:t2
+conversation|saudi|modify|المكيف شباك مو سبليت|update:t2
+conversation|saudi|cancel|الشقة خلاص لقيت|cancel:t1
+conversation|saudi|cancel|لا ترسل فني المكيف اشتغل|cancel:t2
+conversation|saudi|follow_up|طمني على الشقة|none
+conversation|saudi|follow_up|كم طلب عندك لي الحين|none
+conversation|saudi|request|وأبي بعد ونيت ينقل لي ثلاجة|create
+conversation|saudi|search|طيب وش رايك تدور لي مدرسة قريبة|create
+conversation|saudi|reminder|وذكرني أكلم صاحب العقار بكرة|create
+conversation|saudi|modify|خلها دورين مو أرضي|update:t1
+conversation|saudi|modify|العنوان حي العارض للفني|update:t2
+conversation|saudi|question|ليش الشقق غالية هالأيام|none
+conversation|saudi|greeting|هلا رجعت|none
+conversation|saudi|modify|غير المدينة للشقة إلى الخرج|update:t1
+conversation|saudi|request|كمان محتاج عاملة تنظيف بالساعة|create
+conversation|saudi|cancel|كنسل السالفة حقت الإيجار|cancel:t1
+conversation|saudi|modify|قدم موعد الصيانة لو تقدر|update:t2
+conversation|saudi|follow_up|الفني قد طلع من عندهم؟|none
+conversation|saudi|request|ابي بعد كرتون مويه يوصلني|create
+conversation|saudi|modify|أبي الشقة قريبة من الجامعة|update:t1
+conversation|saudi|other|شكرا الله يعطيك العافية|none
+conversation|saudi|request|وفيه موضوع ثاني، جوالي انكسرت شاشته|create
+conversation|saudi|modify|بلغ الفني إن المكيف بالدور الثاني|update:t2
+conversation|saudi|cancel|ما عاد أبي صيانة|cancel:t2
+conversation|saudi|follow_up|أي عرض للإيجار وصلك؟|none
+conversation|saudi|request|ابي سباك اليوم وبعد دور لي محل دهانات|create
+conversation|saudi|request|ثلاث أشياء: ونيت وعمال وكراتين|create
+conversation|saudi|modify|الأولى خلها لين الأسبوع الجاي|update:t1
+conversation|saudi|cancel|الثانية ما عاد أحتاجها|cancel:t2
+conversation|saudi|follow_up|وش باقي ما خلصناه؟|none
+conversation|saudi|modify|زد على طلب الشقة إن يكون فيها موقف|update:t1
+conversation|saudi|request|بعد ما تخلص من الفني ابي حلاق للعيال|create
+conversation|saudi|modify|الفني أبيه يجيب فريون معه|update:t2
+conversation|saudi|question|الشقة اللي دورت عليها كانت بأي حي؟|none
+conversation|saudi|search|وابي محل ستاير قريب|create
+conversation|egyptian|modify|خلي الشقة دور تاني مش أرضي|update:t1
+conversation|egyptian|cancel|الفني خلاص مش لازم|cancel:t2
+conversation|egyptian|request|وكمان عايز سواق يوم الجمعة|create
+conversation|en|modify|Make the technician tomorrow instead|update:t2
+conversation|en|cancel|Drop the apartment search|cancel:t1
+conversation|en|follow_up|Any news on either one?|none

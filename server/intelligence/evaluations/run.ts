@@ -21,8 +21,19 @@ const rows = (file: string) =>
     .split('\n')
     .filter(Boolean)
     .map((line) => {
-      const [category = '', variety = '', intent = '', message = '', op] = line.split('|')
-      return { file, category, variety, intent, message, op }
+      // The fifth field is extracted media text in media.txt, otherwise the expected task change.
+      const [category = '', variety = '', intent = '', message = '', extra] = line.split('|')
+      const media = file === 'media.txt'
+      return {
+        category,
+        variety,
+        intent,
+        message,
+        op: media ? undefined : extra,
+        media: media
+          ? { type: variety as 'audio' | 'image' | 'file', content: extra ?? '' }
+          : undefined,
+      }
     })
 
 const { vendor, apiKey, model } = evaluationConfig(process.env)
@@ -30,7 +41,7 @@ const providerFor = vendor === 'openai' ? openaiProvider : anthropicProvider
 
 const scenarios = process.argv.includes('--heldout')
   ? rows('heldout.txt')
-  : [...rows('dev.txt'), ...rows('context.txt')]
+  : ['dev.txt', 'dev-extra.txt', 'context.txt', 'media.txt'].flatMap(rows)
 
 if (!apiKey || !model) {
   console.log(
@@ -47,6 +58,7 @@ if (!apiKey || !model) {
       capabilities: ['search', 'contact_provider', 'schedule_reminder'],
     }
     if (s.op) input.tasks = contextTasks
+    if (s.media) input.media = [s.media]
     const started = Date.now()
     const out = await handle(input)
     const changed = out.tasks.flatMap((t) => {

@@ -33,7 +33,13 @@ const understanding = (r = route(), over: Record<string, unknown> = {}) => ({
   ...over,
 })
 function setup(tasks: Task[] = []) {
-  const state = { tasks, deferred: '', quotes: [] as string[], bodies: [] as Body[] }
+  const state = {
+    tasks,
+    deferred: '',
+    quotes: [] as string[],
+    bodies: [] as Body[],
+    outcomes: [] as string[][],
+  }
   const cfg = {
     key: 'fixture',
     model: 'test',
@@ -44,6 +50,7 @@ function setup(tasks: Task[] = []) {
       tasks,
       onTasks: (next: Task[]) => (state.tasks = next),
       onDeferred: (line: string) => (state.deferred = line),
+      onOutcome: (reasons: string[]) => state.outcomes.push(reasons),
     },
   }
   const model = (...answers: (() => Response)[]) =>
@@ -110,10 +117,19 @@ test('open tasks reach the model on the follow-up', async () => {
   assert.match(JSON.stringify(state.bodies[0].input), /سطحة للسيارة/)
 })
 
-for (const [name, broken] of [
-  ['the model call fails', () => new Response('no', { status: 500 })],
-  ['the output is invalid', () => reply({ nothing: true })],
-  ['the reply claims an action', () => reply(understanding(route({ reply: 'تم الحجز، ننتظرك.' })))],
+for (const [name, reason, broken] of [
+  ['the model call fails', 'provider_error', () => new Response('no', { status: 500 })],
+  ['the output is invalid', 'invalid_output', () => reply({ nothing: true })],
+  [
+    'the reply claims an action',
+    'undeclared_claim',
+    () => reply(understanding(route({ reply: 'تم الحجز، ننتظرك.' }))),
+  ],
+  [
+    'the reply invents a price',
+    'invented_price',
+    () => reply(understanding(route({ reply: 'سعرها 900 ريال.' }))),
+  ],
 ] as const)
   test(`falls back to the current router when ${name}`, async () => {
     const { state, cfg, model } = setup()
@@ -127,4 +143,6 @@ for (const [name, broken] of [
     assert.equal(state.bodies.length, 2)
     assert.equal(state.bodies[1].text.format.name, 'concierge')
     assert.deepEqual(state.tasks, [])
+    // Reason codes only: no prices, names or message text reach the log.
+    assert.deepEqual(state.outcomes, [[reason]])
   })

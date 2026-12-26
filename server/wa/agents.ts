@@ -24,6 +24,8 @@ type Config = {
     tasks: Task[]
     onTasks: (tasks: Task[]) => void
     onDeferred: (line: string) => void
+    /** Reason codes only, never message content. Empty means the module's route was used. */
+    onOutcome?: (reasons: string[]) => void
   }
 }
 
@@ -327,6 +329,8 @@ async function understand(
     tasks: cfg.intelligence!.tasks,
     ...(image ? { media: [{ type: 'image' as const, content: image }] } : {}),
   }).catch(() => null)
+  const reasons = !out ? ['error'] : out.degraded ? out.violations : []
+  cfg.intelligence!.onOutcome?.([...new Set(reasons.map((r) => r.split(':')[0]))])
   if (!out || out.degraded) return null
   const before = new Set(cfg.intelligence!.tasks.map((t) => t.id))
   return {

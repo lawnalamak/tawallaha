@@ -1594,6 +1594,8 @@ export class PilotChat {
                         tasks: needs,
                         onTasks: (list: Task[]) => (needs = list),
                         onDeferred: (line: string) => (deferred = line),
+                        onOutcome: (reasons: string[]) =>
+                          console.info(JSON.stringify({ event: 'intelligence_route', reasons })),
                       },
                     }
                   : {}),
