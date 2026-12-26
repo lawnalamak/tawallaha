@@ -4,35 +4,39 @@
 **الخادم لم يُبنَ بعد.** هذا ما تتوقعه البوابة منه.
 
 ## المبدأ
+
 الرمز يثبت ملكية البريد فقط. لا ينشئ شريكًا، ولا يعتمده، ولا يربط حسابين.
 اعتماد الشريك يبقى في `business.verification` ولا يتغير بالدخول.
 
 ## المسارات (POST، JSON)
-| المسار | الطلب | الرد |
-| --- | --- | --- |
-| `/partner/v1/auth/email/start` | `{email}` | `{challengeId, expiresAt, resendAt}` |
-| `/partner/v1/auth/email/resend` | `{challengeId}` | مثله |
-| `/partner/v1/auth/email/verify` | `{challengeId, code}` | `{outcome:"signed_in"}` أو `{outcome:"no_partner", possibleDuplicate}` |
-| `/partner/v1/auth/email/register` | `{type, name, city, service}` مع `Idempotency-Key` | `session` |
-| `/partner/v1/auth/email/link` | `{email}` (بجلسة) | `{challengeId, expiresAt, resendAt}` |
-| `/partner/v1/auth/email/link/verify` | `{challengeId, code}` (بجلسة) | 204 |
+
+| المسار                               | الطلب                                              | الرد                                                                   |
+| ------------------------------------ | -------------------------------------------------- | ---------------------------------------------------------------------- |
+| `/partner/v1/auth/email/start`       | `{email}`                                          | `{challengeId, expiresAt, resendAt}`                                   |
+| `/partner/v1/auth/email/resend`      | `{challengeId}`                                    | مثله                                                                   |
+| `/partner/v1/auth/email/verify`      | `{challengeId, code}`                              | `{outcome:"signed_in"}` أو `{outcome:"no_partner", possibleDuplicate}` |
+| `/partner/v1/auth/email/register`    | `{type, name, city, service}` مع `Idempotency-Key` | `session`                                                              |
+| `/partner/v1/auth/email/link`        | `{email}` (بجلسة)                                  | `{challengeId, expiresAt, resendAt}`                                   |
+| `/partner/v1/auth/email/link/verify` | `{challengeId, code}` (بجلسة)                      | 204                                                                    |
 
 و`GET /partner/v1/workspace` يضيف `loginEmail` (بريد الدخول المربوط للمستخدم نفسه أو `null`).
 
 ## الأخطاء `{ "error": "..." }`
-| الحالة | الرمز | المعنى |
-| --- | --- | --- |
-| 422 | `wrong_code` | رمز خاطئ |
-| 410 | `code_expired` | انتهى الرمز أو لم يعد موجودًا |
-| 429 | `too_many_attempts`, `resend_wait`, `send_limit` | حدود |
-| 401 | `identity_expired` | انتهى إثبات البريد قبل التسجيل |
-| 403 | `member_disabled` | العضو موقوف |
-| 409 | `possible_duplicate`, `already_registered`, `email_taken` | منع التكرار |
+
+| الحالة | الرمز                                                     | المعنى                         |
+| ------ | --------------------------------------------------------- | ------------------------------ |
+| 422    | `wrong_code`                                              | رمز خاطئ                       |
+| 410    | `code_expired`                                            | انتهى الرمز أو لم يعد موجودًا   |
+| 429    | `too_many_attempts`, `resend_wait`, `send_limit`          | حدود                           |
+| 401    | `identity_expired`                                        | انتهى إثبات البريد قبل التسجيل |
+| 403    | `member_disabled`                                         | العضو موقوف                    |
+| 409    | `possible_duplicate`, `already_registered`, `email_taken` | منع التكرار                    |
 
 على هذه المسارات وعلى `session`: أي 404 أو 405 أو 5xx أو رد غير مطابق للعقد تعرضه البوابة «الخدمة غير متوفرة» ولا تفتح جلسة.
 وبعد `signed_in` لا تدخل البوابة إلا إذا أعاد `GET session` جلسة.
 
 ## ما يجب على الخادم فرضه
+
 - رمز من ٦ أرقام من مولد آمن، صالح ١٠ دقائق، مرة واحدة، ويُخزن مجزأ (hash) لا نصًا.
 - ٥ محاولات خاطئة تبطل الرمز. إعادة الإرسال بعد ٦٠ ثانية وتبطل السابق. ٥ رسائل في الساعة لكل بريد، مع حد لكل عنوان IP (لا يغطيه المحاكي).
 - `resendAt` = وقت الإرسال + ٦٠ ثانية بالضبط؛ البوابة تحسب منه المدد حتى لا تؤثر ساعة الجهاز.
@@ -45,5 +49,6 @@
 - الشريك المسجل بالبريد بلا رقم: `contacts.whatsapp` و`employee.phone` فارغان، وتنبيهاته بالبريد. رقم واتساب لا يتغير بتعديل الملف بل بتحقق مستقل.
 
 ## غير موجود بعد
+
 - خادم هذه المسارات وإرسال البريد (لم تُرسل أي رسالة).
 - إضافة رقم واتساب لشريك سجل بالبريد، وإلغاء ربط البريد، واستعادة الوصول لمن فقد البريد والرقم.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { InviteTarget } from './invite'
 import { assistantSettings, decision, suggestion } from './assistant'
 import type { EmailChallenge, EmailResult, EmailSignup } from './auth'
 import { attachment, id, isoTime, text } from './common'
@@ -103,6 +104,7 @@ export class PartnerError extends Error {
 }
 
 /** Every write carries an idempotency key; repeating it must not repeat the effect. */
+
 export interface PartnerGateway {
   readonly mode: 'simulation' | 'live'
   session(): Promise<Session | null>
@@ -115,6 +117,8 @@ export interface PartnerGateway {
   /** Signed in only: link a sign-in email to oneself after proving it. */
   linkEmailStart(email: string): Promise<EmailChallenge>
   linkEmailVerify(challengeId: string, code: string): Promise<void>
+  /** The request behind an invitation link, only for the partner it was sent to. */
+  openInvite(code: string): Promise<InviteTarget>
   workspace(): Promise<Workspace>
   act(action: WorkspaceAction, key: string): Promise<Workspace>
   dashboard(): Promise<Dashboard>
@@ -140,5 +144,6 @@ export const ROUTES = {
   emailRegister: ['POST', '/partner/v1/auth/email/register'],
   linkEmailStart: ['POST', '/partner/v1/auth/email/link'],
   linkEmailVerify: ['POST', '/partner/v1/auth/email/link/verify'],
+  openInvite: ['POST', '/partner/v1/invites/open'],
 } as const
 export type { ListQuery }

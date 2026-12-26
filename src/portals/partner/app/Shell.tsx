@@ -5,6 +5,7 @@ import { forgetStored } from '../features/EmailCode'
 import { SimulationBar } from '../features/SimulationBar'
 import { Button } from '../ui/core'
 import { errorText, useApp, useData, useWorkspace } from './context'
+import { forgetDestination } from './destination'
 import { href, navigate, useRoute } from './router'
 
 function useOnline() {
@@ -52,6 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
     }
     forgetStored()
     navigate('login')
+    forgetDestination()
   }
   return (
     <>

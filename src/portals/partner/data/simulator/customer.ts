@@ -11,6 +11,7 @@ export type CustomerEvent =
   | 'confirm_done'
   | 'complain'
   | 'cancel'
+  | 'choose_other'
   | 'accept_reschedule'
   | 'reject_reschedule'
   | 'expire'
@@ -50,6 +51,11 @@ export function customerEvent(
     made.view.events = [event('received', now, 'system')]
     made.view.respondBy = iso(now + 6 * HOUR)
     state.requests.push(made)
+    state.invites[`demo-invitation-${nextId('iv')}`] = {
+      businessId: id,
+      requestId: made.view.id,
+      expiresAt: made.view.respondBy,
+    }
     notifyMe('opportunity', made.view.id)
     return made.view.id
   }
@@ -73,6 +79,12 @@ export function customerEvent(
     share()
     add('selected')
     notifyMe('approval', view.id)
+  } else if (kind === 'choose_other' && ['offered', 'negotiating'].includes(view.state)) {
+    if (offer) offer.state = 'not_selected'
+    if (view.discountRequest) view.discountRequest.answered = true
+    view.state = 'closed'
+    add('closed', 'system')
+    notifyMe('system', view.id)
   } else if (kind === 'ask_discount' && view.state === 'offered' && !view.discountRequest) {
     const message = 'ممكن تخفيض بسيط؟'
     view.discountRequest = { at: iso(now), message, answered: false }

@@ -6,6 +6,7 @@ import {
   dashboard,
   emailChallenge,
   emailResult,
+  inviteTarget,
   listResult,
   partnerRequest,
   session,
@@ -48,7 +49,16 @@ export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 1
       body,
       key,
       entry,
-    }: { id?: string; query?: ListQuery; body?: unknown; key?: string; entry?: boolean } = {},
+      named404,
+    }: {
+      id?: string
+      query?: ListQuery
+      body?: unknown
+      key?: string
+      entry?: boolean
+      /** A 404 means "not found" only when the body says so; otherwise the route is missing. */
+      named404?: boolean
+    } = {},
   ): Promise<T> {
     const [method, path] = route
     const search = query
@@ -72,20 +82,29 @@ export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 1
     }
     if (!response.ok) {
       const detail = (await response.json().catch(() => null)) as { error?: string } | null
-      const known = response.status === 404 && entry ? undefined : byStatus[response.status]
+      const missing = response.status === 404 && (entry || (named404 && detail?.error !== 'not_found'))
+      const known = missing ? undefined : byStatus[response.status]
       if (known) throw new PartnerError(known, detail?.error)
-      if (entry) throw new PartnerError('unavailable')
+      if (entry || named404) throw new PartnerError('unavailable')
       throw new PartnerError('network', detail?.error)
     }
     const value = response.status === 204 ? undefined : await response.json().catch(() => NOT_JSON)
     const parsed = schema.safeParse(value)
     // A response outside the contract (for example one carrying extra private fields) is refused.
     if (!parsed.success)
-      throw entry ? new PartnerError('unavailable') : new PartnerError('invalid', 'bad_response')
+      throw entry || named404
+        ? new PartnerError('unavailable')
+        : new PartnerError('invalid', 'bad_response')
     return parsed.data
   }
 
   const auth = { entry: true }
+  /** Screens reload after a write instead of waiting for the next poll. */
+  const noted = async <T>(write: Promise<T>) => {
+    const result = await write
+    changed()
+    return result
+  }
   return {
     mode: 'live',
     async session() {
@@ -116,13 +135,14 @@ export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 1
       await call(ROUTES.linkEmailVerify, z.undefined(), { body: { challengeId, code }, ...auth })
       changed()
     },
+    openInvite: (code) => call(ROUTES.openInvite, inviteTarget, { body: { code }, named404: true }),
     workspace: () => call(ROUTES.workspace, workspace),
-    act: (action: WorkspaceAction, key) => call(ROUTES.act, workspace, { body: action, key }),
+    act: (action: WorkspaceAction, key) => noted(call(ROUTES.act, workspace, { body: action, key })),
     dashboard: () => call(ROUTES.dashboard, dashboard),
     list: (query) => call(ROUTES.list, listResult, { query }),
     get: (id) => call(ROUTES.get, partnerRequest, { id }),
     command: (id, command: RequestCommand, key) =>
-      call(ROUTES.command, partnerRequest, { id, body: command, key }),
+      noted(call(ROUTES.command, partnerRequest, { id, body: command, key })),
     subscribe(listener) {
       listeners.add(listener)
       const timer = setInterval(listener, pollMs)

@@ -9,37 +9,50 @@ import {
   type OfferInput,
   type PartnerRequest,
 } from '../../../../../shared/contracts/partner'
-import { useApp, useData, useWorkspace, useWrite } from '../../app/context'
+import { useApp, useData, useWorkspace } from '../../app/context'
 import { href, navigate, useRoute } from '../../app/router'
 import { activeOffer, can, offerTotal } from '../../domain/machine'
 import { fromLocalInput, toLocalInput } from '../../domain/time'
 import { fill } from '../../i18n'
 import { Button, Empty, Field, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList, FilePicker } from '../../ui/files'
+import { draftKey, Unconfirmed, useOfferSend } from './useOfferSend'
 
 export function OfferPage({ id }: { id: string }) {
-  const { t } = useApp()
-  const { can: permitted } = useWorkspace()
   const { data, error, retry } = useData((g) => g.get(id), [id])
   return (
     <Loaded data={data} error={error} retry={retry}>
-      {(r) =>
-        permitted('offers.write') && (can(r, 'send_offer') || can(r, 'revise_offer')) ? (
-          <OfferForm request={r} />
-        ) : (
-          <Empty
-            action={
-              <a className="btn" href={href(`requests/${id}`)}>
-                {t.common.back}
-              </a>
-            }
-          >
-            {t.error.conflict}
-          </Empty>
-        )
-      }
+      {(r) => <OfferScreen request={r} />}
     </Loaded>
   )
+}
+
+function OfferScreen({ request: r }: { request: PartnerRequest }) {
+  const { t } = useApp()
+  const { can: permitted } = useWorkspace()
+  const offer = useOfferSend(r)
+  if (!permitted('offers.write') || !(offer.pending || can(r, 'send_offer') || can(r, 'revise_offer')))
+    return (
+      <Empty
+        action={
+          <a className="btn" href={href(`requests/${r.id}`)}>
+            {t.common.back}
+          </a>
+        }
+      >
+        {t.error.conflict}
+      </Empty>
+    )
+  if (offer.pending)
+    return (
+      <div className="page">
+        <PageHead title={r.title} back={href(`requests/${r.id}`)}>
+          <bdi className="muted">{r.reference}</bdi>
+        </PageHead>
+        <Unconfirmed offer={offer} onSent={() => navigate(`requests/${r.id}`)} />
+      </div>
+    )
+  return <OfferForm request={r} offer={offer} />
 }
 
 type Values = {
@@ -83,13 +96,19 @@ const draftStore = (key: string) => ({
 
 const toNumber = (v: string) => Number(toLatinDigits(v).replace('٫', '.').trim() || NaN)
 
-function OfferForm({ request: r }: { request: PartnerRequest }) {
-  const { t, f, gateway } = useApp()
+function OfferForm({
+  request: r,
+  offer: sending,
+}: {
+  request: PartnerRequest
+  offer: ReturnType<typeof useOfferSend>
+}) {
+  const { t, f } = useApp()
   const { ws } = useWorkspace()
   const { query } = useRoute()
   const current = activeOffer(r)
-  const draft = draftStore(`tawallaha.partner.draft.${ws.business.id}.${r.id}`)
-  const { busy, write } = useWrite()
+  const draft = draftStore(draftKey(ws.business.id, r.id))
+  const { busy } = sending
   const blank = (): Values => ({
     form: current?.form ?? 'quick',
     kind: current?.kind ?? 'total',
@@ -169,10 +188,7 @@ function OfferForm({ request: r }: { request: PartnerRequest }) {
 
   async function send(offer: OfferInput) {
     const command = { type: current ? 'revise_offer' : 'send_offer', offer } as const
-    const done = await write([r.id, command], (key) => gateway.command(r.id, command, key), t.offer.sent)
-    if (!done) return
-    draft.clear()
-    navigate(`requests/${r.id}`)
+    if (await sending.send(command)) navigate(`requests/${r.id}`)
   }
 
   const head = (

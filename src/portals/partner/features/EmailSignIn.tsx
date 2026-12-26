@@ -5,10 +5,10 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { PartnerError } from '../../../../shared/contracts/partner'
 import { useApp } from '../app/context'
-import { navigate } from '../app/router'
 import { Button, Notice } from '../ui/core'
 import { CodeStep, EmailForm, forgetStored, useStep, useStored, type Pending } from './EmailCode'
 import { emptyProfile, PartnerFields, profileErrors, ConsentBox, type Errors } from './PartnerFields'
+import { navigate } from '../app/router'
 
 type Flow =
   ({ stage: 'code' } & Pending) | { stage: 'register'; email: string; possibleDuplicate: boolean }
@@ -22,7 +22,6 @@ export function EmailSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   async function enter() {
     if (!(await gateway.session())) throw new PartnerError('unavailable')
     forgetStored()
-    navigate('')
     onSignedIn()
   }
   const restart = (message = '') => {

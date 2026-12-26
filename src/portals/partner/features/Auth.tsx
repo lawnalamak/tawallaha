@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { normalizePhone, validEmail, type Signup } from '../../../../shared/contracts/partner'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
 import { errorText, useApp } from '../app/context'
-import { href, navigate, useRoute } from '../app/router'
+import { peekDestination, safeDestination } from '../app/destination'
+import { href, useRoute } from '../app/router'
 import { Button, Field, Notice } from '../ui/core'
 import mascot from '../assets/friend.webp'
 import { Brand, LanguageButton } from './Brand'
@@ -14,6 +15,7 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
   const byEmail = useRoute().path[1] === 'email'
   const tab = register ? 'register' : 'login'
   const method = byEmail ? '/email' : ''
+  const heading = safeDestination(location.hash) ?? peekDestination()
   return (
     <div className="auth">
       <div className="auth-story">
@@ -28,6 +30,11 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
         </div>
       </div>
       <main className="auth-main" id="main">
+        {heading && (
+          <Notice>
+            {heading.startsWith('invite/') ? t.invite.signInFirst : t.invite.signInRequest}
+          </Notice>
+        )}
         <nav className="tabs" aria-label={t.auth.login}>
           <a href={href(`login${method}`)} aria-current={!register}>
             {t.auth.login}
@@ -113,7 +120,6 @@ function Register({ onSignedIn }: { onSignedIn: () => void }) {
     setBusy(true)
     try {
       await simulator!.register(data)
-      navigate('')
       onSignedIn()
     } catch (error) {
       setErrors({ form: errorText(t, error) })
@@ -192,7 +198,6 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
     // An unknown number gets the same message as the verification step, not "no such account".
     if (!businessId) return setErrors({ form: t.auth.verifyBody })
     await simulator.signIn(businessId)
-    navigate('')
     onSignedIn()
   }
   return (
@@ -242,7 +247,6 @@ function Demo({ byEmail, onSignedIn }: { byEmail: boolean; onSignedIn: () => voi
   const { t, simulator } = useApp()
   async function enter(businessId: string, employeeId: string) {
     await simulator!.signIn(businessId, employeeId)
-    navigate('')
     onSignedIn()
   }
   return (
@@ -254,6 +258,9 @@ function Demo({ byEmail, onSignedIn }: { byEmail: boolean; onSignedIn: () => voi
           {t.auth.demoEmail} <span className="ltr">{simulator!.demoEmail}</span>
         </p>
       )}
+      <a className="small" href={href(`invite/${simulator!.demoInvite}`)}>
+        {t.invite.demoLink}
+      </a>
       {simulator!.demoAccounts().map((account) => (
         <div key={account.businessId} className="stack tight">
           <h3>{account.name}</h3>

@@ -1,112 +1,275 @@
-import { expect } from '@playwright/test'
-import { customer, newRequest, press, sendOffer, signIn, test } from './helpers'
+/**
+ * TA-PARTNER-03: from a WhatsApp invitation link to the same request after sign-in, then an offer
+ * followed to closure. Server build against the local server; nothing leaves this machine.
+ */
+import { expect, test as base, type Page } from '@playwright/test'
+import { DEMO_INVITE, DEMO_INVITE_EXPIRED } from '../../src/portals/partner/data/simulator/gateway'
+import { noSideScroll, press, sendOffer } from './helpers'
+import { localServer, type LocalServer } from './local-server'
 
-test('from a new opportunity to negotiation, execution and a confirmed close', async ({ page }) => {
-  await signIn(page)
-  await newRequest(page)
-  const privacy = page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: 'خصوصية العميل' }) })
-  await expect(privacy).toContainText('لا يظهران إلا بموافقته')
+const WHATSAPP_PAGE = 'https://tawallaha-wa-pilot.lawnalamak.workers.dev/**'
 
-  await sendOffer(page, '300')
-  await expect(page.locator('#next-step')).toContainText('بانتظار اختيار العميل')
-
-  await customer(page, 'العميل يطلب تخفيضًا')
-  await expect(page.locator('#next-step')).toHaveText('قدّم سعرًا أقل أو أبقِ عرضك')
-  await press(page, 'عدّل العرض')
-  await page.getByLabel('السعر', { exact: true }).fill('300')
-  await press(page, 'راجع قبل الإرسال')
-  await expect(page.getByRole('alert').filter({ hasText: 'أقل' }).first()).toBeVisible()
-  await page.getByLabel('السعر', { exact: true }).fill('260')
-  await press(page, 'راجع قبل الإرسال')
-  await press(page, 'أرسل العرض')
-  await expect(page.getByText('الإصدار 2')).toBeVisible()
-
-  await customer(page, 'العميل يختار عرضي')
-  await press(page, 'أكّد الموعد')
-  await expect(page.locator('#next-step')).toHaveText('ابدأ التنفيذ عند وصولك')
-
-  await press(page, 'اقترح موعدًا آخر')
-  let dialog = page.getByRole('dialog')
-  const later = new Date(Date.now() + 72 * 3_600_000).toISOString().slice(0, 16)
-  await dialog.locator('input[type="datetime-local"]').fill(later)
-  await dialog.locator('textarea, input[type="text"], input:not([type])').last().fill('ظرف طارئ')
-  await dialog.getByRole('button', { name: 'اقترح موعدًا آخر' }).click()
-  await expect(dialog).toBeHidden()
-  await customer(page, 'العميل يقبل الموعد')
-
-  await press(page, 'بدأت التنفيذ')
-  await expect(page.locator('#next-step')).toHaveText('عند الانتهاء أبلغ العميل')
-
-  await press(page, 'أرفق إثبات الإنجاز')
-  dialog = page.getByRole('dialog')
-  await dialog.locator('input[type="file"]').setInputFiles({
-    name: 'done.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from('89504e470d0a1a0a', 'hex'),
-  })
-  await dialog.getByRole('button', { name: 'أرفق إثبات الإنجاز' }).click()
-  await expect(dialog).toBeHidden()
-  await expect(page.getByRole('heading', { name: 'إثبات الإنجاز' })).toBeVisible()
-
-  await press(page, 'انتهيت من العمل')
-  dialog = page.getByRole('dialog')
-  await dialog.locator('textarea').fill('تم تنظيف الوحدتين')
-  await dialog.getByRole('button', { name: 'انتهيت من العمل' }).click()
-  await expect(page.locator('#next-step')).toContainText('بانتظار تأكيد العميل')
-
-  await customer(page, 'العميل يعترض')
-  await press(page, 'رد على الاعتراض')
-  dialog = page.getByRole('dialog')
-  await dialog.locator('textarea').fill('سأمر عليك غدًا')
-  await dialog.getByRole('button', { name: 'رد على الاعتراض' }).click()
-  await expect(dialog).toBeHidden()
-
-  await customer(page, 'العميل يؤكد الاكتمال')
-  await expect(page.locator('#next-step')).toHaveText('اكتمل الطلب.')
-  await expect(page.getByRole('heading', { name: 'تقييم العميل' })).toBeVisible()
+const test = base.extend<{ server: LocalServer; guard: void }>({
+  server: async ({}, use) => {
+    const server = await localServer()
+    await use(server)
+    await server.close()
+  },
+  guard: [
+    async ({ page, context, server }, use) => {
+      const outside: string[] = []
+      const crashes: string[] = []
+      // Nothing may reach the internet: the one known external form post is answered here.
+      await context.route(
+        (url) => !url.href.startsWith(server.url),
+        (route) => (outside.push(route.request().url()), route.abort()),
+      )
+      await context.route(WHATSAPP_PAGE, (route) =>
+        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<p>أرسلنا رابط الدخول</p>' }),
+      )
+      context.on('weberror', (e) => crashes.push(e.error().message))
+      await use()
+      expect(crashes).toEqual([])
+      expect(outside).toEqual([])
+      if (page.url().startsWith(server.url)) await noSideScroll(page)
+    },
+    { auto: true },
+  ],
 })
 
-test('decline, withdraw and expiry close the door on a request', async ({ page }) => {
-  await signIn(page)
-  await newRequest(page)
-  await press(page, 'اعتذر عن الطلب')
-  await page.getByRole('dialog').getByRole('button', { name: 'اعتذر عن الطلب' }).click()
-  await expect(page.locator('#next-step')).toHaveText('اعتذرت عن هذا الطلب.')
-  await expect(page.getByRole('button', { name: 'أرسل عرضًا' })).toHaveCount(0)
+const invite = (server: LocalServer, code = DEMO_INVITE) => `${server.url}/#/invite/${code}`
+const title = (page: Page) => page.getByRole('heading', { level: 1 })
+const unconfirmed = (page: Page) => page.getByRole('heading', { name: 'لم نتأكد من وصول عرضك' })
 
-  await newRequest(page)
-  await sendOffer(page, '90')
-  await press(page, 'اسحب العرض')
-  await page.getByRole('dialog').getByRole('button', { name: 'اسحب العرض' }).click()
-  await expect(page.getByRole('button', { name: 'أرسل عرضًا' })).toBeVisible()
+async function byEmail(page: Page, server: LocalServer) {
+  await page.getByRole('link', { name: 'البريد الإلكتروني' }).click()
+  await page.getByLabel('البريد الإلكتروني').fill('owner@demo.example')
+  await press(page, 'أرسل رمز التحقق')
+  await expect(page.getByRole('heading', { name: 'أدخل الرمز' })).toBeVisible()
+  await page.getByLabel('رمز التحقق').fill(server.codes.at(-1)!)
+  await press(page, 'تأكيد الرمز')
+}
 
-  await customer(page, 'أنهِ المهلة')
-  await expect(page.locator('#next-step')).toContainText('انتهت المهلة')
-})
+/** Signed in as the first demo partner, on the request behind the invitation. */
+async function onRequest(page: Page, server: LocalServer) {
+  const id = await server.target(DEMO_INVITE)
+  await page.goto(invite(server))
+  await byEmail(page, server)
+  await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)
+  await expect(page.locator('#next-step')).toBeVisible()
+  return id
+}
 
-test('a dropped connection keeps what was typed and sends once', async ({ page }) => {
-  await signIn(page)
-  await newRequest(page)
+async function review(page: Page, price: string) {
   await press(page, 'أرسل عرضًا')
-  await page.getByLabel('السعر', { exact: true }).fill('150')
+  await page.getByLabel('السعر', { exact: true }).fill(price)
   await press(page, 'راجع قبل الإرسال')
-  await customer(page, 'اقطع الاتصال')
-  await press(page, 'أرسل العرض')
-  await expect(page.getByText('تعذّر الاتصال').first()).toBeVisible()
-  await customer(page, 'أعد الاتصال')
-  await page.getByRole('button', { name: 'أرسل العرض' }).dblclick()
-  await expect(page.locator('#next-step')).toContainText('بانتظار اختيار العميل')
-  await expect(page.getByText('الإصدار 1')).toBeVisible()
-  await expect(page.getByText('الإصدار 2')).toHaveCount(0)
-})
+  await expect(page.getByRole('heading', { name: 'هكذا سيصل عرضك للعميل' })).toBeVisible()
+}
 
-test('an unfinished offer is kept as a draft', async ({ page }) => {
-  await signIn(page)
-  await newRequest(page)
-  await press(page, 'أرسل عرضًا')
-  await page.getByLabel('السعر', { exact: true }).fill('420')
+test('invitation, email sign-in, the same request, an offer, and on to completion', async ({
+  page,
+  server,
+}) => {
+  const id = await server.target(DEMO_INVITE)
+  const request = await server.request('biz_a', id)
+  await page.goto(invite(server))
+  await expect(page.getByText('سجّل الدخول لتفتح الدعوة')).toBeVisible()
+  await expect(page.getByText(request.title)).toHaveCount(0)
+  await byEmail(page, server)
+  await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)
+  await expect(title(page)).toHaveText(request.title)
+
+  await sendOffer(page, '200')
+  await expect(page.locator('#next-step')).toContainText('بانتظار اختيار العميل')
+  await server.customer('biz_a', 'select_offer', id)
   await page.reload()
-  await expect(page.getByLabel('السعر', { exact: true })).toHaveValue('420')
+  await press(page, 'أكّد الموعد')
+  await press(page, 'بدأت التنفيذ')
+  await press(page, 'انتهيت من العمل')
+  await page.getByRole('dialog').getByRole('button', { name: 'انتهيت من العمل', exact: true }).click()
+  await server.customer('biz_a', 'confirm_done', id)
+  await page.reload()
+  await expect(page.locator('#next-step')).toHaveText('اكتمل الطلب.')
+
+  // The old invitation link keeps working for someone who is already on the request.
+  await page.goto(invite(server))
+  await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)
+  expect((await server.request('biz_a', id)).offers).toHaveLength(1)
+})
+
+test('a lost offer closes the request without a second one', async ({ page, server }) => {
+  const id = await onRequest(page, server)
+  await sendOffer(page, '200')
+  await server.customer('biz_a', 'choose_other', id)
+  await page.reload()
+  await expect(page.locator('#next-step')).toHaveText('اختار العميل عرضًا آخر.')
+  await expect(page.getByRole('button', { name: 'عدّل العرض' })).toHaveCount(0)
+})
+
+test('the WhatsApp sign-in link, opened in a new tab, lands on the same request', async ({
+  page,
+  context,
+  server,
+}) => {
+  const id = await server.target(DEMO_INVITE)
+  await page.goto(invite(server))
+  await page.getByLabel('رقم الجوال').fill('0500000001')
+  await page.getByLabel('البريد الإلكتروني').fill('owner@demo.example')
+  await press(page, 'تحقق عبر واتساب')
+  await expect(page.getByText('أرسلنا رابط الدخول')).toBeVisible()
+  const tab = await context.newPage()
+  await tab.goto(server.whatsappLink('biz_a'))
+  await expect(tab).toHaveURL(`${server.url}/#/requests/${id}`)
+  await expect(tab.locator('#next-step')).toBeVisible()
+  await noSideScroll(tab)
+})
+
+test('a destination that is not a portal page is ignored', async ({ page, server }) => {
+  await page.goto(server.url)
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'tawallaha.partner.next',
+      JSON.stringify({ path: '//evil.example/x', at: Date.now() }),
+    ),
+  )
+  await byEmail(page, server)
+  await expect(title(page)).toHaveText('الرئيسية')
+})
+
+test('an expired invitation says so and offers nothing to send', async ({ page, server }) => {
+  await page.goto(invite(server, DEMO_INVITE_EXPIRED))
+  await byEmail(page, server)
+  await expect(page.getByText('انتهت مهلة هذه الدعوة')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'أرسل عرضًا' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'اذهب إلى طلباتك' }).click()
+  await expect(title(page)).toHaveText('الطلبات')
+})
+
+test('another account sees nothing of the request; the right account then gets it', async ({
+  page,
+  server,
+}) => {
+  const id = await server.target(DEMO_INVITE)
+  const request = await server.request('biz_a', id)
+  await page.goto(server.whatsappLink('biz_b'))
+  await expect(title(page)).toHaveText('الرئيسية')
+  await page.goto(invite(server))
+  await expect(page.getByText('هذه الدعوة ليست لهذا الحساب')).toBeVisible()
+  await expect(page.getByText(request.title)).toHaveCount(0)
+  await page.goto(`${server.url}/#/requests/${id}`)
+  await expect(page.getByText(/غير موجود/)).toBeVisible()
+  await page.goto(`${server.url}/#/requests/${id}/offer`)
+  await expect(page.getByLabel('السعر', { exact: true })).toHaveCount(0)
+
+  await page.goto(invite(server))
+  await press(page, 'ادخل بحساب آخر')
+  await byEmail(page, server)
+  await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)
+  await expect(title(page)).toHaveText(request.title)
+})
+
+test('signing out forgets where the last person was', async ({ page, server }) => {
+  await onRequest(page, server)
+  await page.getByRole('button', { name: 'تسجيل الخروج' }).filter({ visible: true }).click()
+  await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await page.goto(server.whatsappLink('biz_b'))
+  await expect(title(page)).toHaveText('الرئيسية')
+})
+
+test('a session that times out brings the person back to the request', async ({ page, server }) => {
+  const id = await onRequest(page, server)
+  server.endSessions()
+  await page.reload()
+  await byEmail(page, server)
+  await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)
+})
+
+test('the connection drops after the offer arrived: retrying does not duplicate it', async ({
+  page,
+  server,
+}) => {
+  const id = await onRequest(page, server)
+  await review(page, '200')
+  server.faults.cut = 'after'
+  await press(page, 'أرسل العرض')
+  await expect(unconfirmed(page)).toBeVisible()
+  server.faults.cut = null
+  await press(page, 'أعد إرسال العرض نفسه')
+  await expect(page.locator('#next-step')).toContainText('بانتظار اختيار العميل')
+  await expect(unconfirmed(page)).toHaveCount(0)
+  expect((await server.request('biz_a', id)).offers).toHaveLength(1)
+})
+
+test('the connection drops before the offer arrives: it survives a reload, sent once', async ({
+  page,
+  server,
+}) => {
+  const id = await onRequest(page, server)
+  await review(page, '200')
+  server.faults.cut = 'before'
+  await press(page, 'أرسل العرض')
+  await expect(unconfirmed(page)).toBeVisible()
+  await page.reload()
+  await expect(unconfirmed(page)).toBeVisible()
+  // While one attempt is open there is no way to start another offer.
+  await page.goto(`${server.url}/#/requests/${id}`)
+  await expect(unconfirmed(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'أرسل عرضًا' })).toHaveCount(0)
+  server.faults.cut = null
+  await press(page, 'أعد إرسال العرض نفسه')
+  await expect(page.locator('#next-step')).toContainText('بانتظار اختيار العميل')
+  expect((await server.request('biz_a', id)).offers).toHaveLength(1)
+})
+
+test('after a reload an offer that had arrived is recognised', async ({ page, server }) => {
+  const id = await onRequest(page, server)
+  await review(page, '200')
+  server.faults.cut = 'after'
+  await press(page, 'أرسل العرض')
+  await expect(unconfirmed(page)).toBeVisible()
+  server.faults.cut = null
+  await page.goto(`${server.url}/#/requests/${id}`)
+  await page.reload()
+  await expect(page.locator('#next-step')).toContainText('بانتظار اختيار العميل')
+  await expect(unconfirmed(page)).toHaveCount(0)
+  expect((await server.request('biz_a', id)).offers).toHaveLength(1)
+})
+
+test('a double tap sends one offer', async ({ page, server }) => {
+  const id = await onRequest(page, server)
+  await review(page, '200')
+  await page.getByRole('button', { name: 'أرسل العرض', exact: true }).dblclick()
+  await expect(page.locator('#next-step')).toContainText('بانتظار اختيار العميل')
+  expect((await server.request('biz_a', id)).offers).toHaveLength(1)
+})
+
+test('the account changes in another tab while an offer is being written', async ({
+  page,
+  context,
+  server,
+}) => {
+  const id = await onRequest(page, server)
+  await review(page, '200')
+  const tab = await context.newPage()
+  await tab.goto(server.whatsappLink('biz_b'))
+  await expect(title(tab)).toHaveText('الرئيسية')
+  await press(page, 'أرسل العرض')
+  await expect(page.getByRole('status')).toContainText('غير موجود')
+  expect((await server.request('biz_a', id)).offers).toHaveLength(0)
+  await page.reload()
+  await expect(page.getByText(/غير موجود/)).toBeVisible()
+})
+
+test('cancelling an unconfirmed attempt brings the offer button back', async ({ page, server }) => {
+  const id = await onRequest(page, server)
+  await review(page, '200')
+  server.faults.cut = 'before'
+  await press(page, 'أرسل العرض')
+  await expect(unconfirmed(page)).toBeVisible()
+  server.faults.cut = null
+  await press(page, 'ألغِ المحاولة')
+  await expect(unconfirmed(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'راجع قبل الإرسال' })).toBeVisible()
+  expect((await server.request('biz_a', id)).offers).toHaveLength(0)
 })

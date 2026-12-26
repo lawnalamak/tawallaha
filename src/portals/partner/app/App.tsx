@@ -4,13 +4,15 @@ import { Auth } from '../features/Auth'
 import { Assistant } from '../features/assistant/Assistant'
 import { Business } from '../features/business/Business'
 import { Home } from '../features/Home'
+import { Invite } from '../features/Invite'
 import { Notifications } from '../features/Notifications'
 import { RequestDetail } from '../features/requests/RequestDetail'
 import { RequestList } from '../features/requests/RequestList'
 import { OfferPage } from '../features/requests/OfferPage'
 import { ErrorState, Skeleton } from '../ui/core'
 import { useApp, useData, WorkspaceContext } from './context'
-import { useRoute } from './router'
+import { rememberDestination, takeDestination } from './destination'
+import { parseHash, replace, useRoute } from './router'
 import { Shell } from './Shell'
 
 export function App() {
@@ -30,6 +32,22 @@ export function App() {
     void refresh()
     return gateway.subscribe(() => void refresh())
   }, [gateway, refresh])
+
+  const signedOut = session === null
+  const path = route.path.join('/')
+  useEffect(() => {
+    if (signedOut) rememberDestination(location.hash)
+  }, [signedOut, path])
+  // Once someone is in, take them where they were heading.
+  const who = session ? `${session.businessId}:${session.employeeId}` : null
+  useEffect(() => {
+    if (!who) return
+    const saved = takeDestination()
+    const [page] = parseHash(location.hash).path
+    const atDoor = !page || page === 'login' || page === 'register'
+    if (saved && atDoor) replace(saved)
+    else if (page && atDoor) replace('')
+  }, [who])
 
   if (session === undefined)
     return (
@@ -57,7 +75,9 @@ function SignedIn({ session }: { session: Session }) {
       </main>
     )
   const screen =
-    page === 'requests' ? (
+    page === 'invite' && id ? (
+      <Invite key={id} code={id} />
+    ) : page === 'requests' ? (
       id ? (
         sub === 'offer' ? (
           <OfferPage key={id} id={id} />

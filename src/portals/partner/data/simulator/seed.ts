@@ -16,6 +16,9 @@ import type { SimBusiness, SimRequest, SimState } from './types'
 
 /** A made-up address already linked to the first demo business. */
 export const DEMO_EMAIL = 'owner@demo.example'
+/** Stand-ins for the codes a WhatsApp invitation link would carry. */
+export const DEMO_INVITE = 'demo-invitation-000001'
+export const DEMO_INVITE_EXPIRED = 'demo-invitation-old-01'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -397,8 +400,19 @@ export function seed(now = Date.now()): SimState {
         at: r.view.updatedAt,
         read: false,
       }))
+  const mine = (state: RequestState) =>
+    requests.find((r) => r.businessId === 'biz_a' && r.view.state === state)!.view
+  const invite = (request: PartnerRequest, expiresAt: string) => ({
+    businessId: 'biz_a',
+    requestId: request.id,
+    expiresAt,
+  })
   return {
-    version: 2,
+    version: 3,
+    invites: {
+      [DEMO_INVITE]: invite(mine('new'), iso(now + 6 * HOUR)),
+      [DEMO_INVITE_EXPIRED]: invite(mine('expired'), iso(now - HOUR)),
+    },
     businesses: { biz_a: a, biz_b: b },
     requests,
     session: null,

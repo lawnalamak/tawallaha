@@ -10,7 +10,9 @@ export type SimRequest = {
 }
 
 export type SimState = {
-  version: 2
+  version: 3
+  /** Invitation code -> the one partner and request it was sent for. */
+  invites: Record<string, { businessId: string; requestId: string; expiresAt: string }>
   /** Verified sign-in addresses. Identity is kept apart from partner profiles on purpose. */
   emails: Record<string, { businessId: string; employeeId: string }>
   challenges: Record<

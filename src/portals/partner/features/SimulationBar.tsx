@@ -8,6 +8,7 @@ import { Button, Sheet } from '../ui/core'
 const ON_REQUEST: CustomerEvent[] = [
   'select_offer',
   'ask_discount',
+  'choose_other',
   'accept_reschedule',
   'reject_reschedule',
   'confirm_done',
@@ -84,6 +85,7 @@ function AvailableEvents({ requestId, run }: { requestId: string; run: (kind: Cu
     new_request: false,
     select_offer: ['offered', 'negotiating'].includes(data.state),
     ask_discount: data.state === 'offered' && !data.discountRequest,
+    choose_other: ['offered', 'negotiating'].includes(data.state),
     accept_reschedule: Boolean(data.appointment?.proposedStartsAt),
     reject_reschedule: Boolean(data.appointment?.proposedStartsAt),
     confirm_done: ['awaiting_customer', 'disputed'].includes(data.state),

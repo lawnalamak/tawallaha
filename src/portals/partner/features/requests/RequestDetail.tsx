@@ -13,6 +13,7 @@ import { Button, Empty, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList } from '../../ui/files'
 import { Rail, StateBadge } from '../../ui/status'
 import { CommandSheet, type SheetKind } from './sheets'
+import { Unconfirmed, useOfferSend } from './useOfferSend'
 
 export function RequestDetail({ id }: { id: string }) {
   const { t } = useApp()
@@ -46,6 +47,8 @@ function Detail({ request: r }: { request: PartnerRequest }) {
     gateway.command(r.id, { type: 'view' }, `view-${r.id}`).catch(() => (viewed.current = false))
   }, [r.id, r.state, gateway])
 
+  const offer = useOfferSend(r)
+
   return (
     <div className="page">
       <PageHead title={r.title} back={href('requests')}>
@@ -53,7 +56,8 @@ function Detail({ request: r }: { request: PartnerRequest }) {
         <StateBadge state={r.state} />
       </PageHead>
       <Rail request={r} />
-      <NextStep request={r} />
+      <Unconfirmed offer={offer} />
+      <NextStep request={r} unconfirmed={offer.pending !== null} />
       <div className="columns">
         <div className="stack">
           <section className="panel stack tight">
@@ -168,7 +172,14 @@ function Detail({ request: r }: { request: PartnerRequest }) {
   )
 }
 
-function NextStep({ request: r }: { request: PartnerRequest }) {
+function NextStep({
+  request: r,
+  unconfirmed,
+}: {
+  request: PartnerRequest
+  /** An offer is still waiting for an answer: starting another could duplicate it. */
+  unconfirmed: boolean
+}) {
   const { t } = useApp()
   const { can: permitted } = useWorkspace()
   const { gateway } = useApp()
@@ -218,8 +229,10 @@ function NextStep({ request: r }: { request: PartnerRequest }) {
         </Notice>
       )}
       <div className="row">
-        {allowed('send_offer') && offerLink(t.action.send_offer, true)}
-        {allowed('revise_offer') && offerLink(t.action.revise_offer, r.state === 'negotiating')}
+        {!unconfirmed && allowed('send_offer') && offerLink(t.action.send_offer, true)}
+        {!unconfirmed &&
+          allowed('revise_offer') &&
+          offerLink(t.action.revise_offer, r.state === 'negotiating')}
         {direct('confirm_appointment')}
         {direct('start')}
         {open('report_done', 'primary')}

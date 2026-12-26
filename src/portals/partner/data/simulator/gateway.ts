@@ -6,12 +6,14 @@
 import {
   PartnerError,
   emailSignup,
+  inviteCode,
   requestCommand,
   signup as signupSchema,
   workspaceAction,
   normalizePhone,
   type EmailResult,
   type EmailSignup,
+  type InviteTarget,
   type ListQuery,
   type ListResult,
   type PartnerGateway,
@@ -31,14 +33,14 @@ import { cleanEmail, identityFor, resendChallenge, startChallenge, takeCode } fr
 import { applyCommand } from './commands'
 import { customerEvent, generate, type CustomerEvent } from './customer'
 import { createPartner } from './partner'
-import { DEMO_EMAIL, event, iso, seed } from './seed'
+import { DEMO_EMAIL, DEMO_INVITE, DEMO_INVITE_EXPIRED, event, iso, seed } from './seed'
 import { browserStore, memoryStore, STORAGE_KEY, type Store } from './store'
 import type { SimRequest, SimState } from './types'
 
 const HOUR = 3_600_000
 export { browserStore, memoryStore, STORAGE_KEY, type Store }
 export type { CustomerEvent }
-export { DEMO_EMAIL }
+export { DEMO_EMAIL, DEMO_INVITE, DEMO_INVITE_EXPIRED }
 
 type Options = { store?: Store; now?: () => number; latency?: number }
 
@@ -62,7 +64,7 @@ export class SimulatorGateway implements PartnerGateway {
   private load(): SimState {
     try {
       const saved = JSON.parse(this.store.read() ?? 'null') as SimState | null
-      if (saved?.version === 2) return saved
+      if (saved?.version === 3) return saved
     } catch {
       /* corrupt preview data is replaced */
     }
@@ -150,6 +152,15 @@ export class SimulatorGateway implements PartnerGateway {
     return changed
   }
 
+  /** For the local test server: each browser has its own session over the same data. */
+  get client(): Pick<SimState, 'session' | 'identity'> {
+    return { session: this.state.session, identity: this.state.identity }
+  }
+
+  set client(value: Pick<SimState, 'session' | 'identity'>) {
+    Object.assign(this.state, value)
+  }
+
   // ---- session ---------------------------------------------------------------------------
 
   async session() {
@@ -199,6 +210,7 @@ export class SimulatorGateway implements PartnerGateway {
 
   /** A made-up address the preview can sign in with. */
   readonly demoEmail = DEMO_EMAIL
+  readonly demoInvite = DEMO_INVITE
 
   /** Preview only: what the message would have said. */
   demoCode(challengeId: string) {
@@ -319,6 +331,27 @@ export class SimulatorGateway implements PartnerGateway {
       throw new PartnerError('conflict', 'already_registered')
     const member = createPartner(this.state, data, { whatsapp: phone, email: data.email }, this.now())
     return this.signIn(member.businessId, member.employeeId)
+  }
+
+  // ---- invitations ------------------------------------------------------------------------
+
+  async openInvite(code: string): Promise<InviteTarget> {
+    await this.wait()
+    this.tick()
+    const { biz } = this.context()
+    const invite = inviteCode.safeParse(code).success ? this.state.invites[code] : undefined
+    // Another partner's invitation answers exactly like one that never existed.
+    if (!invite || invite.businessId !== biz.business.id) throw new PartnerError('not_found')
+    const { view } = this.find(invite.requestId)
+    // Someone who already offered keeps following the request after the invitation lapses.
+    if (!view.offers.length && (view.state === 'expired' || Date.parse(invite.expiresAt) <= this.now()))
+      throw new PartnerError('expired', 'invite_expired')
+    return { requestId: invite.requestId }
+  }
+
+  /** Preview only: the code the invitation for this request would carry. */
+  inviteFor(requestId: string) {
+    return Object.keys(this.state.invites).find((c) => this.state.invites[c].requestId === requestId)
   }
 
   // ---- reads ------------------------------------------------------------------------------
