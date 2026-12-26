@@ -107,7 +107,8 @@ async function server(
         return route.fulfill({ status: 409, json: {} })
       if (state.fail) return route.fulfill({ status: state.fail, json: {} })
       const command = commandSchema.parse(request.postDataJSON())
-      if (command.type === 'message.send') {
+      // كما في العقد: نفس المعرف لا ينفذ مرتين.
+      if (command.type === 'message.send' && !snapshot.messages.some((m) => m.id === command.id)) {
         state.received.push({ account: state.session, id: command.id, text: command.text })
         snapshot.revision++
         snapshot.messages.push({
@@ -320,4 +321,201 @@ test('ربط الجوال غير المفعّل على الخادم يقال ب�
   await page.getByRole('textbox', { name: /رقم الجوال/ }).fill('0501234567')
   await page.getByRole('button', { name: 'أعطني الرمز' }).click()
   await expect(page.getByText('ربط الجوال غير متاح حاليًا')).toBeVisible()
+})
+
+/** المتصفح يمنع التخزين (خصوصية صارمة أو وضع مقيّد). */
+const blockedStorage = (page: Page) =>
+  page.addInitScript(() =>
+    Object.defineProperty(window, 'indexedDB', {
+      configurable: true,
+      get() {
+        throw new DOMException('denied', 'SecurityError')
+      },
+    }),
+  )
+
+/** قرص ممتلئ: الكتابة تُلغى كما يفعل المتصفح. `fill(page, 'blob:')` يقصرها على المرفقات. */
+async function quota(page: Page) {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      const request = put.call(this, value, key)
+      const full = (window as { full?: string }).full
+      if (full !== undefined && String(key).startsWith(full)) this.transaction.abort()
+      return request
+    }
+  })
+}
+const fill = (page: Page, prefix: string | null = '') =>
+  page.evaluate((prefix) => {
+    ;(window as { full?: string }).full = prefix ?? undefined
+  }, prefix)
+
+const mine = (page: Page, text: string) => page.locator('.message.mine').filter({ hasText: text })
+/** هل سيحذر المتصفح قبل إغلاق الصفحة أو تحديثها؟ */
+const warnsBeforeLeaving = (page: Page) =>
+  page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+const NOT_SAVED = 'لم تُحفظ على هذا الجهاز'
+const SAVED = 'محفوظة، تنتظر الاتصال'
+
+test('التخزين محظور: لا يقال محفوظة، ويبقى النص للنسخ والإعادة مع تحذير', async ({ page }) => {
+  await blockedStorage(page)
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = async (text) => void ((window as { copied?: string }).copied = text)
+  })
+  const api = await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'أبي نجار')
+  const bubble = mine(page, 'أبي نجار')
+  await expect(bubble).toContainText(NOT_SAVED)
+  await expect(bubble).not.toContainText(SAVED)
+  await expect(page.locator('.unsaved-warning')).toContainText('انسخها قبل إغلاق')
+  expect(await warnsBeforeLeaving(page)).toBe(true)
+  await bubble.getByRole('button', { name: 'نسخ' }).click()
+  expect(await page.evaluate(() => (window as { copied?: string }).copied)).toBe('أبي نجار')
+
+  api.fail = undefined
+  await bubble.getByRole('button', { name: 'أعد المحاولة' }).click()
+  await expect.poll(() => api.received.length).toBe(1)
+  await expect(page.locator('.message.mine')).toHaveCount(1)
+  await expect(page.locator('.unsaved-warning')).toHaveCount(0)
+  expect(await warnsBeforeLeaving(page)).toBe(false)
+})
+
+test('الخروج مع رسالة غير محفوظة يحذر من ضياعها', async ({ page }) => {
+  await blockedStorage(page)
+  await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'أبي نجار')
+  await expect(mine(page, 'أبي نجار')).toContainText(NOT_SAVED)
+  await page.goto('/#/account')
+  await page.getByRole('button', { name: 'سجّل الخروج من هذا الجهاز' }).click()
+  await expect(page.getByRole('dialog')).toContainText('لم تُرسل ولم تُحفظ')
+})
+
+test('امتلاء التخزين: المحفوظ يبقى، والجديد يُعلَّم ثم يُحفظ حين تتوفر المساحة', async ({ page }) => {
+  await quota(page)
+  const api = await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'الأولى')
+  await expect(mine(page, 'الأولى')).toContainText(SAVED)
+  expect(await warnsBeforeLeaving(page)).toBe(false)
+  await fill(page)
+  await write(page, 'الثانية')
+  await expect(mine(page, 'الثانية')).toContainText(NOT_SAVED)
+  await expect(mine(page, 'الأولى')).toContainText(SAVED)
+  expect(await warnsBeforeLeaving(page)).toBe(true)
+
+  await fill(page, null)
+  await mine(page, 'الثانية').getByRole('button', { name: 'أعد المحاولة' }).click()
+  await expect(mine(page, 'الثانية')).toContainText(SAVED)
+  expect(await warnsBeforeLeaving(page)).toBe(false)
+  await page.reload()
+  await expect(mine(page, 'الثانية')).toContainText(SAVED)
+  api.fail = undefined
+  await page.reload()
+  await expect.poll(() => api.received.map((m) => m.text)).toEqual(['الأولى', 'الثانية'])
+  await expect(page.locator('.message.mine')).toHaveCount(2)
+})
+
+test('وصلت والقرص ممتلئ: إعادة الفتح لا تكررها', async ({ page }) => {
+  await quota(page)
+  const api = await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'مرة واحدة')
+  await expect(mine(page, 'مرة واحدة')).toContainText(SAVED)
+  await fill(page)
+  api.fail = undefined
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => api.received.length).toBe(1)
+  await page.reload()
+  await expect(mine(page, 'مرة واحدة')).toHaveCount(1)
+  await expect(mine(page, 'مرة واحدة')).not.toContainText(SAVED)
+})
+
+test('الحذف والقرص ممتلئ: لا تعود الرسالة المحذوفة بعد إعادة الفتح', async ({ page }) => {
+  await quota(page)
+  await server(page, { session: 'a', fail: 422 })
+  await page.goto('/#/chat')
+  await write(page, 'تحذف')
+  await expect(mine(page, 'تحذف')).toContainText('لم تُرسل')
+  await fill(page)
+  await mine(page, 'تحذف').getByRole('button', { name: 'حذف' }).click()
+  await expect(mine(page, 'تحذف')).toHaveCount(0)
+  await page.reload()
+  await expect(box(page)).toBeVisible()
+  await expect(page.locator('.offline')).toHaveCount(0)
+  await expect(mine(page, 'تحذف')).toHaveCount(0)
+})
+
+test('مرفق لم يتسع له القرص: الرسالة لا تعد محفوظة', async ({ page }) => {
+  await quota(page)
+  await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await expect(box(page)).toBeVisible()
+  await fill(page, 'blob:')
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await write(page, 'هذا المخطط')
+  await expect(mine(page, 'هذا المخطط')).toContainText(NOT_SAVED)
+  expect(await warnsBeforeLeaving(page)).toBe(true)
+})
+
+test('التخزين محظور وحسابان: لا تظهر ولا تُرسل رسالة أحدهما للآخر', async ({ page }) => {
+  await blockedStorage(page)
+  const api = await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'خاصة بالأول')
+  await expect(mine(page, 'خاصة بالأول')).toContainText(NOT_SAVED)
+  api.session = null
+  api.fail = undefined
+  await signIn(page, 'b@example.com')
+  await expect(page.getByRole('heading', { name: 'تم الدخول' })).toBeVisible()
+  await page.goto('/#/chat')
+  await expect(page.getByText('خاصة بالأول')).toHaveCount(0)
+  await expect(page.locator('.unsaved-warning')).toHaveCount(0)
+  // لا تزال في ذاكرة الصفحة لصاحبها، فالتحذير قبل الإغلاق باق.
+  expect(await warnsBeforeLeaving(page)).toBe(true)
+  await write(page, 'رسالة الثاني')
+  await expect.poll(() => api.received.map((m) => m.account)).toEqual(['b'])
+  api.session = null
+  await signIn(page, 'a@example.com')
+  await expect
+    .poll(() => api.received.map((m) => m.account + ':' + m.text))
+    .toEqual(['b:رسالة الثاني', 'a:خاصة بالأول'])
+})
+
+test('التخزين محظور دون جلسة: نصها للنسخ قبل قرار إرسالها', async ({ page }) => {
+  await blockedStorage(page)
+  const api = await server(page, { session: null })
+  await page.goto('/#/chat')
+  await write(page, 'أبي سباك')
+  await expect(mine(page, 'أبي سباك')).toContainText(NOT_SAVED)
+  await signIn(page, 'b@example.com')
+  await expect(page.getByRole('heading', { name: 'تم الدخول' })).toBeVisible()
+  await page.goto('/#/chat')
+  await expect(page.locator('.unclaimed')).toContainText('أبي سباك')
+  await expect(page.locator('.unclaimed').getByRole('button', { name: 'نسخ' })).toBeVisible()
+  await expect(page.locator('.unsaved-warning')).toBeVisible()
+  await page.getByRole('button', { name: 'أرسلها بهذا الحساب' }).click()
+  await expect.poll(() => api.received.length).toBe(1)
+  await expect(page.locator('.unsaved-warning')).toHaveCount(0)
+})
+
+test('توفرت المساحة: تُحفظ المنتظرة من نفسها ويزول التحذير', async ({ page }) => {
+  await quota(page)
+  await server(page, { session: 'a', fail: 503 })
+  await page.goto('/#/chat')
+  await write(page, 'الأولى')
+  await expect(mine(page, 'الأولى')).toContainText(SAVED)
+  await fill(page)
+  await write(page, 'الثانية')
+  await expect(mine(page, 'الثانية')).toContainText(NOT_SAVED)
+  await fill(page, null)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(mine(page, 'الثانية')).toContainText(SAVED)
+  await expect(page.locator('.unsaved-warning')).toHaveCount(0)
+  expect(await warnsBeforeLeaving(page)).toBe(false)
 })

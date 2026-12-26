@@ -42,8 +42,9 @@ const titles = {
 
 export function Account() {
   const { t, theme, setTheme, toast } = usePrefs()
-  const { data, gateway, wipe, reload } = useStore()
+  const { data, gateway, messages, unsaved, wipe, reload } = useStore()
   const act = useAct()
+  const loses = messages.some((m) => unsaved.has(m.id))
   const [confirm, setConfirm] = useState<'unlink' | 'delete' | null>(null)
   const account = data?.account
 
@@ -135,7 +136,10 @@ export function Account() {
       {confirm && (
         <Confirm
           title={t(confirm === 'delete' ? 'deleteAccount' : 'unlinkPhone')}
-          text={t(confirm === 'delete' ? 'deleteConfirm' : 'unlinkConfirm')}
+          text={
+            t(confirm === 'delete' ? 'deleteConfirm' : 'unlinkConfirm') +
+            (loses ? ' ' + t('unsavedLost') : '')
+          }
           yes={t(confirm === 'delete' ? 'deleteAccount' : 'unlinkPhone')}
           no={t('cancel')}
           onYes={() => void leave(confirm === 'delete')}
@@ -504,12 +508,7 @@ function Legal() {
   const { t } = usePrefs()
   return (
     <>
-      <a
-        className="button quiet"
-        href="./privacy.html"
-        target="_blank"
-        rel="noreferrer noopener"
-      >
+      <a className="button quiet" href="./privacy.html" target="_blank" rel="noreferrer noopener">
         {t('privacyPolicy')}
       </a>
       <h2 className="section">{t('termsOfUse')}</h2>

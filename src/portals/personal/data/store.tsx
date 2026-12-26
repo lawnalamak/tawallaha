@@ -14,13 +14,16 @@ import { GatewayError, type Gateway } from './gateway'
 import { idb } from './idb'
 import { nextToSend, owns, unclaimed, visible, type Queued } from './outbox'
 
-export type SendResult = 'ok' | 'queued' | 'network' | 'rejected'
+/** 'unsaved': تنتظر الإرسال في ذاكرة الصفحة فقط. */
+export type SendResult = 'ok' | 'queued' | 'unsaved' | 'network' | 'rejected'
 
 type Store = {
   gateway: Gateway
   data: Snapshot | null
   /** رسائل الخادم ثم الرسائل المنتظرة على الجهاز. */
   messages: Message[]
+  /** معرفات منتظرة لم تُكتب على الجهاز (تخزين محظور أو ممتلئ): تضيع بإغلاق الصفحة. */
+  unsaved: ReadonlySet<string>
   online: boolean
   /** 'auth': لا توجد جلسة، فيلزم الدخول. */
   loadError: false | 'network' | 'auth'
@@ -54,6 +57,11 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const [identity, setIdentity] = useState<string | null>(null)
   const [verified, setVerified] = useState(false)
   const queueRef = useRef<Queued[]>([])
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set<string>())
+  const unsavedRef = useRef(unsaved)
+  /** ما هو مكتوب الآن في صندوق الإرسال على الجهاز. */
+  const onDisk = useRef(new Set<string>())
+  const writes = useRef(Promise.resolve())
   const flushing = useRef(false)
   /** هوية آخر تحقق ناجح، وهل الجلسة صالحة الآن. */
   const identityRef = useRef<string | null>(null)
@@ -64,11 +72,35 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const loads = useRef(0)
   const hydrated = useRef<Promise<void> | null>(null)
 
-  const persist = useCallback(async (next: Queued[]) => {
+  const persist = useCallback((next: Queued[]) => {
     queueRef.current = next
-    await idb.set('outbox', next)
-    // لا تُعرض «محفوظة» قبل أن تُكتب فعلًا؛ وإلا ضاعت بإغلاق التطبيق في تلك اللحظة.
-    setQueue(queueRef.current)
+    // كتابة واحدة في كل مرة وبآخر قائمة، فلا تعود نسخة أقدم فوق أحدث.
+    const write = async () => {
+      const list = queueRef.current
+      const files = list.flatMap((q) => q.attachments.map((a) => 'blob:' + a.id))
+      for (const key of files) await idb.retry(key)
+      let written = (await idb.set('outbox', list)) ? list : null
+      if (!written) {
+        // لا مساحة للجديد: نثبت ما كان محفوظًا بحاله الحالي.
+        const kept = list.filter((q) => onDisk.current.has(q.id))
+        if (await idb.set('outbox', kept)) written = kept
+        else if ([...onDisk.current].some((id) => !list.some((q) => q.id === id))) {
+          // نسخة قديمة فيها ما حُذف: نزيلها حتى لا يعود أو يُرسل لاحقًا.
+          await idb.del('outbox')
+          onDisk.current = new Set()
+          if (await idb.set('outbox', kept)) written = kept
+        }
+      }
+      if (written) onDisk.current = new Set(written.map((q) => q.id))
+      const lost = queueRef.current.filter(
+        (q) => !onDisk.current.has(q.id) || q.attachments.some((a) => idb.volatile('blob:' + a.id)),
+      )
+      unsavedRef.current = new Set(lost.map((q) => q.id))
+      setUnsaved(unsavedRef.current)
+      // لا تُعرض «محفوظة» قبل أن تُكتب فعلًا؛ وإلا ضاعت بإغلاق التطبيق في تلك اللحظة.
+      setQueue(queueRef.current)
+    }
+    return (writes.current = writes.current.then(write, write))
   }, [])
 
   /** يقرأ صندوق الإرسال وآخر هوية مرة واحدة قبل أي كتابة. */
@@ -78,6 +110,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       idb.get<string | null>('owner'),
     ]).then(async ([saved = [], owner = null]) => {
       const merged = [...saved, ...queueRef.current.filter((q) => !saved.some((s) => s.id === q.id))]
+      onDisk.current = new Set(saved.map((q) => q.id))
       queueRef.current = merged
       setQueue(merged)
       identityRef.current = owner
@@ -167,7 +200,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       return setLoadError('network')
     }
     await flush()
-  }, [gateway, apply, flush, hydrate, loseSession])
+    // ربما توفرت مساحة منذ آخر محاولة.
+    if (unsavedRef.current.size) await persist(queueRef.current)
+  }, [gateway, apply, flush, hydrate, loseSession, persist])
 
   useEffect(() => {
     void reload()
@@ -206,7 +241,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
         onSaved?.()
         await flush()
         const left = queueRef.current.find((q) => q.id === command.id)
-        return !left ? 'ok' : left.failed ? 'rejected' : 'queued'
+        if (!left) return 'ok'
+        if (left.failed) return 'rejected'
+        return unsavedRef.current.has(left.id) ? 'unsaved' : 'queued'
       }
       // الموافقات والإلغاء وغيرها لا تُؤجَّل: تنفيذها لاحقًا قد يخالف نية المستخدم.
       if (!navigator.onLine) return 'network'
@@ -270,7 +307,20 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     return () => clearInterval(timer)
   }, [awaiting, reload])
 
+  // المتصفح يسأل قبل الإغلاق أو التحديث ما دامت رسالة في الذاكرة وحدها، لأي حساب كانت.
+  const atRisk = queue.some((q) => unsaved.has(q.id))
+  useEffect(() => {
+    if (!atRisk) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [atRisk])
+
   const value: Store = {
+    unsaved,
     awaiting,
     gateway,
     data,

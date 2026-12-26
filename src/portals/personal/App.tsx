@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { CalendarDays, House, ListChecks, UserRound, WifiOff } from 'lucide-react'
 import { useStore } from './data/store'
 import type { Key } from './i18n'
+import { copyText } from './lib/device'
 import { go, match, useRoute } from './lib/router'
 import { Account, ACCOUNT_PAGES, AccountSub, DeleteAccount, type AccountPage } from './screens/Account'
 import { Calendar } from './screens/Calendar'
@@ -84,16 +85,31 @@ function screen(path: string) {
 
 /** رسائل كُتبت قبل الدخول: لا تُرسل لهذا الحساب إلا بموافقته. */
 function Unclaimed() {
-  const { t } = usePrefs()
-  const { unclaimed, claim, dropUnclaimed } = useStore()
+  const { t, toast } = usePrefs()
+  const { unclaimed, unsaved, claim, dropUnclaimed } = useStore()
   if (!unclaimed.length) return null
+  // غير المحفوظ يظهر كله مع زر النسخ، فلا مكان آخر يُقرأ منه.
+  const shown = unclaimed.filter((item, i) => i < 3 || unsaved.has(item.id))
   return (
     <div className="unclaimed" role="alert">
       <p>{t('unclaimedText', { n: unclaimed.length })}</p>
       <ul>
-        {unclaimed.slice(0, 3).map((item) => (
+        {shown.map((item) => (
           <li key={item.id} dir="auto">
             {item.text.slice(0, 80) || t('attach')}
+            {unsaved.has(item.id) && item.text && (
+              <>
+                {' '}
+                <button
+                  className="link"
+                  onClick={() =>
+                    void copyText(item.text).then((ok) => toast(ok ? 'copied' : 'errGeneric'))
+                  }
+                >
+                  {t('copy')}
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -104,6 +120,20 @@ function Unclaimed() {
         {t('unclaimedDrop')}
       </button>
     </div>
+  )
+}
+
+/** يعدّ ما يراه صاحب الجلسة فقط؛ رسائل غيره لا تُذكر له. */
+function UnsavedWarning() {
+  const { t } = usePrefs()
+  const { messages, unclaimed, unsaved } = useStore()
+  const seen = new Set([...messages, ...unclaimed].map((m) => m.id))
+  const n = [...unsaved].filter((id) => seen.has(id)).length
+  if (!n) return null
+  return (
+    <p className="offline unsaved-warning" role="alert">
+      {t('unsavedWarn', { n })}
+    </p>
   )
 }
 
@@ -172,6 +202,7 @@ export function App() {
             </button>
           </div>
         )}
+        <UnsavedWarning />
         <Unclaimed />
         {loadError === 'network' && !data && (
           <div className="offline" role="alert">

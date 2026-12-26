@@ -37,13 +37,15 @@ export function MessageView({ message }: { message: Message }) {
   const { t, fmt, toast } = usePrefs()
   const act = useAct()
   const [reporting, setReporting] = useState(false)
-  const { data, messages, retry, discard } = useStore()
+  const { data, messages, unsaved, retry, discard } = useStore()
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
   const long = message.text.length > LONG
   const text = long && !open ? message.text.slice(0, LONG) + '…' : message.text
   const replied = message.replyTo ? messages.find((m) => m.id === message.replyTo) : undefined
   const mine = message.from === 'me'
+  const volatile = mine && unsaved.has(message.id)
+  const copy = () => void copyText(message.text).then((ok) => toast(ok ? 'copied' : 'errGeneric'))
 
   return (
     <li className={'message ' + (mine ? 'mine' : 'theirs')} id={'m-' + message.id}>
@@ -83,14 +85,20 @@ export function MessageView({ message }: { message: Message }) {
       <div className="meta">
         <time dateTime={message.at}>{fmt.short(message.at)}</time>
         {message.channel === 'whatsapp' && <span>{t('viaWhatsApp')}</span>}
-        {message.delivery === 'queued' && (
+        {volatile && <span className="error">{t('notSaved')}</span>}
+        {message.delivery === 'queued' && !volatile && (
           <span className="queued">
             <Clock size={13} /> {t('queued')}
           </span>
         )}
-        {message.delivery === 'failed' ? (
+        {message.delivery === 'failed' || volatile ? (
           <>
-            <span className="error">{t('failed')}</span>
+            {message.delivery === 'failed' && <span className="error">{t('failed')}</span>}
+            {message.text && (
+              <button className="link" onClick={copy}>
+                <Copy size={14} /> {t('copy')}
+              </button>
+            )}
             <button className="link" onClick={() => void retry(message.id)}>
               <RotateCw size={14} /> {t('retry')}
             </button>
@@ -120,12 +128,7 @@ export function MessageView({ message }: { message: Message }) {
             >
               <Reply size={14} /> {t('reply')}
             </button>
-            <button
-              className="link"
-              onClick={() =>
-                void copyText(message.text).then((ok) => toast(ok ? 'copied' : 'errGeneric'))
-              }
-            >
+            <button className="link" onClick={copy}>
               <Copy size={14} /> {t('copy')}
             </button>
             <button

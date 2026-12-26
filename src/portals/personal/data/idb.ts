@@ -1,4 +1,4 @@
-/** تخزين محلي على الجهاز: IndexedDB، مع بديل في الذاكرة إذا منعه المتصفح. */
+/** تخزين محلي على الجهاز: IndexedDB، مع بديل في الذاكرة إذا منعه المتصفح أو امتلأ. */
 const memory = new Map<string, unknown>()
 let opening: Promise<IDBDatabase | null> | undefined
 
@@ -33,12 +33,20 @@ export const idb = {
     if (memory.has(key)) return memory.get(key) as T
     return run<T>('readonly', (s) => s.get(key)).catch(() => undefined)
   },
-  async set(key: string, value: unknown) {
-    memory.delete(key)
-    const ok = await run('readwrite', (s) => s.put(value, key))
-      .then(() => open())
-      .catch(() => null)
-    if (!ok) memory.set(key, value)
+  /** `true` فقط إذا كُتبت على الجهاز؛ وإلا فهي في ذاكرة الصفحة وتضيع بإغلاقها. */
+  async set(key: string, value: unknown): Promise<boolean> {
+    // تبقى مقروءة من الذاكرة حتى تنتهي الكتابة، فلا يجدها رفعٌ متزامن مفقودة.
+    memory.set(key, value)
+    const saved = await run('readwrite', (s) => s.put(value, key))
+      .then(async () => !!(await open()))
+      .catch(() => false)
+    if (saved && memory.get(key) === value) memory.delete(key)
+    return saved
+  },
+  volatile: (key: string) => memory.has(key),
+  /** يعيد محاولة كتابة ما بقي في الذاكرة وحدها. */
+  async retry(key: string) {
+    return !memory.has(key) || idb.set(key, memory.get(key))
   },
   async del(key: string) {
     memory.delete(key)
