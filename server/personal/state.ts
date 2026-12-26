@@ -1,0 +1,67 @@
+/** شكل ما يُحفظ لكل حساب. */
+import type {
+  Appointment,
+  Approval,
+  DeviceSession,
+  MemoryItem,
+  Message,
+  Notification,
+  Offer,
+  Preferences,
+  Reminder,
+  Request,
+  Result,
+} from '../../shared/contracts/personal/index.js'
+import type { Task } from '../intelligence/contracts/index.js'
+
+export type Profile = {
+  id: string
+  /** اسم حارس الهوية (بريد أو رقم) ليُنسى عند الحذف. */
+  identity: string
+  emailMasked?: string
+  phoneMasked?: string
+  name?: string
+  city?: string
+}
+export type Session = Omit<DeviceSession, 'current'> & { hash: string }
+export type Stored = Message
+export type State = {
+  revision: number
+  seq: number
+  sessions: Session[]
+  requests: Request[]
+  results: Result[]
+  offers: Offer[]
+  approvals: Approval[]
+  appointments: Appointment[]
+  reminders: Reminder[]
+  memory: MemoryItem[]
+  notifications: Notification[]
+  preferences: Preferences
+  /** أوامر نُفذت، حتى لا تُنفذ مرتين عند إعادة الإرسال. */
+  done: string[]
+  /** مهام محرك الذكاء، وكل مهمة تقابل طلبًا في التطبيق بالمعرّف نفسه. */
+  tasks: Task[]
+  language?: string
+  /** رسائل تنتظر رد المساعد. */
+  queue: Job[]
+}
+export type Job = { id: string; text: string; requestId?: string; attempts: number }
+
+export const emptyState = (): State => ({
+  revision: 0,
+  seq: 0,
+  sessions: [],
+  requests: [],
+  results: [],
+  offers: [],
+  approvals: [],
+  appointments: [],
+  reminders: [],
+  memory: [],
+  notifications: [],
+  preferences: { notifyChannel: 'app', mutedTypes: [], memoryEnabled: false },
+  done: [],
+  tasks: [],
+  queue: [],
+})

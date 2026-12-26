@@ -1,0 +1,223 @@
+/**
+ * خادم تطبيق تولاها للأفراد. Worker مستقل لا يخدم إلا:
+ *   /app/*  ·  /api/personal/*  ·  /.well-known/assetlinks.json
+ * لا يمس الموقع ولا بوابة الشركاء ولا خدمة واتساب.
+ */
+import { z } from 'zod'
+import { PersonalAccount } from './account.js'
+import { ask, empty, fail, json, random, sha256, type Env } from './env.js'
+import { PersonalGate } from './gate.js'
+import { canMail, sendCode } from './mail.js'
+
+export { PersonalAccount, PersonalGate }
+
+const API = '/api/personal'
+const COOKIE = 'tw_s'
+const hour = 3_600_000
+const emailSchema = z.object({
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  lang: z.string().max(8).default('ar'),
+})
+const verifySchema = z.object({
+  challengeId: z.string().regex(/^[\w-]{32}\.[\w-]{10,40}$/),
+  code: z.string().regex(/^\d{6}$/),
+})
+
+async function body<T>(request: Request, schema: z.ZodType<T>, limit = 64_000) {
+  const raw = await request.text()
+  if (raw.length > limit) return null
+  try {
+    const parsed = schema.safeParse(JSON.parse(raw))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
+const cookies = (request: Request) =>
+  new Map(
+    (request.headers.get('cookie') ?? '').split(';').map((pair) => {
+      const at = pair.indexOf('=')
+      return [pair.slice(0, at).trim(), pair.slice(at + 1).trim()] as const
+    }),
+  )
+const sessionCookie = (value: string, age = 90 * 86_400) =>
+  `${COOKIE}=${value}; Path=${API}; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`
+
+function session(request: Request) {
+  const [account, secret] = (cookies(request).get(COOKIE) ?? '').split('.')
+  return secret && /^[0-9a-f-]{36}$/.test(account) ? { account, secret } : null
+}
+
+function device(request: Request) {
+  const agent = request.headers.get('user-agent') ?? ''
+  return (
+    ['Android', 'iPhone', 'iPad', 'Windows', 'Mac', 'Linux'].find((name) => agent.includes(name)) ??
+    'متصفح'
+  )
+}
+
+const ip = async (request: Request) =>
+  (await sha256('ip:' + (request.headers.get('cf-connecting-ip') ?? 'local'))).slice(0, 32)
+
+async function allowed(env: Env, request: Request, bucket: string, max: number, window = hour) {
+  const key = bucket + ':' + (await ip(request))
+  return (await ask<{ ok: boolean }>(env.GATES, key, 'take', { max, window })).ok
+}
+
+/** يفتح جلسة للحساب ويعيد الكوكي. */
+async function open(env: Env, request: Request, details: Record<string, unknown>) {
+  const opened = await ask<{ secret: string; account: unknown }>(
+    env.ACCOUNTS,
+    String(details.account),
+    'open',
+    { ...details, device: device(request) },
+  )
+  return {
+    account: opened.account,
+    cookie: sessionCookie(details.account + '.' + opened.secret),
+  }
+}
+
+const mask = (email: string) => {
+  const [name, domain] = email.split('@')
+  return name.slice(0, 2) + '•••@' + domain
+}
+
+async function startEmail(env: Env, request: Request) {
+  const input = await body(request, emailSchema)
+  if (!input) return fail(400, 'invalid')
+  const { email, lang } = input
+  const review = env.REVIEW_EMAIL?.trim().toLowerCase()
+  const reviewer = email === review && /^\d{6}$/.test(env.REVIEW_CODE ?? '')
+  if (!reviewer && !canMail(env)) return fail(422, 'email_unavailable')
+  if (!(await allowed(env, request, 'start', 20))) return fail(429, 'throttled')
+
+  const hashed = (await sha256('email:' + email)).slice(0, 32)
+  const code = reviewer ? env.REVIEW_CODE! : sixDigits()
+  const issued = await ask<{
+    ok: boolean
+    challengeId: string
+    expiresAt: string
+    resendAt: string
+  }>(env.GATES, 'email:' + hashed, 'code.issue', {
+    code,
+    prefix: hashed,
+    perHour: reviewer ? 20 : 5,
+  })
+  if (!issued.ok) return fail(429, 'throttled')
+  if (!reviewer && !(await sendCode(env, email, code, lang))) {
+    await ask(env.GATES, 'email:' + hashed, 'code.revoke', { challengeId: issued.challengeId })
+    return fail(422, 'email_unavailable')
+  }
+  // يُحفظ العنوان مقنّعًا فقط، لمدة صلاحية الرمز.
+  await ask(env.GATES, 'challenge:' + issued.challengeId, 'record.put', {
+    value: { emailMasked: mask(email) },
+    ttl: 11 * 60_000,
+  })
+  return json({
+    challengeId: issued.challengeId,
+    expiresAt: issued.expiresAt,
+    resendAt: issued.resendAt,
+  })
+}
+
+function sixDigits() {
+  const value = new Uint32Array(1)
+  do crypto.getRandomValues(value)
+  while (value[0] >= 4_294_000_000)
+  return String(value[0] % 1_000_000).padStart(6, '0')
+}
+
+async function verifyEmail(env: Env, request: Request) {
+  const input = await body(request, verifySchema)
+  if (!input) return fail(400, 'invalid')
+  if (!(await allowed(env, request, 'verify', 60))) return fail(429, 'throttled')
+  const identity = 'email:' + input.challengeId.split('.')[0]
+  const checked = await ask<{ state: string; account: string; attemptsLeft?: number }>(
+    env.GATES,
+    identity,
+    'code.check',
+    input,
+  )
+  if (checked.state === 'expired') return fail(410, 'expired')
+  if (checked.state === 'locked') return fail(429, 'locked')
+  if (checked.state !== 'verified') return fail(400, 'invalid', { attemptsLeft: checked.attemptsLeft })
+  const record = await ask<{ value: { emailMasked: string } | null }>(
+    env.GATES,
+    'challenge:' + input.challengeId,
+    'record.get',
+  )
+  const opened = await open(env, request, {
+    account: checked.account,
+    identity,
+    emailMasked: record.value?.emailMasked,
+  })
+  return json({ account: opened.account }, 200, { 'set-cookie': opened.cookie })
+}
+
+/** طلب يُنفَّذ داخل حساب صاحب الجلسة. */
+async function inAccount(env: Env, request: Request, op: string, extra: object = {}) {
+  const who = session(request)
+  if (!who) return fail(401, 'auth')
+  return env.ACCOUNTS.get(env.ACCOUNTS.idFromName(who.account)).fetch(
+    new Request('https://do/' + op, {
+      method: 'POST',
+      body: JSON.stringify({ ...extra, secret: who.secret }),
+    }),
+  )
+}
+
+async function api(env: Env, request: Request, path: string): Promise<Response> {
+  const method = request.method
+  if (method !== 'GET') {
+    // لا CORS: ترويسة خاصة لا يرسلها أصل آخر دون إذن، ومطابقة الأصل إن وُجد.
+    const origin = request.headers.get('origin')
+    if (
+      request.headers.get('x-tawallaha-client') !== 'personal' ||
+      (origin && origin !== new URL(request.url).origin)
+    )
+      return fail(403, 'forbidden')
+  }
+  const route = method + ' ' + path
+  switch (route) {
+    case 'GET /health':
+      return json({
+        ok: true,
+        email: canMail(env),
+        ai: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL),
+        whatsapp: Boolean(env.WA_LINK_SECRET && env.WA_NUMBER),
+        providers: Boolean(env.PROVIDER_SECRET),
+      })
+    case 'POST /auth/email/start':
+      return startEmail(env, request)
+    case 'POST /auth/email/verify':
+      return verifyEmail(env, request)
+    case 'GET /snapshot':
+      return inAccount(env, request, 'snapshot')
+    case 'DELETE /session':
+    case 'DELETE /account': {
+      const done = await inAccount(env, request, path === '/session' ? 'logout' : 'destroy')
+      if (!done.ok && done.status !== 401) return done
+      return empty({ 'set-cookie': sessionCookie('', 0) })
+    }
+  }
+  return fail(404, 'unknown')
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url)
+    try {
+      if (url.pathname.startsWith(API + '/'))
+        return await api(env, request, url.pathname.slice(API.length))
+      return fail(404, 'unknown')
+    } catch (error) {
+      // اسم الخطأ فقط: الرسائل قد تحمل بيانات المستخدم.
+      console.error('personal_api_error', (error as Error).name)
+      return fail(500, 'server')
+    }
+  },
+}
+
+export { random }

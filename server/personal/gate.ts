@@ -1,0 +1,138 @@
+/**
+ * حارس صغير لكل مفتاح: رموز البريد، حدود الطلبات، ربط الأرقام، وصندوق البلاغات.
+ * كل نسخة منه تعالج طلباتها بالتسلسل، فلا يُستهلك رمز مرتين ولا يُتجاوز حد بطلبين متزامنين.
+ */
+import { json, random, same, sha256, type DoState } from './env.js'
+
+const minute = 60_000
+const hour = 60 * minute
+export const CODE_TTL = 10 * minute
+export const RESEND_AFTER = minute
+export const ATTEMPTS = 5
+
+type Challenge = { id: string; hash: string; expires: number; attempts: number; dead?: boolean }
+type Identity = { challenge?: Challenge; sends?: number[]; account?: string }
+export type Report = { account: string; at: string; type: 'report' | 'rating'; detail: unknown }
+
+export class PersonalGate {
+  constructor(private state: DoState) {}
+
+  async fetch(request: Request) {
+    const op = new URL(request.url).pathname.slice(1)
+    const body = (await request.json()) as any
+    const db = this.state.storage
+    const now = Date.now()
+    switch (op) {
+      case 'take': {
+        const recent = ((await db.get<number[]>('hits')) ?? []).filter((t) => t > now - body.window)
+        if (recent.length >= body.max) return json({ ok: false })
+        await db.put('hits', [...recent, now])
+        await this.expire(body.window)
+        return json({ ok: true })
+      }
+      /** يصدر رمزًا جديدًا ويلغي السابق. */
+      case 'code.issue': {
+        const identity = (await db.get<Identity>('identity')) ?? {}
+        const sends = (identity.sends ?? []).filter((t) => t > now - hour)
+        const last = sends.at(-1)
+        if ((last && now - last < RESEND_AFTER) || sends.length >= body.perHour)
+          return json({ ok: false })
+        const id = body.prefix + '.' + random(16)
+        const expires = now + CODE_TTL
+        await db.put('identity', {
+          ...identity,
+          sends: [...sends, now],
+          challenge: { id, hash: await sha256(id + ':' + body.code), expires, attempts: 0 },
+        } satisfies Identity)
+        return json({
+          ok: true,
+          challengeId: id,
+          expiresAt: new Date(expires).toISOString(),
+          resendAt: new Date(now + RESEND_AFTER).toISOString(),
+        })
+      }
+      /** يُلغي إصدارًا لم يصل بريده، حتى لا يُحتسب على المستخدم. */
+      case 'code.revoke': {
+        const identity = (await db.get<Identity>('identity')) ?? {}
+        if (identity.challenge?.id !== body.challengeId) return json({})
+        await db.put('identity', {
+          ...identity,
+          sends: identity.sends?.slice(0, -1),
+          challenge: undefined,
+        })
+        return json({})
+      }
+      case 'code.check': {
+        const identity = (await db.get<Identity>('identity')) ?? {}
+        const challenge = identity.challenge
+        if (!challenge || challenge.id !== body.challengeId || challenge.expires <= now)
+          return json({ state: 'expired' })
+        if (challenge.attempts >= ATTEMPTS) return json({ state: 'locked' })
+        if (challenge.dead) return json({ state: 'expired' })
+        if (!same(challenge.hash, await sha256(challenge.id + ':' + body.code))) {
+          challenge.attempts++
+          await db.put('identity', identity)
+          return json(
+            challenge.attempts >= ATTEMPTS
+              ? { state: 'locked' }
+              : { state: 'invalid', attemptsLeft: ATTEMPTS - challenge.attempts },
+          )
+        }
+        challenge.dead = true
+        identity.account ??= crypto.randomUUID()
+        await db.put('identity', identity)
+        return json({ state: 'verified', account: identity.account })
+      }
+      /** يعطي رقم الجوال المؤكد حسابه، أو ينشئه. */
+      case 'account': {
+        const identity = (await db.get<Identity>('identity')) ?? {}
+        identity.account ??= crypto.randomUUID()
+        await db.put('identity', identity)
+        return json({ account: identity.account })
+      }
+      /** عند حذف الحساب: لا يبقى ما يربط البريد أو الرقم به. */
+      case 'forget': {
+        await db.deleteAll()
+        return json({})
+      }
+      case 'record.put': {
+        await db.put('record', { value: body.value, expires: now + body.ttl })
+        await this.expire(body.ttl)
+        return json({})
+      }
+      case 'record.get': {
+        const record = await db.get<{ value: unknown; expires: number }>('record')
+        return json({ value: record && record.expires > now ? record.value : null })
+      }
+      case 'record.delete': {
+        await db.delete('record')
+        return json({})
+      }
+      case 'inbox.add': {
+        const list = (await db.get<Report[]>('inbox')) ?? []
+        await db.put('inbox', [...list, body as Report].slice(-500))
+        return json({})
+      }
+      case 'inbox.list':
+        return json({ items: (await db.get<Report[]>('inbox')) ?? [] })
+      case 'inbox.forget': {
+        const list = (await db.get<Report[]>('inbox')) ?? []
+        await db.put(
+          'inbox',
+          list.filter((r) => r.account !== body.account),
+        )
+        return json({})
+      }
+    }
+    return json({ error: 'unknown' }, 404)
+  }
+
+  /** ما له عمر (حدود، سجلات مؤقتة) يُمحى بعده. هويات البريد لا منبه لها فتبقى. */
+  private async expire(ttl: number) {
+    await this.state.storage.setAlarm(Date.now() + ttl + minute)
+  }
+
+  async alarm() {
+    if (!(await this.state.storage.get('identity'))) await this.state.storage.deleteAll()
+  }
+}
