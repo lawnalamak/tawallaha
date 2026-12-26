@@ -27,7 +27,9 @@ const rows = (file: string) =>
 const providerFor =
   process.env['INTELLIGENCE_EVAL_VENDOR'] === 'openai' ? openaiProvider : anthropicProvider
 
-const scenarios = [...rows('dev.txt'), ...rows('context.txt')]
+const scenarios = process.argv.includes('--heldout')
+  ? rows('heldout.txt')
+  : [...rows('dev.txt'), ...rows('context.txt')]
 const apiKey = process.env['INTELLIGENCE_EVAL_KEY']
 const model = process.env['INTELLIGENCE_EVAL_MODEL']
 
