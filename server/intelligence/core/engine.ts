@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { applyTaskOps } from '../context/tasks.js'
+import { applyTaskOps, sameOpenTask } from '../context/tasks.js'
 import {
   inputSchema,
   modelOutputSchema,
@@ -19,7 +19,7 @@ import {
   unprovenText,
 } from '../quality/cancellation.js'
 import { checkReply, gateActions } from '../quality/guard.js'
-import { unclearCancel, whichText } from '../quality/target.js'
+import { unclearCancel, unclearUpdate, whichChangeText, whichText } from '../quality/target.js'
 
 export interface EngineOptions {
   provider: ModelProvider
@@ -95,13 +95,29 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
   // Decided before any state changes: a cancel the words do not support is not applied.
   const chosen = output.taskOps.flatMap((op) => (op.op === 'cancel' ? [op.taskId] : []))
   const unclear = unclearCancel(input.message, open, chosen)
-  const taskOps = unclear ? output.taskOps.filter((op) => op.op !== 'cancel') : output.taskOps
+  // A "create" that repeats an open goal with other details is a change to that request.
+  const changedBy = (op: ModelOutput['taskOps'][number]) => {
+    if (op.op === 'update') return [op.taskId]
+    const same = op.op === 'create' ? sameOpenTask(open, op.goal) : undefined
+    const differs =
+      same &&
+      Object.entries(op.op === 'create' ? op.constraints : {}).some(
+        ([key, value]) => same.constraints[key] !== value,
+      )
+    return differs ? [same.id] : []
+  }
+  const updates = output.taskOps.flatMap(changedBy)
+  const misaimed = unclearUpdate(input.message, input.history, open, updates)
+  const taskOps = output.taskOps.filter(
+    (op) => !(unclear && op.op === 'cancel') && !(misaimed && changedBy(op).length),
+  )
   const state = applyTaskOps(input.tasks, taskOps, input.userId, input.now, newId)
   const gated = gateActions(output, input)
   const { taskOps: _, actions: __, ...rest } = output
   // The engine executes nothing: only the host's execution result can back a cancellation.
   const claimed =
     !unclear &&
+    !misaimed &&
     claimsCancellation(output.reply, {
       message: input.message,
       history: input.history.filter((h) => h.role === 'user').map((h) => h.text),
@@ -117,6 +133,14 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
   return {
     ...rest,
     ...(claimed ? { reply: correction } : {}),
+    ...(misaimed
+      ? {
+          reply: whichChangeText(
+            output.language,
+            open.map((t) => t.goal),
+          ),
+        }
+      : {}),
     ...(unclear
       ? {
           reply: whichText(
@@ -126,12 +150,15 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
         }
       : {}),
     tasks: state.tasks,
-    actions: gated.actions.map((a) => ({ ...a, taskRef: state.refs.get(a.taskRef) ?? a.taskRef })),
+    actions: gated.actions
+      .filter((a) => !(misaimed && updates.includes(a.taskRef)))
+      .map((a) => ({ ...a, taskRef: state.refs.get(a.taskRef) ?? a.taskRef })),
     violations: [
       ...state.violations,
       ...gated.violations,
       ...(claimed && !proof ? ['unbacked_cancellation'] : []),
       ...(unclear ? ['unclear_cancel_target'] : []),
+      ...(misaimed ? ['unclear_update_target'] : []),
     ],
     degraded: false,
     promptVersion: PROMPT_VERSION,

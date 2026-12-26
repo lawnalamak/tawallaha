@@ -68,3 +68,38 @@ Limits:
 - Only `cancel` is checked. A wrong `update` target is not detected.
 - Existing routing, unchanged: a message containing «الشقة» that also asks for a quote is routed to
   property search instead of the quote preview.
+
+## TA-06: a change reaches only the request the words support (2026-12-27)
+
+Reproduced: «غيّر ميزانية الشقة إلى ٣٠ ألف» with the model choosing `update` for the technician
+changed the technician. It happened in the engine and on the WhatsApp path, in all five languages.
+
+Now (`unclearUpdate` in `server/intelligence/quality/target.ts`, used by both paths): before state
+changes, every updated request must be supported by the message — its name, a short synonym list in
+Arabic, English, Urdu, Hindi and Bengali, a clear place («الأول», "the second one"), «الكل»/"both",
+the only open request, or our own unanswered question about one request. If any choice is not
+supported, no update from that answer is applied, its actions are dropped, and the customer is asked
+which request, in their language. A `create` that repeats an open goal with other details counts as
+a change. `applyTaskOps` now also ignores `update` and `cancel` for done or cancelled requests.
+When the model fails, nothing changes and «غيّر ميزانية…» (and the Urdu, Hindi and Bengali forms)
+gets the "nothing was changed" reply.
+
+Routing: a message asking for work on a property (maintenance, cleaning, plumbing, a quote) is no
+longer turned into a property search because it mentions «الشقة».
+
+Local results, mocked model only (`server/wa-update.test.ts`, 15 tests): project tests 191/191,
+intelligence tests 18/18, typecheck, format and `wrangler deploy --dry-run` passed. Of the 17
+`update` scenarios in the development set, 16 are accepted and one is asked about («خلها دورين مو
+أرضي»: only the meaning of floors points at the apartment). The held-out set was not used. One
+context test had the model change both requests for «عدل الأول وبس»; its message now names both, so
+it still measures a change to the second request.
+
+Limits:
+
+- Word-based. A right choice that the words only imply (floors, rooms, a colour) is asked about.
+- Urdu, Hindi and Bengali were written and tested by the model that wrote the code; no native
+  speaker has reviewed them. Cancel verbs are still Arabic and English only.
+- Romanised Urdu, Hindi and Bengali are not matched against non-Latin goals and get an English
+  question.
+- Only which request changes is checked, not whether the new value is what the customer said.
+- No paid model run, nothing sent, nothing deployed or merged.

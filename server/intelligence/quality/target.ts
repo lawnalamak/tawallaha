@@ -9,6 +9,9 @@ type Request = { id: string; goal: string }
 const fold = (text: string) =>
   plain(text)
     .toLowerCase()
+    // Dots under Hindi and Bengali letters are typed inconsistently
+    .replace(/[\u093c\u09bc]/g, '')
+    .replace(/اے ?سی/g, 'ac')
     .replace(/’/g, "'")
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
@@ -30,11 +33,13 @@ const negated = new RegExp(
 // A clause ends at punctuation, at a word that sets something aside, or where another ask starts
 const boundary = new RegExp(
   [
-    `[.,،؛;!?؟\\n]`,
+    `[.,،؛;!?؟۔।\\n]`,
     `(?=\\s(?:و)?(?:خل|خلي|خله|خلها|ابق|ابقي|بس|لكن|ليس|الا|ما عدا|لا)(?![\\p{L}]))`,
     `(?=\\s(?:و)?مو(?! (?:لازم|محتاج))(?![\\p{L}]))`,
     `(?=\\sو(?:ابي|ابغي|ابغا|اريد|دور|ابحث|اضف|${arabicVerb})(?![\\p{L}]))`,
+    `(?=\\sو(?:غير|عدل|بدل)(?![\\p{L}]))`,
     `(?=\\s(?:but|except|keep|not)\\b)`,
+    `(?=\\sand (?:change|update|make|set)\\b)`,
     `(?=\\sand (?:cancel|remove|drop|i need|i want|find|add|get|book|look)\\b)`,
   ].join('|'),
   'u',
@@ -48,29 +53,41 @@ const filler = new Set(
     'خلاص الان الحين بس شكرا يعطيك العافيه فضلك تكفي ايه اي نعم يا اوكي تمام لا ما عاد شي شيء ممكن ' +
     'تقدر حق حقي تبع انا ' +
     'the for in at to on of my an it this that one please thanks thank you now just ok okay and can ' +
-    'could would we no anymore request order booking'
-  ).split(' '),
+    'could would we no anymore request order booking ' +
+    // Urdu, Hindi and Bengali particles, which goals and messages share
+    'کا کی کے کو میں سے پر والا والی کر دو دیں ہزار का की के को में से पर वाला वाली कर दो दें हज़ार हजार ' +
+    'এর এই ওই করে দাও দিন হাজার'
+  )
+    .replace(/[\u093c\u09bc]/g, '')
+    .split(' '),
 )
 const everything = new Set('كل كلها كلهم طلبين طلبات اثنين ثنتين both all everything'.split(' '))
-// Places in the listed order, in folded letters. -1 is the last one.
-const places: Record<string, number> = {
-  اول: 0,
-  اولي: 0,
-  first: 0,
-  ثاني: 1,
-  ثانيه: 1,
-  تاني: 1,
-  second: 1,
-  ثالث: 2,
-  ثالثه: 2,
-  third: 2,
-  اخير: -1,
-  اخيره: -1,
-  last: -1,
+const list = (text: string) => fold(text).split(' ')
+
+// Places in the listed order; the last group is the last one.
+const ordinals = [
+  'اول اولي first پہلی पहला पहली প্রথম',
+  'ثاني ثانيه تاني second دوسری दूसरा दूसरी দ্বিতীয়',
+  'ثالث ثالثه third تیسری तीसरा तीसरी তৃতীয়',
+  'اخير اخيره last',
+].map(list)
+function place(word: string) {
+  const at = ordinals.findIndex((group) => group.includes(word))
+  return at < 0 ? undefined : at === 3 ? -1 : at
 }
+// Everyday names for one kind of request, so a goal saved as «شقة» answers to "apartment".
+const alike = [
+  'شقه apartment flat ايجار rent سكن اپارٹمنٹ فلیٹ کرایہ अपार्टमेंट फ्लैट किराया किराए অ্যাপার্টমেন্ট ফ্ল্যাট ভাড়া',
+  'مكيف تكييف ac एसी এসি',
+  'فني technician صيانه maintenance ٹیکنیشن मिस्त्री टेक्नीशियन तकनीशियन টেকনিশিয়ান মিস্ত্রি',
+  'سباك سباكه plumber plumbing پلمبر प्लंबर प्लम्बर প্লাম্বার',
+  'كهربائي كهرباء electrician الیکٹریشن इलेक्ट्रीशियन ইলেকট্রিশিয়ান',
+  'سياره car گاڑی कार गाड़ी গাড়ি',
+  'سطحه tow',
+].map(list)
 const prepositions = new Set('في من علي عن مع in for at near to on of'.split(' '))
 
-const tokens = (text: string) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const tokens = (text: string) => text.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
 const words = (list: string[]) =>
   list
     .map((word) => word.replace(/^(?:و|ف|ب)?(?:ال|لل)/, ''))
@@ -81,7 +98,10 @@ const forms = (word: string) => [
   word.replace(/(?:تي|تك|تنا)$/, 'ه'),
   word.replace(/(?:ي|ك|ها|نا)$/, ''),
   word.replace(/s$/, ''),
+  word.replace(/(?:ের|টার|টির|টা|টি|কে|র)$/, ''),
 ]
+const meanings = (word: string) =>
+  forms(word).flatMap((form) => alike.find((group) => group.includes(form)) ?? [form])
 
 /**
  * A word of its own decides first. Otherwise «الأول» or "the second" counts among the requests the
@@ -94,37 +114,25 @@ function pointed(asked: string[], requests: readonly Request[]) {
     const own = words(tokens(fold(goal)))
     return asked.some((word) => meanings(word).some((f) => own.includes(f)))
   })
-  const list = fits.length ? fits : requests
+  const among = fits.length ? fits : requests
   const found = asked.flatMap((word) => {
-    const place = places[word]
-    const hit = place === undefined ? undefined : list.at(place)
+    const at = place(word)
+    const hit = at === undefined ? undefined : among.at(at)
     return hit ? [hit.id] : []
   })
   return new Set(found)
 }
 
-// Everyday names for one kind of request, so a goal saved as «شقة» answers to "apartment".
-const alike = [
-  'شقه apartment flat ايجار rent سكن',
-  'مكيف تكييف ac',
-  'فني technician صيانه maintenance',
-  'سباك سباكه plumber plumbing',
-  'كهربائي كهرباء electrician',
-  'سياره car',
-  'سطحه tow',
-].map((group) => group.split(' '))
-
-const meanings = (word: string) =>
-  forms(word).flatMap((form) => alike.find((group) => group.includes(form)) ?? [form])
+// The head of a goal names the thing; the rest only describes it («شقة للإيجار بالرياض»).
+function parts({ id, goal }: Request) {
+  const all = tokens(fold(goal))
+  const cut = all.findIndex((t, i) => i > 0 && (prepositions.has(t) || /^(?:بال|لل)/.test(t)))
+  return { id, head: words(cut < 0 ? all : all.slice(0, cut)), all: words(all) }
+}
 
 /** Requests identified by a word no other request shares. Words naming the thing come first. */
 function named(asked: string[], requests: readonly Request[]) {
-  const parsed = requests.map(({ id, goal }) => {
-    const all = tokens(fold(goal))
-    // «شقة للإيجار بالرياض»: what follows a preposition only describes the request
-    const cut = all.findIndex((t, i) => i > 0 && (prepositions.has(t) || /^(?:بال|لل)/.test(t)))
-    return { id, head: words(cut < 0 ? all : all.slice(0, cut)), all: words(all) }
-  })
+  const parsed = requests.map(parts)
   for (const part of ['head', 'all'] as const) {
     const found = new Set<string>()
     for (const word of asked) {
@@ -167,6 +175,165 @@ export function unclearCancel(
   if (wanted.length && !asked.length && open.length === 1) allowed.add(open[0]!.id)
   for (const id of pointed(kept, open)) allowed.delete(id)
   return targets.some((id) => !allowed.has(id))
+}
+
+// A change leaves these as they are: "not the technician", «خل الفني زي ما هو».
+const leftAsIs = new RegExp(
+  [
+    `(?<![\\p{L}])(?:لا|ما|لن)(?: (?:ابي|ابغي|ابغا|ودي))? ت?(?:غير|عدل|بدل|تلمس)`,
+    `\\b(?:don't|do not|not|never)(?: want to| need to)? (?:change|touch|update|modify)\\b`,
+    `^\\s*(?:و)?(?:مو|ليس|ما عدا|الا|لا|not|except)(?![\\p{L}])`,
+    `(?:زي ما|مثل ما|كما) هو|علي حاله|\\bas is\\b|\\bunchanged\\b`,
+    `(?<![\\p{L}\\p{M}])(?:${list('مت نہیں मत नहीं না যেমন जैसा ویسا वैसा').join('|')})(?![\\p{L}\\p{M}])`,
+  ].join('|'),
+  'u',
+)
+// A place counts only when it clearly points at a request: «الأول», "the second one".
+const reference = new RegExp(
+  [
+    `(?<![\\p{L}])و?ال(اول|اولي|ثاني|ثانيه|تاني|ثالث|ثالثه|اخير|اخيره)(?![\\p{L}])`,
+    `\\bthe (first|second|third|last)(?= (?:one|request)\\b)`,
+    `(${list('پہلی دوسری تیسری').join('|')})(?= درخواست)`,
+    `(${list('पहला पहली दूसरा दूसरी तीसरा तीसरी').join('|')})(?= (?:अनुरोध|वाला|वाली))`,
+    `(${list('প্রথম দ্বিতীয় তৃতীয়').join('|')})(?= ?(?:অনুরোধ|টা|টি))`,
+  ].join('|'),
+  'gu',
+)
+const allOfThem =
+  /(?<![\p{L}\p{M}])(?:الكل|كلها|كلهم|الطلبين|الاثنين|both|all of them|all requests|دونوں|दोनों|দুটোই|উভয়)(?![\p{L}\p{M}])/u
+
+const when = new Set(list('اليوم يوم بكره بكرا غدا today tomorrow tonight آج کل आज कल আজ কাল'))
+
+/** The requests the words are about. `shared` holds those a word fits without picking one. */
+function subjects(text: string, open: readonly Request[]) {
+  // When the work is wanted does not say which request is meant
+  const asked = words(tokens(text)).filter((word) => !when.has(word))
+  const parsed = open.map(parts)
+  const hits = asked.map((word) => ({
+    word,
+    fits: parsed.filter((r) => meanings(word).some((f) => r.head.includes(f))),
+  }))
+  const ids = new Set(hits.filter((h) => h.fits.length === 1).map((h) => h.fits[0]!.id))
+  let shared: typeof parsed = []
+  for (const { word, fits } of hits) {
+    if (fits.length < 2 || fits.some((r) => ids.has(r.id))) continue
+    // Another word may settle it («فني الرياض»), or else the word the goal starts with
+    let left = fits.filter((r) =>
+      asked.some((w) => w !== word && meanings(w).some((f) => r.all.includes(f))),
+    )
+    if (left.length !== 1) left = fits.filter((r) => meanings(word).includes(r.head[0]!))
+    if (left.length === 1) ids.add(left[0]!.id)
+    else shared = fits
+  }
+  // Places only count when the names did not already settle it
+  if (!ids.size || shared.length) {
+    const among = shared.length ? shared : parsed
+    for (const match of text.matchAll(reference)) {
+      const hit = among.at(place(match.slice(1).find(Boolean)!)!)
+      if (!hit) continue
+      ids.add(hit.id)
+      shared = []
+    }
+  }
+  // A kind of request that no open goal mentions points somewhere else
+  const elsewhere = asked.some(
+    (word) =>
+      forms(word).some((f) => alike.some((group) => group.includes(f))) &&
+      !parsed.some((r) => meanings(word).some((f) => r.all.includes(f))),
+  )
+  return { ids, ambiguous: shared.length > 0, elsewhere }
+}
+
+type Said = { role: 'user' | 'assistant'; text: string }
+
+/** The one request an unanswered question of ours is about, if there is exactly one. */
+function followUp(history: readonly Said[], open: readonly Request[]) {
+  const last = history.at(-1)
+  if (last?.role !== 'assistant' || !/[?؟]/.test(last.text)) return
+  let { ids } = subjects(fold(last.text), open)
+  if (!ids.size) {
+    const before = [...history].reverse().find((turn) => turn.role === 'user')
+    ids = subjects(fold(before?.text ?? ''), open).ids
+  }
+  return ids.size === 1 ? [...ids][0] : undefined
+}
+
+/** True when the words, or the question they answer, do not support every chosen change. */
+export function unclearUpdate(
+  message: string,
+  history: readonly Said[],
+  open: readonly Request[],
+  chosen: readonly string[],
+): boolean {
+  if (!chosen.length) return false
+  // Unknown, closed or repeated ids are never changed
+  if (chosen.some((id) => open.filter((r) => r.id === id).length !== 1)) return true
+  const asked: string[] = []
+  const kept: string[] = []
+  for (const clause of fold(message).split(boundary)) {
+    if (leftAsIs.test(clause) || negated.test(clause)) kept.push(clause)
+    else if (!clause.match(verb)) asked.push(clause) // a clause that cancels is not about changes
+  }
+  const text = asked.join(' , ')
+  if (allOfThem.test(text)) return false
+  const { ids, ambiguous, elsewhere } = subjects(text, open)
+  if (ambiguous) return true
+  const excluded = subjects(kept.join(' , '), open).ids
+  if (chosen.some((id) => excluded.has(id) && !ids.has(id))) return true
+  const targets = new Set(chosen)
+  // Every request named must be the one changed, and no other
+  if (ids.size) return targets.size !== ids.size || chosen.some((id) => !ids.has(id))
+  if (elsewhere) return true
+  if (open.length === 1) return false
+  const subject = followUp(history, open)
+  return chosen.some((id) => id !== subject)
+}
+
+const changeCopy = {
+  ar: {
+    ask: 'ما عدلت أي طلب لأن المقصود بالتعديل غير واضح. أي طلب تقصد: {names}؟ اكتب اسمه مع التغيير.',
+    or: ' أو ',
+    none: 'ما عندي طلب مفتوح أعدله.',
+    saved: 'وسجلت: ',
+  },
+  en: {
+    ask: 'I have not changed any request because it is unclear which one you meant. Which request should I change: {names}? Send its name with the change.',
+    or: ' or ',
+    none: 'There is no open request for me to change.',
+    saved: 'Also saved: ',
+  },
+  ur: {
+    ask: 'میں نے کوئی درخواست تبدیل نہیں کی کیونکہ واضح نہیں کہ آپ کی مراد کون سی ہے۔ کون سی درخواست بدلوں: {names}؟ اس کا نام تبدیلی کے ساتھ لکھیں۔',
+    or: ' یا ',
+    none: 'تبدیل کرنے کے لیے کوئی کھلی درخواست نہیں ہے۔',
+    saved: 'محفوظ بھی کر لیا: ',
+  },
+  hi: {
+    ask: 'मैंने कुछ नहीं बदला, क्योंकि साफ़ नहीं है कि आपका मतलब किस अनुरोध से है: {names}? बदलाव के साथ उसका नाम लिखें।',
+    or: ' या ',
+    none: 'बदलने के लिए कोई खुला अनुरोध नहीं है।',
+    saved: 'यह भी सहेज लिया: ',
+  },
+  bn: {
+    ask: 'আমি কিছু বদলাইনি, কারণ আপনি কোন অনুরোধ বোঝাচ্ছেন তা স্পষ্ট নয়: {names}? পরিবর্তনের সঙ্গে তার নাম লিখুন।',
+    or: ' নাকি ',
+    none: 'বদলানোর মতো কোনো খোলা অনুরোধ নেই।',
+    saved: 'এটিও সংরক্ষণ করেছি: ',
+  },
+}
+
+export function whichChangeText(language: string, goals: string[], added: string[] = []) {
+  const [base = '', script] = language.toLowerCase().split('-')
+  // Romanised Hindi, Urdu and Bengali readers get English rather than a script they did not use
+  const key = script === 'latn' || !(base in changeCopy) ? 'en' : (base as keyof typeof changeCopy)
+  const copy = changeCopy[key]
+  const quoted = (goal: string) => (key === 'en' ? '“' + goal + '”' : '«' + goal + '»')
+  return [
+    goals.length ? copy.ask.replace('{names}', () => goals.map(quoted).join(copy.or)) : copy.none,
+    added.length ? copy.saved + added.map(quoted).join(copy.or === ' or ' ? ', ' : '، ') : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 export function whichText(arabic: boolean, goals: string[]) {

@@ -9,7 +9,7 @@ import {
   confirmedText,
   unprovenText,
 } from '../intelligence/quality/cancellation.js'
-import { whichText } from '../intelligence/quality/target.js'
+import { whichChangeText, whichText } from '../intelligence/quality/target.js'
 import type { Evidence, Task } from '../intelligence/contracts/index.js'
 import { z } from 'zod'
 
@@ -301,6 +301,10 @@ export async function findProviders(
   return label + '\nhttps://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query)
 }
 
+// «صيانة الشقة» asks for work at a property; only looking for the property itself is a search.
+const propertyService =
+  /(?<![\p{L}])(?:و|ف)?(?:ب|ل)?(?:ال|ل)?(?:صيان[ةه]|تنظيف|نظاف[ةه]|[إا]صلاح|تصليح|ترميم|تشطيب|دهان|تركيب|تسريب|سباك[ةه]?|كهربائي|فني|مكافح[ةه])(?![\p{L}])|عرض سعر|\b(?:maintenance|cleaning|cleaners?|repairs?|plumb(?:er|ing)|electrician|technician|paint(?:er|ing)|install(?:ation)?|quote)\b/iu
+
 const understandingRules = `Host contract. You also fill "route", which the application executes; follow every rule below for it.
 "reply" must equal route.reply, or a short acknowledgement when route.reply is empty. Leave "claims" and "actions" empty.
 Create one task per separate need, ordered so the first is the one route handles. Update or cancel existing tasks on follow-ups instead of creating duplicates.
@@ -398,6 +402,8 @@ async function understand(
     text: JSON.stringify(out.route),
     cancelled: out.tasks.filter((t) => t.status === 'cancelled' && before.has(t.id)),
     unclear: out.violations.includes('unclear_cancel_target'),
+    misaimed: out.violations.includes('unclear_update_target'),
+    added: out.tasks.filter((t) => !before.has(t.id)).map((t) => t.goal),
     changed: out.tasks.some(
       (t) => t.status !== 'cancelled' && (!before.has(t.id) || t.updatedAt === now),
     ),
@@ -487,6 +493,7 @@ If the user is asking about a service already in progress, do not restart the se
   }
   const cancelled = understood?.cancelled ?? []
   const unclear = !!understood?.unclear
+  const misaimed = !!understood?.misaimed
   // Nothing was added or changed, so no quote, question or search may be built for this turn.
   const cancelOnly = (cancelled.length > 0 || unclear) && !understood!.changed
   const result =
@@ -520,6 +527,7 @@ If the user is asking about a service already in progress, do not restart the se
     if (
       intent &&
       !cancelOnly &&
+      !misaimed &&
       cfg.tasks &&
       ['ar', 'en'].includes(intent.language.split('-')[0]) &&
       !['safety', 'compare', 'draft'].includes(intent.role)
@@ -536,7 +544,8 @@ If the user is asking about a service already in progress, do not restart the se
         )
       const listings =
         /شقق|شقة|شقه|للإيجار|للايجار|للبيع|apartment|for rent/iu.test(text) &&
-        !/كلم|تواصل|راسل|تسعير|contact|quotes/iu.test(text)
+        !/كلم|تواصل|راسل|تسعير|contact|quotes/iu.test(text) &&
+        !propertyService.test(text)
       if (listings && ['location', 'quotes', 'search'].includes(decision.role) && !sensitiveText(text)) {
         decision.role = 'search'
         if (!decision.publicQuery.trim()) return copyFor(hint).noSearch
@@ -599,7 +608,7 @@ If the user is asking about a service already in progress, do not restart the se
   // The words did not support the model's choice: every need is kept and the customer decides.
   if (unclear) {
     change.note = whichText(ar, openGoals(needs))
-    if (cancelOnly) return ''
+    if (cancelOnly && !misaimed) return ''
   }
   if (cancelled.length) {
     const left = openGoals(understood!.tasks)
@@ -612,6 +621,21 @@ If the user is asking about a service already in progress, do not restart the se
           cancelled.map((t) => t.goal),
           left,
         )
+  }
+  // A change aimed at the wrong request: ask first, and build nothing from the model's choice.
+  if (misaimed) {
+    const added = new Set(understood!.added)
+    change.note = [
+      change.note,
+      whichChangeText(
+        language!,
+        openGoals(understood!.tasks.filter((t) => !added.has(t.goal))),
+        openGoals(understood!.tasks.filter((t) => added.has(t.goal))),
+      ),
+    ]
+      .filter(Boolean)
+      .join('\n')
+    return ''
   }
   if (cancelOnly && !['answer', 'search', 'draft'].includes(decision.role)) return ''
   // The model cannot cancel anything. Drafts and translations only quote such wording.

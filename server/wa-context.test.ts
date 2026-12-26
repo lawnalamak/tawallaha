@@ -118,7 +118,7 @@ const scenario = (text: string, intent: string, expected?: string): Scenario => 
 const cases = [
   scenario('عدل الأول فقط', 'modify', 'update:t1'),
   scenario('الغ الأول لو سمحت', 'cancel', 'cancel:t1'),
-  scenario('عدل الأول وبس يا غالي', 'modify', 'update:t1'),
+  scenario('عدل الأول والثاني يا غالي', 'modify', 'update:t1'),
   scenario('هذي ترجع للمسار السابق', 'modify', 'update:t2'),
   scenario('رتب لي يومي', 'request'),
 ]
