@@ -174,6 +174,7 @@ export async function localServer() {
     },
     request: (businessId: string, requestId: string): Promise<PartnerRequest> =>
       owner(businessId, () => sim.get(requestId)),
+    workspace: (businessId: string) => owner(businessId, () => sim.workspace()),
     target: (code: string) => owner('biz_a', () => sim.openInvite(code)).then((t) => t.requestId),
     customer: (businessId: string, kind: CustomerEvent, requestId: string) =>
       owner(businessId, () => void sim.simulate(kind, requestId)),

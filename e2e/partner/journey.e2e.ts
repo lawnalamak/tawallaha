@@ -2,40 +2,11 @@
  * TA-PARTNER-03: from a WhatsApp invitation link to the same request after sign-in, then an offer
  * followed to closure. Server build against the local server; nothing leaves this machine.
  */
-import { expect, test as base, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { DEMO_INVITE, DEMO_INVITE_EXPIRED } from '../../src/portals/partner/data/simulator/gateway'
 import { noSideScroll, press, sendOffer, useEmail } from './helpers'
-import { localServer, type LocalServer } from './local-server'
-
-const WHATSAPP_PAGE = 'https://tawallaha-wa-pilot.lawnalamak.workers.dev/**'
-
-const test = base.extend<{ server: LocalServer; guard: void }>({
-  server: async ({}, use) => {
-    const server = await localServer()
-    await use(server)
-    await server.close()
-  },
-  guard: [
-    async ({ page, context, server }, use) => {
-      const outside: string[] = []
-      const crashes: string[] = []
-      // Nothing may reach the internet: the one known external form post is answered here.
-      await context.route(
-        (url) => !url.href.startsWith(server.url),
-        (route) => (outside.push(route.request().url()), route.abort()),
-      )
-      await context.route(WHATSAPP_PAGE, (route) =>
-        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<p>أرسلنا رابط الدخول</p>' }),
-      )
-      context.on('weberror', (e) => crashes.push(e.error().message))
-      await use()
-      expect(crashes).toEqual([])
-      expect(outside).toEqual([])
-      if (page.url().startsWith(server.url)) await noSideScroll(page)
-    },
-    { auto: true },
-  ],
-})
+import type { LocalServer } from './local-server'
+import { test } from './server-test'
 
 const invite = (server: LocalServer, code = DEMO_INVITE) => `${server.url}/#/invite/${code}`
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -88,6 +59,8 @@ test('invitation, email sign-in, the same request, an offer, and on to completio
   await press(page, 'بدأت التنفيذ')
   await press(page, 'انتهيت من العمل')
   await page.getByRole('dialog').getByRole('button', { name: 'انتهيت من العمل', exact: true }).click()
+  // The customer can only confirm once the server has the partner's word that it is done.
+  await expect(page.locator('#next-step')).toHaveText('بانتظار تأكيد العميل أن العمل اكتمل.')
   await server.customer('biz_a', 'confirm_done', id)
   await page.reload()
   await expect(page.locator('#next-step')).toHaveText('اكتمل الطلب.')
@@ -255,7 +228,7 @@ test('the account changes in another tab while an offer is being written', async
   await tab.goto(server.whatsappLink('biz_b'))
   await expect(title(tab)).toHaveText('الرئيسية')
   await press(page, 'أرسل العرض')
-  await expect(page.getByRole('status')).toContainText('غير موجود')
+  await expect(page.getByRole('status')).toContainText('تغيّر الحساب')
   expect((await server.request('biz_a', id)).offers).toHaveLength(0)
   await page.reload()
   await expect(page.getByText(/غير موجود/)).toBeVisible()

@@ -22,8 +22,24 @@ function useOnline() {
   return online
 }
 
+export function useSignOut() {
+  const { gateway, t, toast } = useApp()
+  return async function signOut() {
+    try {
+      await gateway.signOut()
+    } catch (error) {
+      // The session may still be open: say so instead of showing a signed-out screen.
+      return toast(errorText(t, error), true)
+    }
+    forgetStored()
+    navigate('login')
+    forgetDestination()
+  }
+}
+
 export function Shell({ children }: { children: ReactNode }) {
-  const { t, gateway, toast } = useApp()
+  const { t } = useApp()
+  const signOut = useSignOut()
   const { ws } = useWorkspace()
   const [page = ''] = useRoute().path
   const online = useOnline()
@@ -44,17 +60,6 @@ export function Shell({ children }: { children: ReactNode }) {
         {count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
       </a>
     ))
-  async function signOut() {
-    try {
-      await gateway.signOut()
-    } catch (error) {
-      // The session may still be open: say so instead of showing a signed-out screen.
-      return toast(errorText(t, error), true)
-    }
-    forgetStored()
-    navigate('login')
-    forgetDestination()
-  }
   return (
     <>
       <a

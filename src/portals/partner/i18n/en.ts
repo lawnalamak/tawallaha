@@ -34,6 +34,8 @@ export const en: Dictionary = {
     search: 'Search',
     language: 'العربية',
     signOut: 'Sign out',
+    lockedTitle: 'We could not confirm your sign-in',
+    lockedBody: 'Your business data is hidden until the server confirms you are signed in.',
     minutes: 'min',
     hours: 'h',
     days: 'd',
@@ -50,6 +52,7 @@ export const en: Dictionary = {
     readOnly: 'Your role can only view this section.',
   },
   error: {
+    account_changed: 'The account changed in this browser, so nothing was done.',
     member_disabled: 'Your access to this business is suspended. Ask the account owner.',
     unavailable: 'The service is not available right now. Nothing was opened. Try again later.',
     rate_limited: 'Too many attempts. Wait a little and try again.',
