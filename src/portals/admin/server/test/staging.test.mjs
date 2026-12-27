@@ -1,5 +1,6 @@
 /** The rules the staging check holds the three Workers' settings to: docs/portals/admin/SOURCE_BINDING.md. */
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { judge, parseJsonc, STAGING_ACCOUNT } from './staging-rules.mjs'
 
@@ -122,4 +123,21 @@ test('a settings file is read as wrangler reads it: comments and trailing commas
   }`
   assert.deepEqual(parseJsonc(file), { name: 'a//b', url: 'https://x.example/*not*/', quote: 'say "//" twice', list: [1, 2], text: 'a, ]' })
   assert.throws(() => parseJsonc('{"a": }'))
+})
+
+test('the isolated test settings are the deployed ones under other names, with no account and no public door', async () => {
+  const read = async (path) => parseJsonc(await readFile(new URL(path, import.meta.url), 'utf8'))
+  const [reader, events, site] = await Promise.all(
+    ['isolated/reader.jsonc', '../../wrangler.admin-read.events.jsonc', 'isolated/console.jsonc'].map(read))
+  const common = ['compatibility_date', 'compatibility_flags', 'workers_dev', 'preview_urls', 'observability', 'durable_objects', 'migrations']
+  for (const key of common) assert.deepEqual(reader[key], events[key], key)
+  assert.deepEqual(Object.keys(reader).sort(), [...common, 'name', 'main'].sort(), 'the reader holds nothing else: no CHATS, no vars')
+  assert.deepEqual(reader.durable_objects.bindings, [{ name: 'ADMIN_INDEX', class_name: 'AdminIndex' }])
+  assert.deepEqual(site.services, [{ binding: 'ADMIN_SOURCE', service: reader.name, entrypoint: 'AdminRead' }])
+  assert.deepEqual(site.vars, { ADMIN_SOURCE_SERVES: 'requests,users' })
+  for (const file of [reader, site]) {
+    assert.match(file.name, /-isolated$/)
+    for (const key of ['account_id', 'routes', 'route', 'env']) assert.equal(file[key], undefined, `${file.name}: ${key}`)
+    assert.deepEqual([file.workers_dev, file.preview_urls], [false, false])
+  }
 })

@@ -51,11 +51,23 @@ export default {fetch(request) {
 }}
 `
 
-/** The console and its switch, in front of a reader named `reader`. `bound: false` is the console with no binding. */
-export async function consoleWorkers({ bundle }, { reader, bound = true, serves = 'requests,users,partners,requestDetail' }) {
+/** An invented owner to activate, and the two secrets the console needs, made for this run only. */
+export function ownerSetup() {
   const email = 'owner@tawallaha.test'
   const password = randomBytes(12).toString('hex')
   const token = randomBytes(24).toString('base64url')
+  return {
+    owner: { email, password, token },
+    bindings: {
+      ADMIN_SEAL_KEY: randomBytes(32).toString('hex'),
+      ADMIN_OWNER_SETUP: JSON.stringify({ email, digest: createHash('sha256').update(token).digest('base64url'), expiresAt: Date.now() + 3600000 }),
+    },
+  }
+}
+
+/** The console and its switch, in front of a reader named `reader`. `bound: false` is the console with no binding. */
+export async function consoleWorkers({ bundle }, { reader, bound = true, serves = 'requests,users,partners,requestDetail' }) {
+  const { owner, bindings } = ownerSetup()
   const script = await bundle({ entryPoints: [server + 'host.ts'] })
   const workers = [
     {
@@ -65,18 +77,14 @@ export async function consoleWorkers({ bundle }, { reader, bound = true, serves 
         ASSETS: () => new Response('console'),
         ...(bound ? { ADMIN_SOURCE: { name: 'wire', entrypoint: 'Wire' } } : {}),
       },
-      bindings: {
-        ADMIN_SEAL_KEY: randomBytes(32).toString('hex'),
-        ADMIN_OWNER_SETUP: JSON.stringify({ email, digest: createHash('sha256').update(token).digest('base64url'), expiresAt: Date.now() + 3600000 }),
-        ADMIN_SOURCE_SERVES: serves,
-      },
+      bindings: { ...bindings, ADMIN_SOURCE_SERVES: serves },
     },
     {
       name: 'wire', modules: true, script: WIRE, compatibilityDate: '2025-12-01', outboundService: noNetwork,
       serviceBindings: { READER: { name: reader, entrypoint: 'AdminRead' } },
     },
   ]
-  return { workers, owner: { email, password, token } }
+  return { workers, owner }
 }
 
 /** The owner, activated and signed in. Every reply is checked against `secrets`. */
