@@ -36,12 +36,8 @@ export type EmailChallenge = z.infer<typeof emailChallenge>
 export const emailResult = z.discriminatedUnion('outcome', [
   /** The address is linked to a partner member: a session cookie was set. */
   z.strictObject({ outcome: z.literal('signed_in') }),
-  /** Identity proven, no partner linked. Nothing was created. */
-  z.strictObject({
-    outcome: z.literal('no_partner'),
-    /** The address is typed as an unverified contact on an existing partner: do not create another. */
-    possibleDuplicate: z.boolean(),
-  }),
+  /** Identity proven, no partner linked. Nothing was created; this person may register. */
+  z.strictObject({ outcome: z.literal('no_partner') }),
 ])
 export type EmailResult = z.infer<typeof emailResult>
 

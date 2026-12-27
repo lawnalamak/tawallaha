@@ -5,7 +5,7 @@
  * are intercepted, and every number and address is invented. The one step simulated by hand is the
  * host telling the portal that WhatsApp has proven a number: no code does that yet.
  *
- * The WhatsApp worker is the tree's own once it is merged, and intelligence-engine at 920d892
+ * The WhatsApp worker is the tree's own once it is merged, and intelligence-engine at fc8513c
  * until then. Without either the suite is skipped, not passed.
  */
 import assert from 'node:assert/strict'
@@ -22,7 +22,7 @@ import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contrac
 import { switchboardStandIn } from './switchboard-standin.testing'
 import { keep, ORIGIN } from './testing'
 
-const COMMIT = '920d892'
+const COMMIT = 'fc8513c'
 const ENTRY = 'server/wa/partner-requests.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -539,7 +539,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     const w = await world(t)
     const tab = w.browser()
     const proven = await tab.byEmail('new@demo.example')
-    assert.deepEqual(proven.body, { outcome: 'no_partner', possibleDuplicate: false })
+    assert.deepEqual(proven.body, { outcome: 'no_partner' })
     const details = registration(proven.challengeId)
     const res = await tab.call('/auth/email/register', details, 'k-new')
     assert.deepEqual([res.status, res.body], [503, { error: 'unavailable' }])
@@ -551,7 +551,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     const email = 'new@demo.example'
     const tab = w.browser()
     const proven = await tab.byEmail(email)
-    assert.deepEqual(proven.body, { outcome: 'no_partner', possibleDuplicate: false })
+    assert.deepEqual(proven.body, { outcome: 'no_partner' })
     const made = await tab.call('/auth/email/register', registration(proven.challengeId), 'k-new')
     assert.equal(made.status, 200, JSON.stringify(made.body))
     await tab.whoAmI()
@@ -608,7 +608,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     assert.equal((await phone.call(`/requests/${id}`)).status, 404)
   })
 
-  test('an email typed into a WhatsApp account is never merged or registered again', async (t) => {
+  test('an email typed into a WhatsApp account reserves nothing and is merged with nothing', async (t) => {
     const w = await world(t, { PARTNER_REGISTRATION: 'on' })
     const email = 'typed@demo.example'
     // The partner web page on the site: an email and a number, then one message from that number.
@@ -631,28 +631,25 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     const fields = { action: 'activate', agree: 'yes', name: 'ورشة الأفق', city: 'الرياض' }
     assert.equal((await w.form(url, { ...fields, service: 'فني تكييف' })).status, 201)
 
+    // Whoever proves the address registers their own account, apart from the one that typed it.
     const tab = w.browser()
     const proven = await tab.byEmail(email)
-    assert.deepEqual(proven.body, { outcome: 'no_partner', possibleDuplicate: true })
-    const res = await tab.call('/auth/email/register', registration(proven.challengeId), 'k-dup')
-    assert.deepEqual([res.status, res.body], [409, { error: 'possible_duplicate' }])
-    assert.equal(await tab.whoAmI(), null)
+    assert.deepEqual(proven.body, { outcome: 'no_partner' })
+    const made = await tab.call('/auth/email/register', registration(proven.challengeId), 'k-own')
+    assert.equal(made.status, 200, JSON.stringify(made.body))
 
-    // Nothing was joined to the number either: the owner of the number has no email until they link one.
     const phone = await w.byPhone(PARTNER_A, 'ورشة الأفق')
-    assert.equal((await phone.call('/workspace')).body.loginEmail, null)
-    const linked = await phone.call('/auth/email/link', { email })
-    const linkCode = w.mailed.at(-1)!.text.match(/^\d{6}$/m)![0]
-    const confirmed = await phone.call('/auth/email/link/verify', {
-      challengeId: linked.body.challengeId,
-      code: linkCode,
-    })
-    assert.equal(confirmed.status, 204)
-    const after = w.browser()
-    // The same address now signs in to that account because its owner linked it, and only then.
+    const theirs = (await phone.call('/workspace')).body
+    assert.notEqual(theirs.business.id, made.body.businessId)
+    assert.equal(theirs.loginEmail, null)
+    // The number's owner cannot take the address afterwards: two records, never one by accident.
     w.mailed.length = 0
-    assert.deepEqual((await after.byEmail(email)).body, { outcome: 'signed_in' })
-    assert.equal((await after.whoAmI())!.businessId, (await phone.whoAmI())!.businessId)
+    const linked = await phone.call('/auth/email/link', { email })
+    const refused = await phone.call('/auth/email/link/verify', {
+      challengeId: linked.body.challengeId,
+      code: w.mailed.at(-1)!.text.match(/^\d{6}$/m)![0],
+    })
+    assert.deepEqual([refused.status, refused.body], [409, { error: 'email_taken' }])
   })
 
   test('an address registered by email cannot be linked onto a WhatsApp account', async (t) => {

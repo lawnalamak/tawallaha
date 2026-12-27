@@ -102,7 +102,7 @@ export function fakePartnerRegistry() {
   const byKey = new Map<string, RegistryPartner>()
   const registry = {
     partners: new Map<string, RegistryPartner>(),
-    /** Addresses someone typed on an account without proving them. */
+    /** Addresses an older registry would still report as typed on an account. */
     listed: new Set<string>(),
     /** Every call fails. */
     down: false,
@@ -126,7 +126,6 @@ export function fakePartnerRegistry() {
       if (!partner || partner.email !== details.email) {
         if (registry.partners.has(details.email))
           throw new PartnerError('conflict', 'already_registered')
-        if (registry.listed.has(details.email)) throw new PartnerError('conflict', 'possible_duplicate')
         partner = { id: `partner_${registry.partners.size + 1}`, ...details }
         registry.partners.set(details.email, partner)
         byKey.set(key, partner)

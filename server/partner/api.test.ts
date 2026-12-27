@@ -118,7 +118,7 @@ test('an address with no partner proves nothing more and opens no session', asyn
   const server = fakeServer()
   const tab = browser(server)
   const result = await tab.signIn('nobody@demo.example')
-  assert.deepEqual(result.body, { outcome: 'no_partner', possibleDuplicate: false })
+  assert.deepEqual(result.body, { outcome: 'no_partner' })
   assert.equal(tab.cookie, '')
 })
 

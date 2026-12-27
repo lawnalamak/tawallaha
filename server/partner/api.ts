@@ -432,8 +432,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
         challengeId: id,
         expiresAt: iso(now() + IDENTITY_MINUTES * 60_000),
       })
-      const result = { outcome: 'no_partner', possibleDuplicate: !!found?.listed }
-      return reply(200, result, flowCookie(token, IDENTITY_MINUTES))
+      return reply(200, { outcome: 'no_partner' }, flowCookie(token, IDENTITY_MINUTES))
     })
   }
 

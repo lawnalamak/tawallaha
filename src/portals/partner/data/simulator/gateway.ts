@@ -237,13 +237,7 @@ export class SimulatorGateway implements PartnerGateway {
     }
     this.state.identity = identityFor(email, this.now())
     this.commit()
-    return { outcome: 'no_partner', possibleDuplicate: this.listedAsContact(email) }
-  }
-
-  private listedAsContact(email: string) {
-    return Object.values(this.state.businesses).some(
-      (b) => b.business.contacts.email.toLowerCase() === email,
-    )
+    return { outcome: 'no_partner' }
   }
 
   async emailRegister(input: EmailSignup, key: string): Promise<Session> {
@@ -257,7 +251,6 @@ export class SimulatorGateway implements PartnerGateway {
       throw new PartnerError('unauthorized', 'identity_expired')
     const { email } = identity
     if (this.state.emails[email]) throw new PartnerError('conflict', 'already_registered')
-    if (this.listedAsContact(email)) throw new PartnerError('conflict', 'possible_duplicate')
     const member = createPartner(this.state, data, { whatsapp: '', email }, this.now())
     this.state.emails[email] = member
     this.state.identity = null

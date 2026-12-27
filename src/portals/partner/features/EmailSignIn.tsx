@@ -8,11 +8,9 @@ import { useApp } from '../app/context'
 import { Button, Notice } from '../ui/core'
 import { CodeStep, EmailForm, forgetStored, useStep, useStored, type Pending } from './EmailCode'
 import { emptyProfile, PartnerFields, profileErrors, ConsentBox, type Errors } from './PartnerFields'
-import { navigate, useRoute } from '../app/router'
+import { useRoute } from '../app/router'
 
-type Flow =
-  | ({ stage: 'code' } & Pending)
-  | { stage: 'register'; email: string; challengeId: string; possibleDuplicate: boolean }
+type Flow = ({ stage: 'code' } & Pending) | { stage: 'register'; email: string; challengeId: string }
 
 export function EmailSignIn({
   email,
@@ -37,26 +35,7 @@ export function EmailSignIn({
     setFlow(null)
   }
 
-  if (flow?.stage === 'register') {
-    if (flow.possibleDuplicate)
-      return (
-        <section className="panel stack">
-          <h2>{t.auth.duplicateTitle}</h2>
-          <p>{t.auth.duplicateBody}</p>
-          <Button
-            variant="primary"
-            onClick={() => {
-              forgetStored()
-              navigate('login')
-            }}
-          >
-            {t.auth.duplicateButton}
-          </Button>
-          <Button variant="ghost" onClick={() => restart()}>
-            {t.auth.changeEmail}
-          </Button>
-        </section>
-      )
+  if (flow?.stage === 'register')
     return (
       <EmailRegister
         email={flow.email}
@@ -66,7 +45,6 @@ export function EmailSignIn({
         onStale={restart}
       />
     )
-  }
 
   if (flow)
     return (
@@ -79,12 +57,7 @@ export function EmailSignIn({
           verify={async (id, code) => {
             const result = await gateway.emailVerify(id, code)
             if (result.outcome === 'signed_in') return enter()
-            setFlow({
-              stage: 'register',
-              email: flow.email,
-              challengeId: id,
-              possibleDuplicate: result.possibleDuplicate,
-            })
+            setFlow({ stage: 'register', email: flow.email, challengeId: id })
           }}
           onChangeEmail={() => restart()}
         />

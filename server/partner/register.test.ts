@@ -37,7 +37,7 @@ test('a new address registers with no phone and is signed in, unapproved and not
   const tab = browser(server)
   const before = count(server)
   const { challengeId, result } = await prove(server, tab)
-  assert.deepEqual(result.body, { outcome: 'no_partner', possibleDuplicate: false })
+  assert.deepEqual(result.body, { outcome: 'no_partner' })
   assert.equal(count(server), before)
   assert.equal(server.partners.partners.size, 0)
 
@@ -165,26 +165,36 @@ test('signing out drops the proven address as well', async () => {
   assert.deepEqual(answer(await register(tab, challengeId)), [401, 'identity_expired'])
 })
 
-test('the registry decides what is a duplicate; the portal merges nothing', async () => {
-  for (const refusal of ['already_registered', 'possible_duplicate']) {
-    const server = fakeServer()
-    const tab = browser(server)
-    const before = count(server)
-    if (refusal === 'possible_duplicate') server.partners.listed.add(NEW)
-    const { challengeId, result } = await prove(server, tab)
-    assert.equal(result.body.possibleDuplicate, refusal === 'possible_duplicate')
-    if (refusal === 'already_registered')
-      await server.partners.register({
-        ...details,
-        type: 'company',
-        consent: true,
-        email: NEW,
-        key: 'other',
-      })
-    assert.deepEqual(answer(await register(tab, challengeId)), [409, refusal])
-    assert.equal(count(server), before)
-    assert.equal(await tab.whoAmI(), null)
-  }
+test('an address already registered is not registered twice', async () => {
+  const server = fakeServer()
+  const tab = browser(server)
+  const before = count(server)
+  const { challengeId } = await prove(server, tab)
+  await server.partners.register({
+    ...details,
+    type: 'company',
+    consent: true,
+    email: NEW,
+    key: 'other',
+  })
+  assert.deepEqual(answer(await register(tab, challengeId)), [409, 'already_registered'])
+  assert.equal(count(server), before)
+  assert.equal(await tab.whoAmI(), null)
+})
+
+test('an address someone merely typed elsewhere reserves nothing and joins nothing', async () => {
+  const server = fakeServer()
+  // An older registry that still reports it: the portal pays no attention.
+  server.partners.listed.add(NEW)
+  const tab = browser(server)
+  const before = count(server)
+  const { challengeId, result } = await prove(server, tab)
+  assert.deepEqual(result.body, { outcome: 'no_partner' })
+  assert.equal((await register(tab, challengeId)).status, 200)
+  assert.equal(count(server), before + 1)
+  await tab.whoAmI()
+  const shown = (await tab.get('/workspace')).body
+  assert.deepEqual([shown.loginEmail, shown.business.contacts.whatsapp], [NEW, ''])
 })
 
 test('a partner the registry knows by this proven address is opened, not created again', async () => {
