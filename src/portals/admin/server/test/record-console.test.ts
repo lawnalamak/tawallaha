@@ -1,7 +1,7 @@
 /** The console's lists and overview over the real index, joined by the real service binding code. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Role, Session } from '../../../../../shared/contracts/admin/index.js'
+import { ROLES, type Role, type Session } from '../../../../../shared/contracts/admin/index.js'
 import { bindingSources } from '../binding.js'
 import type { Sources } from '../ports.js'
 import { harness } from './harness.js'
@@ -26,12 +26,14 @@ async function setup(events: unknown[] = [...range(0, 300).map(request), ...peop
   const index = indexSetup()
   if (events.length) await index.feed(events)
   const asked: { method: string; path: string; body: string }[] = []
+  const reader: { index: { status: number; body: unknown } } = { index: { status: 200, body: { separate: false } } }
   const binding = {
     fetch: async (incoming: Request) => {
       const path = new URL(incoming.url).pathname
       const body = incoming.method === 'POST' ? await incoming.text() : ''
       asked.push({ method: incoming.method, path, body })
-      const answer = await index.call(path.slice('/v1/'.length), body || undefined, incoming.method)
+      // What the reader says of the index its settings name. It is the reader's own answer, not the index's.
+      const answer = path === '/v1/index' ? reader.index : await index.call(path.slice('/v1/'.length), body || undefined, incoming.method)
       return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } })
     },
   }
@@ -47,7 +49,8 @@ async function setup(events: unknown[] = [...range(0, 300).map(request), ...peop
   }
   const owner = await as('owner')
   const list = async (resource: string, query: object = {}, role: Role = 'owner') => (await (await as(role)).post(`/list/${resource}`, query))
-  return { ...h, index, asked, as, owner, list }
+  const inUse = async (role: Role = 'owner') => (await as(role)).get('/index')
+  return { ...h, index, asked, reader, as, owner, list, inUse }
 }
 const idsOf = (body: any) => body.rows.map((r: any) => r.id as string)
 
@@ -295,4 +298,50 @@ test('a held name is passed on only in the agreed form and only with the one rea
     assert.equal((await owner.post('/list/users', {})).status, 503, JSON.stringify(stopped))
     assert.equal((await owner.get('/snapshot')).body.figures.newUsers.state, 'failed', JSON.stringify(stopped))
   }
+})
+
+test('the owner is told while a separate index is in use, and no longer once the reader is back on the first', async () => {
+  const h = await setup()
+  const first = await h.inUse()
+  assert.deepEqual([first.status, first.body], [200, {}])
+
+  h.reader.index = { status: 200, body: { separate: true, name: 'after-typo' } }
+  assert.deepEqual((await h.inUse()).body, { separate: 'after-typo' })
+  // It is a question only: nothing is written, moved or switched by asking it.
+  assert.deepEqual(h.asked.filter((q) => q.path === '/v1/index').map((q) => [q.method, q.body]), [['GET', ''], ['GET', '']])
+
+  h.reader.index = { status: 200, body: { separate: false } }
+  assert.deepEqual((await h.inUse()).body, {})
+})
+
+test('no other role learns of a separate index or its name, and the reader is not even asked for them', async () => {
+  const h = await setup()
+  h.reader.index = { status: 200, body: { separate: true, name: 'after-typo' } }
+  const others = ROLES.filter((role) => role !== 'owner')
+  for (const role of others) {
+    const answer = await h.inUse(role)
+    assert.deepEqual([answer.status, answer.body], [200, {}], role)
+  }
+  assert.equal(h.asked.filter((q) => q.path === '/v1/index').length, 0)
+  for (const [resource, role] of [['requests', 'support'], ['users', 'general_manager']] as const)
+    assert.ok(!JSON.stringify((await h.list(resource, {}, role)).body).includes('after-typo'), role)
+})
+
+test('an answer about the index that is not the agreed one is passed on to nobody', async () => {
+  const h = await setup()
+  for (const [status, body] of [
+    [200, { separate: true }], [200, { separate: true, name: 'PRIVATE TEXT' }], [200, { separate: 'yes', name: 'after-typo' }],
+    [200, {}], [404, {}], [503, { name: 'after-typo' }],
+  ] as const) {
+    h.reader.index = { status, body }
+    const answer = await h.inUse()
+    assert.deepEqual([answer.status, answer.body], [503, { error: 'unavailable' }], JSON.stringify([status, body]))
+  }
+})
+
+test('a deployment with no record source says nothing of an index', async () => {
+  const h = await harness({})
+  await h.addStaff('owner', 'owner')
+  const answer = await (await h.signIn('owner')).get('/index')
+  assert.deepEqual([answer.status, answer.body], [200, {}])
 })

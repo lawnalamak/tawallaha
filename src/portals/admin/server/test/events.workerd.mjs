@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util'
 import { precheck } from './source-rules.mjs'
 import { parseJsonc } from './staging-rules.mjs'
 import { NEED, PARTNER, uses, whatsapp, whatsappEntry } from './whatsapp-kit.mjs'
-import { consoleWithRoles, isolated, jsonc, server, signedIn, toldOwnerOnly, toolsIn } from './workerd-kit.mjs'
+import { consoleWithRoles, indexTold, isolated, jsonc, server, signedIn, toldOwnerOnly, toolsIn } from './workerd-kit.mjs'
 import { upload, wranglerIn } from './wrangler-kit.mjs'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { tools: { type: 'string' } } })
@@ -189,6 +189,8 @@ try {
         },
         stopped: async () => (await api('list/users', {})).body.stopped?.reason,
         page: async () => (await api('list/users', {})).body,
+        /** What each role is answered about the index in use. */
+        index: () => indexTold(mf, api),
         /** The owner's notice, checked as given to no other role. */
         told: (reason, never) => toldOwnerOnly(mf, api, reason, never),
       })
@@ -197,6 +199,8 @@ try {
     }
   }
   const keys = (rows) => rows.map((r) => r.key)
+  const nothing = { general_manager: {}, support: {}, viewer: {}, owner: {} }
+  const onSeparate = { ...nothing, owner: { separate: recovery.ADMIN_INDEX_NAME } }
 
   await deployment('right', async (d) => {
     await d.join()
@@ -295,6 +299,7 @@ try {
     refusedAs(await d.log(), 'pinned')
     assert.deepEqual(await d.rows(), first, 'a refused source changed what the console holds')
     assert.equal((await d.told('pinned', [wrong, 'ADMIN_'])).held, wrong)
+    assert.deepEqual(await d.index(), nothing, 'the first index was called a separate one')
     const waiting = await d.held()
     console.log(`PASS a wrong name pinned before: the right one is refused as "pinned", the owner alone is told the held name, ${waiting.length} records held`)
 
@@ -307,11 +312,13 @@ try {
     assert.deepEqual(keys(second), waiting, 'the two indexes were mixed')
     const page = await d.page()
     assert.deepEqual([page.partial, page.total, page.stopped], [true, undefined, undefined])
+    assert.deepEqual(await d.index(), onSeparate)
     console.log('PASS a separate index by the reader settings: the held records arrive once, none of the first index is in it, and it is read as a part')
 
     // Back: the first index as it was, and it still takes nothing from the corrected line.
     await d.deploy('right', named)
     assert.deepEqual(await d.rows(), first, 'the first index changed')
+    assert.deepEqual(await d.index(), nothing, 'the notice outlived the way back')
     await d.say(d.b, 'أرسل لهم')
     await eventually(async () => (await d.log()).length >= 2 && (await d.held()).length >= 1, 'the change being refused again')
     refusedAs(await d.log(), 'pinned')
@@ -323,8 +330,18 @@ try {
     assert.deepEqual(takenOnce(await d.log(), 'forward again'), later)
     const last = await d.rows()
     assert.deepEqual(keys(last), [...new Set([...keys(second), ...later])].sort(), 'a record was lost, added or listed twice')
+    assert.deepEqual(await d.index(), onSeparate)
     console.log('PASS back to the first index and forward again: each as it was left, and a change made meanwhile arrives once')
   })
+
+  // A separate index nothing has reached yet: the lists have nothing to show, and the owner is told which index it is.
+  await deployment('right', async (d) => {
+    assert.deepEqual([await d.rows(), await d.page()], [[], { error: 'not_connected' }])
+    assert.deepEqual(await d.index(), onSeparate)
+    console.log('PASS an empty separate index: the reader names it from its settings to the owner alone, and it goes with the setting')
+    await d.deploy('right', named)
+    assert.deepEqual(await d.index(), nothing)
+  }, separate)
 
   const judged = (binding, vars) => precheck([
     { where: 'temporary', config: { name: theirs.name, account_id: theirs.account_id, services: [binding] } },

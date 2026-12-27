@@ -198,6 +198,18 @@ export const consoleWithRoles = ({ bundle }) =>
     },
   })
 
+/** What each role is answered about the index in use. The one account is the owner again afterwards. */
+export async function indexTold(mf, api) {
+  const told = {}
+  for (const role of ['general_manager', 'support', 'viewer', 'owner']) {
+    assert.equal((await mf.dispatchFetch(origin + '/api/admin/__role?role=' + role)).status, 204)
+    const { status, body } = await api('index')
+    assert.equal(status, 200, role)
+    told[role] = body
+  }
+  return told
+}
+
 /** The owner is told why the import is stopped; the others who may see the list are not, and see a part. */
 export async function toldOwnerOnly(mf, api, reason, never = []) {
   const asRole = async (role) => assert.equal((await mf.dispatchFetch(origin + '/api/admin/__role?role=' + role)).status, 204)

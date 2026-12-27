@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { COVERAGE_LASTS_MS } from '../../../../../shared/contracts/admin/index.js'
-import { indexNamed } from '../record-index.js'
+import { indexInUse, indexNamed } from '../record-index.js'
 import { NOW, rq, setup, T, us } from './index-harness.js'
 
 const person = (c: string, version = T) => ({ type: 'upsert', resource: 'users', version, record: { id: us(c), createdAt: T } })
@@ -327,4 +327,11 @@ test('which index is used is what the reader says, and a word not understood use
   assert.equal(indexNamed(undefined), 'summaries/v1')
   assert.equal(indexNamed('after-typo'), 'summaries/v1/after-typo')
   for (const chosen of ['', ' ', 'Two', 'a/b', '-x', 'x'.repeat(65), 7]) assert.equal(indexNamed(chosen as string), undefined, JSON.stringify(chosen))
+})
+
+test('the reader says which index its settings name: the first, one beside it, or none at all', () => {
+  assert.deepEqual(indexInUse(undefined), { separate: false })
+  assert.deepEqual(indexInUse('after-typo'), { separate: true, name: 'after-typo' })
+  // A name that is not understood reaches no index, so there is none to speak of.
+  for (const chosen of ['', 'After Typo', 'v1/../x']) assert.equal(indexInUse(chosen), undefined, chosen)
 })

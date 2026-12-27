@@ -23,7 +23,16 @@ test('without a binding, or with nothing declared, there is no source at all', (
 
 test('only what is declared becomes a source, and an unknown word declares nothing', () => {
   assert.deepEqual(Object.keys(bindingSources(binding(() => json({})), ' partners , costs,Requests')), ['partners'])
-  assert.deepEqual(Object.keys(bindingSources(binding(() => json({})), ALL)), ['requests', 'users', 'partners', 'requestDetail'])
+  assert.deepEqual(Object.keys(bindingSources(binding(() => json({})), ALL)), ['requests', 'users', 'partners', 'requestDetail', 'index'])
+})
+
+test('which index the records come from is asked only where records do, as a bare GET', async () => {
+  const other = binding(() => json({ separate: false }))
+  // Partners come from their own directory, and the word itself declares nothing.
+  assert.equal(bindingSources(other, 'partners,requestDetail,index').index, undefined)
+  for (const served of ['requests', 'users']) await bindingSources(other, served).index!()
+  assert.deepEqual(other.asked.map((r) => `${r.method} ${r.url}`), ['GET https://admin-read/v1/index', 'GET https://admin-read/v1/index'])
+  assert.equal(other.asked[0]!.body, null)
 })
 
 test('requests and people are asked for a page or for numbers, and the question is all that is sent', async () => {

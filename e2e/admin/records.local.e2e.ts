@@ -463,3 +463,56 @@ test('a separate index is shown as a part, whatever its producer promises', asyn
   await expect(total(page)).toContainText('قراءة جزئية')
   await expect(page.getByTestId('stopped')).toHaveCount(0)
 })
+
+const side = (page: Page) => page.getByTestId('separate-index')
+const ON_SIDE = { requests: 'recovered', users: 'recovered', index: 'recovered' }
+const ON_FIRST = { requests: 'paged', users: 'paged', index: 'paged' }
+const ONE = { request: `requests/rq_${'a'.repeat(24)}`, user: `users/us_${'a'.repeat(24)}` }
+
+test('while a separate index is in use the owner is told on every screen, and cannot dismiss it', async ({ page }) => {
+  await sources(page, ON_SIDE)
+  await signIn(page, 'side')
+  for (const path of ['', 'users', 'requests', 'urgent', ONE.request, ONE.user, 'partners', 'staff', 'system', 'search?q=rq']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(side(page), path).toContainText('فهرس منفصل مستعمل')
+    await expect(side(page), path).toContainText('after-typo')
+    await expect(side(page), path).toContainText('القراءة جزئية')
+    await expect(side(page), path).toContainText('السجلات السابقة لم تنتقل')
+    await expect(side(page), path).toContainText('ADMIN_INDEX_NAME')
+    await expect(side(page).locator('button, a'), path).toHaveCount(0)
+  }
+  await page.setViewportSize({ width: 412, height: 915 })
+  await page.goto('/admin/#/users')
+  await expect(side(page)).toBeVisible()
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
+})
+
+test('the notice goes once the reader is back on the first index, without a reload', async ({ page }) => {
+  await sources(page, ON_SIDE)
+  await signIn(page, 'sideback')
+  await page.goto('/admin/#/users')
+  await expect(side(page)).toBeVisible()
+  await sources(page, ON_FIRST)
+  await expect(side(page)).toHaveCount(0, { timeout: 15_000 })
+  await expect(rows(page)).toHaveCount(3)
+  await sources(page, ON_SIDE)
+  await expect(side(page)).toBeVisible({ timeout: 15_000 })
+})
+
+test('others get no notice of a separate index, no name of it and no setting', async ({ page }) => {
+  await sources(page, ON_SIDE)
+  const answers: Promise<string>[] = []
+  page.on('response', (r) => void (r.url().includes('/api/admin/') && answers.push(r.text().catch(() => ''))))
+  await signIn(page, 'sideread')
+  for (const path of ['', 'users', 'requests', 'urgent', ONE.request, ONE.user]) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(page.locator('.content h2, .content table, .content .empty').first(), path).toBeVisible()
+    await expect(side(page), path).toHaveCount(0)
+    for (const secret of ['after-typo', 'ADMIN_INDEX_NAME', 'فهرس منفصل']) await expect(page.locator('body'), path).not.toContainText(secret)
+  }
+  // Asking the server itself gets the same empty answer.
+  expect(await page.evaluate(() => fetch('/api/admin/index', { headers: { 'x-admin-request': '1' } }).then((r) => r.text()))).toBe('{}')
+  const all = (await Promise.all(answers)).join('')
+  expect(all).toContain('"partial":true')
+  expect(all).not.toContain('after-typo')
+})

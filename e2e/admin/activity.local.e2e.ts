@@ -30,9 +30,12 @@ test('only requests that follow real input carry the mark that keeps a session a
   await page.mouse.wheel(0, 400)
   await expect.poll(() => page.evaluate(() => window.wheeled)).toBe(true)
   await poll()
-  expect(marks.filter(Boolean)).toEqual(['user'])
-
+  // Whatever is asked at that moment carries the word, since none of it has been answered yet; nothing asked after does.
+  expect(marks.filter(Boolean).length).toBeGreaterThan(0)
   marks.length = 0
+  await poll()
+  expect(marks.filter(Boolean)).toEqual([])
+
   await page.locator('aside nav a').nth(1).click()
   await poll()
   expect(marks.filter(Boolean).length).toBeGreaterThan(0)

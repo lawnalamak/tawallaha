@@ -16,7 +16,7 @@ import host from '../host.js'
 import { createOwnerInvite } from '../invites.js'
 import { ApiError } from '../../../../../shared/contracts/admin/index.js'
 import { createMemoryStore } from '../memory-store.js'
-import { recordIndex } from '../record-index.js'
+import { indexInUse, recordIndex } from '../record-index.js'
 import type { AdminServerOptions, OverviewSources } from '../ports.js'
 import { createNodeVerifier } from '../verifier.js'
 import { fakeSources } from './fake-data.js'
@@ -35,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'], ['misnamed', 'owner'], ['unset', 'owner'], ['misread', 'support'], ['pinned', 'owner'], ['pinread', 'support'], ['pinnedid', 'owner'], ['recovered', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'], ['misnamed', 'owner'], ['unset', 'owner'], ['misread', 'support'], ['pinned', 'owner'], ['pinread', 'support'], ['pinnedid', 'owner'], ['recovered', 'owner'], ['side', 'owner'], ['sideback', 'owner'], ['sideread', 'support'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -108,7 +108,10 @@ async function summaryIndex(promised: boolean, refused?: Refused, separate?: { e
   // The same conversations from somewhere else, under other ids: what a source that has moved would send.
   if (refused && (await send(refused, [{ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(40)}` } }])).status !== 409)
     throw new Error('the fixture index took another source')
-  return bindingSources({ fetch: (request) => judge.read(request) }, 'requests,users')
+  // The reader's own word on its index, as directory-worker.ts gives it from its settings.
+  const said = indexInUse(separate ? 'after-typo' : undefined)
+  const reader = async (request: Request) => (new URL(request.url).pathname === '/v1/index' ? Response.json(said) : judge.read(request))
+  return bindingSources({ fetch: reader }, 'requests,users')
 }
 const PRODUCER = `sr_${letters(1)}`
 const indexed = {
@@ -171,7 +174,7 @@ async function control(path: string, body: Record<string, string>) {
     for (const [name, mode] of Object.entries(body) as [keyof OverviewSources, string][]) {
       if (mode === 'absent') delete sources[name]
       else if (mode in indexed) sources[name] = indexed[mode as keyof typeof indexed][name] as never
-      else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name] ?? broken)) as never
+      else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name as Exclude<typeof name, 'index'>] ?? broken)) as never
     }
   }
   if (path === '/__test__/expire')
