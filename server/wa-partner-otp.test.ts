@@ -548,7 +548,7 @@ test('TA-24 the website sends no code without the box ticked, to join or to sign
     const { code_consent: _, ...silent } = fields
     for (const unticked of [silent, ...['', 'on', 'no'].map((v) => ({ ...silent, code_consent: v }))]) {
       const page = await begin(w, unticked)
-      assert.equal(page.status, 400, JSON.stringify(unticked))
+      assert.equal(page.status, 200, JSON.stringify(unticked))
       assert.match(page.html, /وافق على إرسال الرمز/)
       assert.equal(page.cookie, '')
     }
@@ -709,4 +709,97 @@ test('TA-25 closed, there is no resend step and the ready message says no code w
   const { code_consent: _, ...earlier } = login(A)
   assert.doesNotMatch((await begin(w, earlier)).html, /رمزًا/)
   assert.equal(templates(w).length, 0)
+})
+
+/** Each form on a page, as a browser would post it with nothing ticked. */
+const forms = (html: string) =>
+  [...html.matchAll(/<form[^>]*>(.*?)<\/form>/gs)].map(([, inner]) =>
+    Object.fromEntries(
+      [...inner.matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g)].map((m) => [
+        m[1],
+        m[2],
+      ]),
+    ),
+  )
+/** The portal of 95e5717 composed without codes, and the form published today: no box in either. */
+const boxless = (fields: ReturnType<typeof join>) => {
+  const { code_consent: _, ...silent } = fields
+  return silent
+}
+const confirm = (w: World, fields: Record<string, string>, origin = WORKER) =>
+  begin(w, fields, { origin })
+
+test('TA-26 without the box, the page asks for it and nothing is sent, counted or kept', async (t) => {
+  const w = await open(t)
+  const page = await begin(w, boxless(join('+' + A, 'Shop@Demo.example')))
+  assert.equal(page.status, 200)
+  assert.match(page.html, /ما أرسلنا شيئًا/)
+  assert.match(page.html, /<input type="checkbox" name="code_consent" value="yes" required>/)
+  assert.doesNotMatch(page.html, /checked/)
+  assert.equal(page.cookie, '')
+  assert.equal(page.headers.get('referrer-policy'), 'same-origin')
+  assert.equal(templates(w).length, 0)
+  assert.ok(!(await access(w)))
+  const [code, message] = forms(page.html)
+  const carried = { mode: 'join', phone: A, email: 'shop@demo.example', ...profile, save: 'yes' }
+  assert.deepEqual(code, { step: 'code', ...carried })
+  assert.deepEqual(message, { step: 'message', ...carried })
+})
+
+test('TA-26 ticking the box there finishes the sign-up with one code', async (t) => {
+  const w = await open(t)
+  const [code] = forms((await begin(w, boxless(join(A)))).html)
+  const sent = await confirm(w, { ...code, ...AGREED })
+  assert.match(sent.html, /أرسلنا رمزًا من ٦ أرقام/)
+  assert.equal(templates(w, A).length, 1)
+  assert.equal((await enter(w, sent.cookie, codeSentTo(w, A))).status, 303)
+  assert.equal((await w.raw(w.room(A), 'partner-account')).name, profile.name)
+})
+
+test('TA-26 the second page without the tick sends and counts nothing either', async (t) => {
+  const w = await open(t)
+  const [code] = forms((await begin(w, boxless(join(A)))).html)
+  const again = await confirm(w, code)
+  assert.match(again.html, /وافق على إرسال الرمز/)
+  assert.equal(templates(w).length, 0)
+  assert.ok(!(await access(w)))
+})
+
+test('TA-26 the ready message instead takes no code and still opens the account', async (t) => {
+  const w = await open(t)
+  const [, message] = forms((await begin(w, boxless(join(A)))).html)
+  const ready = await confirm(w, message)
+  assert.equal(ready.status, 200)
+  const href = ready.html.match(/href="(https:\/\/wa\.me\/966530999475\?text=[^"]+)"/)![1]
+  assert.equal(templates(w).length, 0)
+  const reply = await say(w, A, new URL(href).searchParams.get('text')!)
+  assert.match(reply, /\/partner\//)
+})
+
+test('TA-26 only our own page takes the second step', async (t) => {
+  const w = await open(t)
+  const [code, message] = forms((await begin(w, boxless(join(A)))).html)
+  for (const origin of [SITE, 'https://evil.example', 'null'])
+    for (const fields of [{ ...code, ...AGREED }, message])
+      assert.equal((await confirm(w, fields, origin)).status, 403, origin)
+  assert.equal(templates(w).length, 0)
+  assert.ok(!(await access(w)))
+})
+
+test('TA-26 codes closed between the two pages, the ready message says none went', async (t) => {
+  const w = await world(t)
+  const step = { ...join(A), step: 'code' }
+  const page = await confirm(w, step)
+  assert.equal(page.status, 200, page.html)
+  assert.match(page.html, /https:\/\/wa\.me\/966530999475\?text=/)
+  assert.match(page.html, /ما أرسلنا لك رمزًا/)
+  assert.equal(templates(w).length, 0)
+})
+
+test('TA-26 wrong details are still sent back to be corrected, box or no box', async (t) => {
+  const w = await open(t)
+  const page = await begin(w, boxless(join('12')))
+  assert.equal(page.status, 400)
+  assert.match(page.html, /راجع البيانات/)
+  assert.ok(!(await access(w)))
 })

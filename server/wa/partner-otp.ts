@@ -144,16 +144,45 @@ const over = (back: string) =>
 const unavailable = (back: string) =>
   accounts.view(503, '<h1>تعذّر إرسال الرمز</h1><p>حاول بعد دقائق.</p>' + back)
 
+/**
+ * A form without the box: the published one, or a portal that was not composed for codes. Nothing
+ * is sent, counted or kept; the person chooses here how to go on, and our own page posts it.
+ */
+function consentPage(
+  { phone, email, details }: NonNullable<ReturnType<typeof accounts.request>>,
+  origin: string,
+) {
+  const carried = {
+    mode: details ? 'join' : 'login',
+    phone,
+    ...(email ? { email } : {}),
+    ...(details ? { ...details, save: 'yes' } : {}),
+  }
+  const form = (step: 'code' | 'message', rest: string) =>
+    '<form method="post" action="/partners/access">' +
+    Object.entries({ step, ...carried })
+      .map(([k, v]) => `<input type="hidden" name="${k}" value="${accounts.escaped(v)}">`)
+      .join('') +
+    rest +
+    '</form>'
+  return accounts.view(
+    200,
+    `<h1>وافق على إرسال الرمز</h1><p>ما أرسلنا شيئًا. لإكمال ${details ? 'التسجيل' : 'الدخول'} للرقم المنتهي بـ <bdi>${phone.slice(-4)}</bdi> اختر طريقة.</p>` +
+      form(
+        'code',
+        '<label><input type="checkbox" name="code_consent" value="yes" required> أوافق أن يرسل لي تولاها رمز تحقق على واتساب إلى هذا الرقم.</label><button>أرسل الرمز على واتساب</button>',
+      ) +
+      form('message', '<button class="muted">أكمل برسالة أرسلها أنا، بلا رمز</button>') +
+      `<p>${accounts.goBack(origin)}</p>`,
+    'same-origin',
+  )
+}
+
 export async function begin(env: Environment, form: URLSearchParams, origin: string, ip: string) {
   const asked = accounts.request(form)
   if (!asked) return accounts.rejected(origin)
   // Asked for in so many words, to join and to sign in alike: saving a profile is another consent.
-  if (form.get('code_consent') !== 'yes')
-    return accounts.view(
-      400,
-      '<h1>وافق على إرسال الرمز</h1><p>ما أرسلنا شيئًا. ارجع وعلّم مربع الموافقة على إرسال رمز التحقق على واتساب.</p>' +
-        accounts.goBack(origin),
-    )
+  if (form.get('code_consent') !== 'yes') return consentPage(asked, origin)
   const { phone, ...entered } = asked
   // A new secret each time: the website's form is cross-site, so no earlier cookie comes with it.
   const secret = token() + token()

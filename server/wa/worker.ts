@@ -187,11 +187,17 @@ export default {
       // The code is entered, and asked for again, on our own page; the first step is the website's.
       const mode = form.get('mode')
       const entering = sendsCode && (mode === 'code' || mode === 'resend')
-      if (!(entering ? origin === env.TASKS_ORIGIN : accounts.entryOrigins.includes(origin)))
+      // Our own page also posts the choice it offers for a form that came without the code box.
+      const step = form.get('step')
+      const chosen = step === 'code' || step === 'message'
+      if (!(entering || chosen ? origin === env.TASKS_ORIGIN : accounts.entryOrigins.includes(origin)))
         return response(403)
       const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
       if (entering) return mode === 'resend' ? otp.resend(env, req, ip) : otp.enter(env, req, form)
-      return sendsCode ? otp.begin(env, form, origin, ip) : accounts.start(env, form, origin, ip)
+      const home = chosen ? accounts.entryOrigins[0] : origin
+      return sendsCode && step !== 'message'
+        ? otp.begin(env, form, home, ip)
+        : accounts.start(env, form, home, ip)
     }
     if (url.pathname === '/privacy' || url.pathname === '/privacy/') return privacy(req.method)
     if (/^\/(q|bid|partner|calendar)\//.test(url.pathname)) {

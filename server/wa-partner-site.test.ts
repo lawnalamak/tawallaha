@@ -1,11 +1,11 @@
-// TA-25: the website's partner form and the portal of 95e5717 in a real headless Chrome, against the
+// TA-25 and TA-26: the website's partner form and the portal of 95e5717 in a real headless Chrome, against the
 // real worker in workerd. A local HTTPS server answers as both sites, and every other name fails to
 // resolve, so nothing leaves the machine. Meta is simulated and numbers are invented.
 // Without Chrome or that commit the suite is skipped, not passed.
 import { after, describe, test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import type { IncomingMessage } from 'node:http'
@@ -13,9 +13,11 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, type Browser, type Page } from '@playwright/test'
-import { bundle, world, type World } from './wa-partner-harness'
+import { bundle, until, world, type World } from './wa-partner-harness'
 
 const PORTAL = '95e5717'
+/** The website as it was before the code box, which is what is published. */
+const OLD_SITE = '29e4ed0'
 const SITE = 'https://tawallaha.com'
 const WORKER = 'https://tawallaha-wa-pilot.lawnalamak.workers.dev'
 const ON = {
@@ -52,6 +54,12 @@ async function prepare() {
       ...quiet,
     })
     execFileSync('tar', ['-x', '-C', dir], { input: tar })
+    mkdirSync(join(dir, 'old'))
+    const site = execFileSync('git', ['archive', OLD_SITE, 'release/tawallaha-independent'], {
+      maxBuffer: 64 * 1024 * 1024,
+      ...quiet,
+    })
+    execFileSync('tar', ['-x', '-C', join(dir, 'old')], { input: site })
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'))
     execFileSync(
       'openssl',
@@ -163,8 +171,9 @@ const portalScript = () =>
     nodePaths: [resolve('node_modules')],
   }))
 
-type Setup = { codes?: boolean; portalCodes?: boolean; mobile?: boolean }
-async function open(t: TestContext, { codes = true, portalCodes = codes, mobile = false }: Setup = {}) {
+type Setup = { codes?: boolean; portalCodes?: boolean; mobile?: boolean; published?: boolean }
+async function open(t: TestContext, setup: Setup = {}) {
+  const { codes = true, portalCodes = codes, mobile = false, published = false } = setup
   const w = await world(t, { TASKS_ORIGIN: WORKER, ...(codes ? ON : {}) }, undefined, {
     workers: [
       {
@@ -183,6 +192,7 @@ async function open(t: TestContext, { codes = true, portalCodes = codes, mobile 
   })
   const portal = (await w.mf.getWorker('live')) as unknown as { fetch: Fetch }
   posts = []
+  const site = published ? join(dir, 'old/release/tawallaha-independent') : RELEASE
   answer = async (req, body) => {
     const path = req.url!.split('?')[0]
     if (req.headers.host === new URL(WORKER).host) {
@@ -197,8 +207,8 @@ async function open(t: TestContext, { codes = true, portalCodes = codes, mobile 
     if (path === '/partners/portal/') return file(join(dir, 'dist/partner-portal/index.html'))
     if (path.startsWith('/partners/portal/'))
       return file(join(dir, 'dist/partner-portal', path.slice('/partners/portal/'.length)))
-    if (path === '/partners' || path === '/privacy') return file(join(RELEASE, path + '.html'))
-    return file(join(RELEASE, path))
+    if (path === '/partners' || path === '/privacy') return file(join(site, path + '.html'))
+    return file(join(site, path))
   }
   const context = await browser!.newContext({
     ignoreHTTPSErrors: true,
@@ -262,6 +272,17 @@ async function portalRegistration(page: Page) {
   await page.getByLabel('الخدمة أو المنتج الأساسي').fill('تكييف')
   await page.getByLabel('رقم الجوال').fill('0500000001')
   await page.getByLabel(/أوافق على حفظ بيانات نشاطي/).check()
+}
+/** The portal's registration, sent by a portal that was not composed for codes. */
+async function refusedForTheBox(page: Page) {
+  await page.goto(SITE + '/partners/portal/#/register')
+  await portalRegistration(page)
+  await page
+    .getByLabel(/البريد الإلكتروني/)
+    .last()
+    .fill('shop@demo.example')
+  await button(page, 'أنشئ الحساب وتحقق').click()
+  await heading(page, 'وافق على إرسال الرمز')
 }
 /** The website's number, 0500000001, as the worker writes it. */
 const PHONE = '966500000001'
@@ -429,16 +450,59 @@ describe('the website form and portal ' + PORTAL + ' in Chrome', { skip: ready.s
     assert.equal(templates(w).length, 0)
   })
 
-  test('TA-25 limit: a portal composed without codes cannot register once the worker opens them', async (t) => {
+  test('TA-26 a portal composed without codes: the box is asked, then one code', async (t) => {
+    const { w, page } = await open(t, { portalCodes: false, mobile: true })
+    await refusedForTheBox(page)
+    assert.ok(await narrow(page))
+    assert.equal(posts[0].fields.code_consent, undefined)
+    assert.equal(templates(w).length, 0)
+    // The browser keeps the form until the box is ticked.
+    await button(page, 'أرسل الرمز على واتساب').click()
+    assert.ok(await codeBox(page).evaluate((e: HTMLInputElement) => !e.validity.valid))
+    assert.equal(posts.length, 1)
+    await codeBox(page).check()
+    await button(page, 'أرسل الرمز على واتساب').click()
+    await heading(page, 'أدخل رمز التحقق')
+    assert.deepEqual([posts[1].origin, posts[1].fields.step], [WORKER, 'code'])
+    assert.equal(templates(w).length, 1)
+    await page.getByLabel('الرمز').fill(lastCode(w))
+    await button(page, 'تأكيد').click()
+    await heading(page, 'حساب الشريك')
+    assert.equal((await w.raw(w.room(PHONE), 'partner-account')).name, 'ورشة البوابة')
+  })
+
+  test('TA-26 the same portal, without a code: a message from the partner opens the account', async (t) => {
     const { w, page } = await open(t, { portalCodes: false })
-    await page.goto(SITE + '/partners/portal/#/register')
-    await portalRegistration(page)
-    await page
-      .getByLabel(/البريد الإلكتروني/)
-      .last()
-      .fill('shop@demo.example')
-    await button(page, 'أنشئ الحساب وتحقق').click()
+    await refusedForTheBox(page)
+    await button(page, 'أكمل برسالة أرسلها أنا، بلا رمز').click()
+    await heading(page, 'أكّد رقم واتساب النشاط')
+    const href = await page.getByRole('link', { name: 'متابعة في واتساب' }).getAttribute('href')
+    assert.equal(templates(w).length, 0)
+    const before = w.texts(PHONE).length
+    await w.say(PHONE, new URL(href!).searchParams.get('text')!)
+    await until(async () => w.texts(PHONE).length > before, 'the private link')
+    const link = w
+      .texts(PHONE)
+      .at(-1)!
+      .match(/https:\/\/\S+\/partner\/\S+/)![0]
+    await page.goto(link)
+    await page.locator('input[value="ورشة البوابة"]').waitFor()
+  })
+
+  test('TA-26 the published form, which has no box, still finishes', async (t) => {
+    const { w, page } = await open(t, { published: true })
+    await website(page, 'join')
+    assert.equal(await codeBox(page).count(), 0)
+    await page.getByLabel('البريد الإلكتروني').fill('shop@demo.example')
+    await submit(page)
     await heading(page, 'وافق على إرسال الرمز')
     assert.equal(templates(w).length, 0)
+    await codeBox(page).check()
+    await button(page, 'أرسل الرمز على واتساب').click()
+    await page.getByLabel('الرمز').fill(lastCode(w))
+    await button(page, 'تأكيد').click()
+    await heading(page, 'حساب الشريك')
+    const saved = await w.raw(w.room(PHONE), 'partner-account')
+    assert.deepEqual([saved.name, saved.email], ['ورشة النور', 'shop@demo.example'])
   })
 })
