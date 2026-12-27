@@ -14,6 +14,7 @@ import { fastest } from './availability.js'
 import { calendarCommand, calendarResponse } from './calendar.js'
 import * as accounts from './accounts.js'
 import * as voice from './voice.js'
+import * as admin from './admin-events.js'
 import * as market from './market.js'
 import * as net from './network.js'
 import { bidResponse } from './provider-bids.js'
@@ -61,6 +62,9 @@ interface StoragePort {
   deleteAll(): Promise<void>
 }
 export interface Environment extends voice.VoiceConfig {
+  /** Both or neither: the admin console's summary producer, see admin-events.ts. */
+  ADMIN_EVENTS?: admin.AdminEnvironment['ADMIN_EVENTS']
+  ADMIN_ID_KEY?: string
   CHATS: {
     idFromName(name: string): unknown
     idFromString(id: string): unknown
@@ -266,7 +270,7 @@ export class PilotChat {
     state: { storage: StoragePort; id: { toString(): string } },
     private env: Environment,
   ) {
-    this.db = state.storage
+    this.db = admin.on(env) ? admin.observed(state.storage) : state.storage
     this.id = state.id.toString()
   }
   private async receipt(req: Request) {
@@ -959,6 +963,11 @@ export class PilotChat {
       if (url.pathname === '/receipt') return this.receipt(req)
       if (url.pathname === '/invite-status') return this.inviteStatus(req)
     }
+    if (admin.on(this.env) && this.id === String(admin.relayId(this.env))) {
+      if (url.hostname !== 'chat.internal' || url.pathname !== '/admin-events') return response(404)
+      await admin.enqueue(this.db, await req.json())
+      return response(204)
+    }
     if (this.id === String(registry.registryId(this.env))) {
       if (!net.networkOn(this.env) || url.hostname !== 'chat.internal' || url.pathname !== '/registry')
         return response(404)
@@ -1334,6 +1343,13 @@ export class PilotChat {
     await this.save(saved)
   }
   async alarm() {
+    if (admin.on(this.env) && this.id === String(admin.relayId(this.env)))
+      return admin.deliver(this.env, this.db)
+    await this.turn()
+    // After the chat's own work, so that a reply never waits for the console's summary.
+    if (admin.on(this.env)) await admin.handoff(this.env, this.db, this.id)
+  }
+  private async turn() {
     if (this.id === String(accounts.book(this.env))) {
       await accounts.accessBook(this.db)
       return

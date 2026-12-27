@@ -86,7 +86,13 @@ type Reply = { status: number; body: any }
 type Port = { fetch(url: string, init?: RequestInit): Promise<Response> }
 type Rooms = { idFromName(name: string): { toString(): string }; get(id: unknown): Port }
 
-export async function world(t: TestContext, over: Record<string, string> = {}, portal = PROXY) {
+export async function world(
+  t: TestContext,
+  over: Record<string, string> = {},
+  portal = PROXY,
+  /** Further workers, and Service Bindings the WhatsApp worker holds to them. */
+  more: { workers?: object[]; services?: Record<string, object> } = {},
+) {
   const script = await bundle({ stdin: { contents: SEEDED, resolveDir: resolve('.'), loader: 'ts' } })
   const sent: { to: string; text: { body: string } }[] = []
   const gates: { match: string; arrived: () => void; open: Promise<void> }[] = []
@@ -99,6 +105,7 @@ export async function world(t: TestContext, over: Record<string, string> = {}, p
         compatibilityDate: '2025-12-01',
         durableObjects: { CHATS: { className: 'Seeded', useSQLite: true } },
         bindings: { ...settings, ...over },
+        serviceBindings: (more.services ?? {}) as never,
         outboundService: async (req: { url: string; json(): Promise<unknown> }) => {
           const graph = req.url.startsWith('https://graph.facebook.com/')
           if (graph) sent.push((await req.json()) as (typeof sent)[number])
@@ -121,6 +128,7 @@ export async function world(t: TestContext, over: Record<string, string> = {}, p
         compatibilityDate: '2025-12-01',
         serviceBindings: { WHATSAPP: { name: 'wa', entrypoint: 'partnerRequests' } },
       },
+      ...((more.workers ?? []) as never[]),
     ],
   })
   t.after(() => mf.dispose())
