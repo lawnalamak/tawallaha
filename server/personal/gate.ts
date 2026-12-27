@@ -11,7 +11,13 @@ export const RESEND_AFTER = minute
 export const ATTEMPTS = 5
 
 type Challenge = { id: string; hash: string; expires: number; attempts: number; dead?: boolean }
-type Identity = { challenge?: Challenge; sends?: number[]; account?: string }
+type Identity = {
+  challenge?: Challenge
+  /** ما قبل آخر إصدار: يعود إن لم يصل بريد الجديد. */
+  previous?: Challenge
+  sends?: number[]
+  account?: string
+}
 export type Report = { account: string; at: string; type: 'report' | 'rating'; detail: unknown }
 
 export class PersonalGate {
@@ -30,7 +36,7 @@ export class PersonalGate {
         await this.expire(body.window)
         return json({ ok: true })
       }
-      /** يصدر رمزًا جديدًا ويلغي السابق. */
+      /** يصدر رمزًا جديدًا ويلغي السابق (إلا إن تعذر إرسال الجديد). */
       case 'code.issue': {
         const identity = (await db.get<Identity>('identity')) ?? {}
         const sends = (identity.sends ?? []).filter((t) => t > now - hour)
@@ -42,6 +48,7 @@ export class PersonalGate {
         await db.put('identity', {
           ...identity,
           sends: [...sends, now],
+          previous: identity.challenge,
           challenge: { id, hash: await sha256(id + ':' + body.code), expires, attempts: 0 },
         } satisfies Identity)
         return json({
@@ -58,7 +65,9 @@ export class PersonalGate {
         await db.put('identity', {
           ...identity,
           sends: identity.sends?.slice(0, -1),
-          challenge: undefined,
+          // الرمز الذي وصل صاحبه من قبل يبقى صالحًا لمدته.
+          challenge: identity.previous,
+          previous: undefined,
         })
         return json({})
       }

@@ -1,0 +1,47 @@
+diff --git a/src/portals/personal/screens/Availability.tsx b/src/portals/personal/screens/Availability.tsx
+index a32a18f..f97c6ad 100644
+--- a/src/portals/personal/screens/Availability.tsx
++++ b/src/portals/personal/screens/Availability.tsx
+@@ -4,12 +4,32 @@ import { usePrefs } from '../ui/prefs'
+ type Channels = { email: boolean; whatsapp: boolean }
+ export function useChannels(active: boolean) {
+   const [channels, setChannels] = useState<Channels | null>(null)
++  const [round, setRound] = useState(0)
++  const blocked = channels?.email === false && !channels.whatsapp
++  // يُعاد السؤال عند الرجوع إلى التطبيق، وكل نصف دقيقة ما دام الدخول كله متعذرًا.
++  useEffect(() => {
++    if (!active) return
++    const again = () => {
++      if (document.visibilityState === 'visible') setRound(n => n + 1)
++    }
++    document.addEventListener('visibilitychange', again)
++    const timer = blocked ? window.setInterval(again, 30_000) : undefined
++    return () => {
++      document.removeEventListener('visibilitychange', again)
++      window.clearInterval(timer)
++    }
++  }, [active, blocked])
+   useEffect(() => {
+     if (!active) return
+     const controller = new AbortController()
+     const timeout = window.setTimeout(() => controller.abort(), 5000)
+     let current = true
+-    fetch('/api/personal/health', { cache: 'no-store', signal: controller.signal })
++    fetch('/api/personal/health', {
++      cache: 'no-store',
++      signal: controller.signal,
++      // ترويسة التطبيق على كل طلب، كما في data/http.ts.
++      headers: { 'x-tawallaha-client': 'personal' },
++    })
+       .then(async response => {
+         if (!response.ok) return
+         const data = await response.json()
+@@ -19,7 +39,7 @@ export function useChannels(active: boolean) {
+       .catch(() => { /* An offline check must not block an existing session. */ })
+       .finally(() => window.clearTimeout(timeout))
+     return () => { current = false; window.clearTimeout(timeout); controller.abort() }
+-  }, [active])
++  }, [active, round])
+   return active ? channels : null
+ }
+ 
