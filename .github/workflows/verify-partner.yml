@@ -1,0 +1,29 @@
+name: Verify partner release
+on:
+  push:
+    branches: [release/partner-web]
+permissions:
+  contents: read
+concurrency:
+  group: verify-partner-web
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and build in an isolated runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npx tsx --test server/partner/*.test.ts
+          npx vite build -c src/portals/partner/vite.config.ts
+          npx playwright install --with-deps chromium
+          npx playwright test -c e2e/partner/playwright.config.ts api.e2e.ts
