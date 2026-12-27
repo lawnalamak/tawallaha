@@ -115,3 +115,15 @@ test('no answer and no stored note carries the other source', async () => {
   const said = JSON.stringify([await listed(index), await listed(index, 'users')])
   for (const secret of ['secret-other-source', 'cccc', us('b'), rq('b')]) assert.ok(!said.includes(secret), secret)
 })
+
+test('a new source is never taken by itself: not after many tries, a long silence or a restart', async () => {
+  const index = await fed()
+  const held = await everything(index)
+  for (const days of [0, 1, 30, 400]) {
+    index.at(NOW + days * 86_400_000)
+    index.restart()
+    index.from('new')
+    for (let i = 0; i < 20; i++) assert.equal((await index.post({ events: [person('b', T + i)] })).status, 409, `${days} days`)
+  }
+  assert.equal(await everything(index), held)
+})

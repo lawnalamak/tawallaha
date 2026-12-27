@@ -19,6 +19,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { explain, precheck } from './source-rules.mjs'
 import { judge, parseJsonc, STAGING_ACCOUNT } from './staging-rules.mjs'
 import { noNetwork, server, toolsIn } from './workerd-kit.mjs'
 
@@ -65,6 +66,11 @@ try {
   const findings = judge(Object.fromEntries(Object.entries(read).map(([where, { file }]) => [where, file])), {
     account: options.account ?? STAGING_ACCOUNT,
   })
+  // The staging source and the production one must not share a name on the events door (source-precheck.mjs).
+  const production = options.checkout ? join(checkout, 'wrangler.tawallaha.jsonc') : `${sourceRef}:wrangler.tawallaha.jsonc`
+  const named = [read.source, await settings(production)].map(({ file, from }) => ({ where: from, config: file }))
+  for (const finding of precheck(named).findings.filter((f) => f.code === 'duplicate'))
+    findings.push({ level: 'reject', where: 'source', what: explain(finding) })
   // The files may be right and the code behind them older than the contract they are judged by.
   if (read.console.ref) {
     const behind = git('diff', '--name-only', read.console.ref, 'HEAD', '--', 'shared/contracts/admin',

@@ -222,7 +222,8 @@ import {WorkerEntrypoint} from 'cloudflare:workers'
 let mode = 'up', refused = 0
 const delivered = []
 const pass = async (env, body) => {
-  const reply = await env.READER.fetch(new Request('https://admin-events/v1/events', {method: 'POST', body}))
+  // \`fixed\`: the same producer over a corrected binding, where one is given.
+  const reply = await (mode === 'fixed' && env.FIXED ? env.FIXED : env.READER).fetch(new Request('https://admin-events/v1/events', {method: 'POST', body}))
   const text = await reply.text()
   delivered.push({events: JSON.parse(body).events, status: reply.status, ...JSON.parse(text || '{}')})
   return {status: reply.status, text}

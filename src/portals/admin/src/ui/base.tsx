@@ -110,6 +110,13 @@ export function ImportStopped({ stopped }: { stopped: Stopped }) {
         : L('وصلت أحداث من ربط لا يعلن هوية مصدره.', 'Events arrived over a binding that declares no source identity.')}{' '}
       {L('لم يُستورد منها شيء ولم يُمسح شيء.', 'Nothing of them was imported, and nothing was removed.')}{' '}
       {L('آخر رفض', 'Last refused')}: {when(stopped.at)}
+      <br />
+      <b>{L('التصحيح:', 'To put it right:')}</b>{' '}
+      {stopped.reason === 'other'
+        ? L('إن أُضيف سطر ADMIN_EVENTS إلى عامل آخر فأزل السطر منه. وإن تغيّرت قيمة props.source في عاملك فأعد قيمته السابقة. لا يُقبل مصدر جديد تلقائيًا.',
+            'If the ADMIN_EVENTS line was added to another Worker, take it out there. If your own Worker\'s props.source was changed, put the old value back. A new source is never accepted by itself.')
+        : L('أضف props.source باسم خاص إلى سطر ADMIN_EVENTS في إعداد العامل المرسل، وافحصه بـ source-precheck قبل النشر. ما رُفض يحتفظ به المنتج ويعيد إرساله.',
+            'Add props.source, a name of its own, to the ADMIN_EVENTS line of the sending Worker, and check it with source-precheck before deploying. The producer keeps what was refused and sends it again.')}
     </p>
   )
 }

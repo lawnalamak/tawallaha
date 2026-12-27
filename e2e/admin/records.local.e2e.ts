@@ -318,6 +318,9 @@ test('when the source is refused the owner reads why on every screen that shows 
     await expect(stopped, path).toContainText('الاستيراد متوقف')
     await expect(stopped, path).toContainText('بهوية غير هوية مصدر السجلات')
     await expect(stopped, path).toContainText('لم يُمسح شيء')
+    // How to put it right, and that the new source is not simply taken.
+    await expect(stopped, path).toContainText('أزل السطر منه')
+    await expect(stopped, path).toContainText('لا يُقبل مصدر جديد تلقائيًا')
   }
   await page.goto('/admin/#/users')
   await expect(rows(page)).toHaveCount(3)
@@ -330,7 +333,24 @@ test('when the source is refused the owner reads why on every screen that shows 
 test('others see only that the reading is a part', async ({ page }) => {
   await sources(page, { requests: 'moved', users: 'moved' })
   await signIn(page, 'elsewhere')
+  for (const path of ['', 'users', 'requests', 'urgent']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(page.locator('.content h2, .content table, .content .empty').first(), path).toBeVisible()
+    await expect(page.getByTestId('stopped'), path).toHaveCount(0)
+    await expect(page.locator('.content'), path).not.toContainText('props.source')
+  }
   await page.goto('/admin/#/requests')
   await expect(page.getByTestId('partial')).toBeVisible()
-  await expect(page.getByTestId('stopped')).toHaveCount(0)
+})
+
+test('a binding with no name is explained to the owner with what to add', async ({ page }) => {
+  await sources(page, { requests: 'unnamed', users: 'unnamed' })
+  await signIn(page, 'unnamed')
+  await page.goto('/admin/#/users')
+  const stopped = page.getByTestId('stopped')
+  await expect(stopped).toContainText('لا يعلن هوية مصدره')
+  await expect(stopped).toContainText('props.source')
+  await expect(stopped).toContainText('source-precheck')
+  await page.setViewportSize({ width: 412, height: 915 })
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
 })
