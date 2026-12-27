@@ -32,12 +32,12 @@ const message = {
 }
 
 export function DirectContact() {
-  const { lang, t } = usePrefs()
+  const { lang } = usePrefs()
   return (
     <section className="panel stack" role="status">
       <p>{message[lang]}</p>
       <a className="button" href="https://wa.me/966530999475" target="_blank" rel="noreferrer noopener">
-        {t('openWhatsApp')}
+        {{ ar: 'ابدأ طلبك على واتساب', en: 'Start on WhatsApp', ur: 'واٹس ایپ کھولیں', hi: 'WhatsApp खोलें', bn: 'WhatsApp খুলুন' }[lang]}
       </a>
     </section>
   )
