@@ -12,7 +12,7 @@ import { usePrefs } from '../ui/prefs'
 
 export function Compare({ id }: { id: string }) {
   const { t, fmt, toast } = usePrefs()
-  const { data } = useStore()
+  const { data, gateway } = useStore()
   const act = useAct()
   const [target, setTarget] = useState<{ offer: Offer; value: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -21,7 +21,11 @@ export function Compare({ id }: { id: string }) {
   const request = data?.requests.find((r) => r.id === id)
   const approvals = data?.approvals.filter((a) => a.requestId === id && a.state === 'pending') ?? []
   const active = offers.filter((o) => o.state === 'active' || o.state === 'negotiating')
-  const lowest = active.length > 1 ? Math.min(...active.map(offerTotal)) : null
+  const lowest =
+    active.length > 1 &&
+    active.every((o) => o.currency === active[0].currency && o.priceKind === active[0].priceKind)
+      ? Math.min(...active.map(offerTotal))
+      : null
   const list = (items: string[]) => (items.length ? items.join('، ') : t('notProvided'))
   const open =
     request && !['completed', 'cancelled', 'confirmed', 'in_progress', 'paused'].includes(request.status)
@@ -33,10 +37,14 @@ export function Compare({ id }: { id: string }) {
         <>
           <b className="total">{fmt.money(offerTotal(o), o.currency)}</b>
           {o.priceKind === 'visit' && <small>{t('visitOnly')}</small>}
-          {lowest === offerTotal(o) && <small className="good">{t('cheapest')}</small>}
-          {request?.budget !== undefined && offerTotal(o) > request.budget && (
-            <small className="over">+{fmt.money(offerTotal(o) - request.budget, o.currency)}</small>
+          {o.state === 'active' && lowest === offerTotal(o) && (
+            <small className="good">{t('cheapest')}</small>
           )}
+          {request?.currency === o.currency &&
+            request.budget !== undefined &&
+            offerTotal(o) > request.budget && (
+              <small className="over">+{fmt.money(offerTotal(o) - request.budget, o.currency)}</small>
+            )}
         </>
       ),
     ],
@@ -57,7 +65,13 @@ export function Compare({ id }: { id: string }) {
           ],
         ] as [string, (o: Offer) => React.ReactNode][])
       : []),
-    [t('eta'), (o) => o.eta ?? t('notProvided')],
+    [
+      t('eta'),
+      (o) =>
+        o.scheduledStart
+          ? fmt.dateTime(o.scheduledStart) + ' · ' + o.durationMinutes + ' ' + t('quoteMinutes')
+          : (o.eta ?? t('notProvided')),
+    ],
     [
       t('distance'),
       (o) => (o.distanceKm !== undefined ? t('km', { n: o.distanceKm }) : t('notProvided')),
@@ -147,7 +161,7 @@ export function Compare({ id }: { id: string }) {
                   <td />
                   {offers.map((o) => (
                     <td key={o.id}>
-                      {o.state === 'active' && open && (
+                      {gateway.mode === 'demo' && o.state === 'active' && open && (
                         <>
                           <button
                             className="button small"

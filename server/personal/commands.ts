@@ -112,7 +112,7 @@ export async function apply(context: Context, command: Command) {
         event(request, 'paused', 'paused')
       } else if (command.type === 'request.resume') {
         if (task) task.status = 'open'
-        const offers = state.offers.some((o) => o.requestId === request.id)
+        const offers = state.offers.some((o) => o.requestId === request.id && o.state === 'active')
         const confirmed = request.events.some((e) => e.type === 'confirmed')
         event(request, 'resumed', confirmed ? 'confirmed' : offers ? 'offers' : 'received')
       } else {
@@ -149,7 +149,7 @@ export async function apply(context: Context, command: Command) {
       })
       return
     }
-    // لا يُنشأ عرض ولا موافقة دون شبكة مزودين مربوطة، فلا يُنفذ شيء على عنصر غير موجود.
+    // Booking and negotiation require separate consent and are not live.
     case 'approval.decide':
       find(state.approvals, command.approvalId)
       throw new Rejected('unavailable')

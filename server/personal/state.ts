@@ -19,11 +19,15 @@ export type Profile = {
   identity: string
   emailMasked?: string
   phoneMasked?: string
+  phoneIdentity?: string
+  reviewer?: boolean
   name?: string
   city?: string
 }
 export type Session = Omit<DeviceSession, 'current'> & { hash: string }
 export type State = {
+  groups?: import('./partners').Invitation[]
+  quoteAttempts?: number[]
   revision: number
   seq: number
   sessions: Session[]

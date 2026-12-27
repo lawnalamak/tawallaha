@@ -11,6 +11,7 @@ import { FILE_LIMIT } from './files.js'
 import { PersonalGate } from './gate.js'
 import { checkLink, inbound, LINK_COOKIE, linkEnabled, linkSchema, startLink } from './link.js'
 import { canMail, sendCode } from './mail.js'
+import { partnerMail, providersReady } from './partners.js'
 import { app, assetLinks } from './static.js'
 
 export { PersonalAccount, PersonalGate }
@@ -156,6 +157,9 @@ async function verifyEmail(env: Env, request: Request) {
     account: checked.account,
     identity,
     emailMasked: record.value?.emailMasked,
+    reviewer:
+      identity ===
+      'email:' + (await sha256('email:' + env.REVIEW_EMAIL?.trim().toLowerCase())).slice(0, 32),
   })
   return json({ account: opened.account }, 200, { 'set-cookie': opened.cookie })
 }
@@ -179,16 +183,37 @@ async function beginLink(env: Env, request: Request) {
   if (!linkEnabled(env)) return fail(422, 'whatsapp_unavailable')
   const input = await body(request, linkSchema)
   if (!input) return fail(400, 'invalid')
-  const started = await startLink(env, input.phone, await ip(request))
+  const who = session(request)
+  if ((request.headers.get('x-tawallaha-account') || null) !== (who?.account ?? null))
+    return fail(409, 'identity')
+  if (who) {
+    const auth = await inAccount(env, request, 'canLink')
+    if (!auth.ok) return auth
+  }
+  const started = await startLink(
+    env,
+    input.phone,
+    await ip(request),
+    who ? await sha256(who.account + '.' + who.secret) : '',
+  )
   if (started instanceof Response) return started
   return json(started.body, 200, { 'set-cookie': linkCookie(started.device) })
 }
 
 async function linkStatus(env: Env, request: Request, linkId: string) {
-  const status = await checkLink(env, linkId, cookies(request).get(LINK_COOKIE) ?? '')
+  if (!linkEnabled(env) || request.headers.get('x-tawallaha-client') !== 'personal')
+    return json({ state: 'expired' })
+  const who = session(request)
+  const status = await checkLink(
+    env,
+    linkId,
+    cookies(request).get(LINK_COOKIE) ?? '',
+    who ? await sha256(who.account + '.' + who.secret) : '',
+  )
   if (status.state !== 'verified') return json(status)
-  // حساب الرقم مستقل عن حساب البريد؛ لا دمج دون طلب صاحبه.
   const identity = 'phone:' + (await sha256('phone:' + status.phone)).slice(0, 32)
+  if (who)
+    return inAccount(env, request, 'attach', { identity, phoneMasked: '•••• ' + status.phone.slice(-4) })
   const { account } = await ask<{ account: string }>(env.GATES, identity, 'account')
   const opened = await open(env, request, {
     account,
@@ -262,8 +287,7 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
         email: canMail(env),
         ai: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL),
         whatsapp: linkEnabled(env),
-        // جسر المزودين غير منفّذ: لا عروض مهما ضُبطت الأسرار.
-        providers: false,
+        providers: await providersReady(env),
       })
     case 'POST /auth/email/start':
       return startEmail(env, request)
@@ -290,6 +314,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     try {
+      if (url.origin === 'https://tawallaha.internal' && url.pathname === '/partner-code')
+        return await partnerMail(env, request)
       if (url.pathname.startsWith(API + '/'))
         return await api(env, request, url.pathname.slice(API.length))
       if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return await app(env, request)

@@ -146,8 +146,8 @@ export function httpGateway(
       const body = await read(response)
       return parse(emailVerifySchema, { state: 'verified', account: body?.account })
     },
-    async startLink(phone) {
-      const response = await request('/link', { method: 'POST', body: JSON.stringify({ phone }) })
+    async startLink(phone, owner) {
+      const response = await request('/link', { method: 'POST', body: JSON.stringify({ phone }) }, owner)
       // 422: الخادم لم يُربط بخدمة واتساب بعد.
       if (response.status === 422) throw new GatewayError('unavailable', 'rejected')
       return parse(linkStartSchema, await read(response))

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { usePrefs } from '../ui/prefs'
 
-type Channels = { email: boolean; whatsapp: boolean }
+type Channels = { email: boolean; whatsapp: boolean; providers: boolean }
 export function useChannels(active: boolean) {
   const [channels, setChannels] = useState<Channels | null>(null)
   useEffect(() => {
@@ -9,16 +9,31 @@ export function useChannels(active: boolean) {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 5000)
     let current = true
-    fetch('/api/personal/health', { cache: 'no-store', signal: controller.signal })
-      .then(async response => {
+    fetch('/api/personal/health', {
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: { 'x-tawallaha-client': 'personal' },
+    })
+      .then(async (response) => {
         if (!response.ok) return
         const data = await response.json()
-        if (current && data?.ok === true && typeof data.email === 'boolean' && typeof data.whatsapp === 'boolean')
-          setChannels({ email: data.email, whatsapp: data.whatsapp })
+        if (
+          current &&
+          data?.ok === true &&
+          typeof data.email === 'boolean' &&
+          typeof data.whatsapp === 'boolean'
+        )
+          setChannels({ email: data.email, whatsapp: data.whatsapp, providers: data.providers === true })
       })
-      .catch(() => { /* An offline check must not block an existing session. */ })
+      .catch(() => {
+        /* An offline check must not block an existing session. */
+      })
       .finally(() => window.clearTimeout(timeout))
-    return () => { current = false; window.clearTimeout(timeout); controller.abort() }
+    return () => {
+      current = false
+      window.clearTimeout(timeout)
+      controller.abort()
+    }
   }, [active])
   return active ? channels : null
 }
@@ -37,7 +52,15 @@ export function DirectContact() {
     <section className="panel stack" role="status">
       <p>{message[lang]}</p>
       <a className="button" href="https://wa.me/966530999475" target="_blank" rel="noreferrer noopener">
-        {{ ar: 'ابدأ طلبك على واتساب', en: 'Start on WhatsApp', ur: 'واٹس ایپ کھولیں', hi: 'WhatsApp खोलें', bn: 'WhatsApp খুলুন' }[lang]}
+        {
+          {
+            ar: 'ابدأ طلبك على واتساب',
+            en: 'Start on WhatsApp',
+            ur: 'واٹس ایپ کھولیں',
+            hi: 'WhatsApp खोलें',
+            bn: 'WhatsApp খুলুন',
+          }[lang]
+        }
       </a>
     </section>
   )

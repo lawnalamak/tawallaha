@@ -4,6 +4,7 @@ import { useStore } from '../data/store'
 import { shareText } from '../lib/device'
 import { latinDigits } from '../lib/format'
 import { go } from '../lib/router'
+import { Quotes } from './Quotes'
 import { useAct } from '../ui/actions'
 import {
   AppointmentCard,
@@ -104,6 +105,10 @@ export function RequestDetail({ id }: { id: string }) {
         </div>
       </div>
 
+      {!closed &&
+        ['received', 'searching', 'problem', 'contacting', 'offers'].includes(request.status) && (
+          <Quotes key={id} request={request} />
+        )}
       {approvals.map((a) => (
         <ApprovalCard key={a.id} approval={a} />
       ))}

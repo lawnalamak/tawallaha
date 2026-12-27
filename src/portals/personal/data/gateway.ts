@@ -31,7 +31,7 @@ export interface Gateway {
   send(command: Command, owner?: string | null): Promise<Snapshot>
   startEmail(email: string, lang: string): Promise<EmailStart>
   verifyEmail(challengeId: string, code: string): Promise<EmailVerify>
-  startLink(phone: string): Promise<LinkStart>
+  startLink(phone: string, owner?: string): Promise<LinkStart>
   linkStatus(linkId: string): Promise<LinkStatus>
   /** 'pending': تم الخروج على الجهاز دون اتصال، وتُنهى الجلسة على الخادم قبل أي طلب تالٍ. */
   unlink(owner: string | null): Promise<void | 'pending'>

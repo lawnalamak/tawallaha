@@ -31,7 +31,7 @@ const en: Dict = {
   intro2: 'We search, collect offers and compare them for you.',
   intro3: 'Nobody is contacted or booked without your approval.',
   startNow: 'Start now',
-  linkWhatsApp: 'I already chat on WhatsApp, link it',
+  linkWhatsApp: 'Sign in with WhatsApp',
   language: 'Language',
   langAuto: 'Automatic, from your device',
   needSignIn: 'Sign in so we can receive your request.',
@@ -59,7 +59,9 @@ const en: Dict = {
 
   linkTitle: 'Link your mobile number',
   linkWhy:
-    'This connects the app to your existing requests. You send us a code from your number on WhatsApp, so no SMS is needed.',
+    'Send the code and confirm in WhatsApp. If signed in by email, you keep the same account and requests. Old WhatsApp chats are not imported.',
+  linkConflict:
+    'This number already belongs to another account or the session changed. Accounts were not merged.',
   phoneLabel: 'Mobile number',
   phoneHint: 'For example 05XXXXXXXX or +9665XXXXXXXX',
   phoneInvalid: 'Enter a valid number with country code, or in the 05 format.',
@@ -175,7 +177,15 @@ const en: Dict = {
   twoOffers: '2 offers',
   noOffersYet: 'No offers yet',
   next_approval: 'Review the approval',
-  next_offers: 'Pick an offer or ask for better',
+  quoteAsk: 'Request quotes',
+  quoteService: 'Service, e.g. AC repair',
+  quoteNeed: 'What do you need?',
+  quoteConsent:
+    'I agree to share only these three fields with up to 5 matching partners for 7 days. Leave out contact and private details.',
+  quoteNone: 'No matching partner available in this city. Nothing was sent.',
+  quoteSent: 'Partners invited: {n}. Quotes will appear here.',
+  next_offers: 'Compare and save quotes',
+  quoteMinutes: 'min',
   next_wait: 'Waiting for a server update',
   next_appointment: 'Upcoming appointment',
   next_paused: 'Resume when you like',

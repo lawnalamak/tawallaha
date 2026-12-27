@@ -171,12 +171,18 @@ export function App() {
   if (route === '/welcome')
     return (
       <main className="app bare">
-        <Welcome direct={direct} />
+        <Welcome direct={direct} whatsapp={gateway.mode === 'demo' || channels?.whatsapp === true} />
       </main>
     )
 
   const showContact = direct && ['/signin', '/link'].includes(route.split('?')[0])
-  const content = showContact ? <Page title={t('appName')} back="/"><DirectContact /></Page> : screen(route)
+  const content = showContact ? (
+    <Page title={t('appName')} back="/">
+      <DirectContact />
+    </Page>
+  ) : (
+    screen(route)
+  )
   return (
     <div className="app">
       <a
@@ -215,9 +221,11 @@ export function App() {
             <button className="link" onClick={() => go('/signin')}>
               {t('emailSignIn')}
             </button>{' '}
-            <button className="link" onClick={() => go('/link')}>
-              {t('linkTitle')}
-            </button>
+            {(gateway.mode === 'demo' || channels?.whatsapp) && (
+              <button className="link" onClick={() => go('/link')}>
+                {t('linkTitle')}
+              </button>
+            )}
           </div>
         )}
         <Held />

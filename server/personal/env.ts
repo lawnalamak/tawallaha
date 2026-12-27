@@ -4,6 +4,7 @@ export interface Namespace {
   get(id: unknown): { fetch(request: Request): Promise<Response> }
 }
 export interface Env {
+  PARTNERS?: { fetch(request: Request): Promise<Response> }
   ACCOUNTS: Namespace
   GATES: Namespace
   ASSETS: { fetch(request: Request): Promise<Response> }
@@ -36,7 +37,7 @@ export interface Storage {
   setAlarm(time: number): Promise<void>
   deleteAlarm(): Promise<void>
 }
-export type DoState = { storage: Storage }
+export type DoState = { storage: Storage; blockConcurrencyWhile<T>(task: () => Promise<T>): Promise<T> }
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {

@@ -27,7 +27,9 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PersonalAccount", "PersonalGate"] }],
   // الأسرار تُضبط بـ`wrangler secret put` أو من لوحة Cloudflare ولا تُكتب هنا:
   // RESEND_API_KEY و OPENAI_API_KEY، واختياريًا REVIEW_EMAIL و REVIEW_CODE و WA_LINK_SECRET.
+  "services": [{"binding":"PARTNERS","service":"tawallaha-partner"}],
   "vars": {
+    "WA_NUMBER":"966530999475",
     "MAIL_FROM": "Tawallaha <login@tawallaha.com>",
     "OPENAI_MODEL": "gpt-4.1-mini",
     "ENABLE_SEARCH": "on",

@@ -84,6 +84,39 @@ export class PersonalGate {
         return json({ state: 'verified', account: identity.account })
       }
       /** يعطي رقم الجوال المؤكد حسابه، أو ينشئه. */
+      case 'claim': {
+        const identity = (await db.get<Identity>('identity')) ?? {}
+        if (identity.account && identity.account !== body.account) return json({ ok: false })
+        await db.put('identity', { ...identity, account: body.account })
+        return json({ ok: true })
+      }
+      case 'link.step': {
+        const record = await db.get<{ expires: number; value: import('./link').Pending }>('record')
+        const value = record?.value
+        if (!record || !value || record.expires <= now || value.expires <= now || value.state === 'used')
+          return json({ state: 'expired' })
+        if (body.device) {
+          if (
+            value.linkId !== body.linkId ||
+            !same(value.device, body.device) ||
+            value.owner !== body.owner
+          )
+            return json({ state: 'expired' })
+          if (value.state !== 'verified') return json({ state: 'pending' })
+          await db.delete('record')
+          return json({ state: 'verified', phone: value.phone })
+        }
+        if (value.phone !== body.phone) return json({ state: 'wrong' })
+        if (value.state === 'verified') return json({ state: 'verified' })
+        if (!body.confirm || !value.asked || body.at < value.asked) {
+          value.asked ??= body.at
+          await db.put('record', record)
+          return json({ state: 'ask', attach: !!value.owner })
+        }
+        value.state = 'verified'
+        await db.put('record', record)
+        return json({ state: 'verified' })
+      }
       case 'account': {
         const identity = (await db.get<Identity>('identity')) ?? {}
         identity.account ??= crypto.randomUUID()
@@ -92,7 +125,8 @@ export class PersonalGate {
       }
       /** عند حذف الحساب: لا يبقى ما يربط البريد أو الرقم به. */
       case 'forget': {
-        await db.deleteAll()
+        const identity = await db.get<Identity>('identity')
+        if (identity?.account && identity.account === body.account) await db.deleteAll()
         return json({})
       }
       case 'record.put': {
