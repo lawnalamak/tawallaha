@@ -59,6 +59,17 @@ describe('دخول البريد والجلسات', () => {
     assert.equal((await c.get('/snapshot')).status, 401)
   })
 
+  test('محاولتا تحقق متزامنتان بالرمز نفسه تفتحان جلسة واحدة فقط', async () => {
+    const email = 'parallel@example.com'
+    const start = await srv.client().post('/auth/email/start', { email, lang: 'ar' })
+    const input = { challengeId: start.json.challengeId, code: codeFor(email) }
+    const answers = await Promise.all(
+      [srv.client(), srv.client()].map((c) => c.post('/auth/email/verify', input)),
+    )
+    assert.deepEqual(answers.map((a) => a.status).sort(), [200, 410])
+    assert.equal(answers.filter((a) => a.headers.getSetCookie().length).length, 1)
+  })
+
   test('الرمز الخاطئ يُعد المحاولات ويقفل بعد الخامسة حتى للرمز الصحيح', async () => {
     const c = srv.client()
     const start = await c.post('/auth/email/start', { email: 'guess@example.com', lang: 'ar' })

@@ -32,17 +32,19 @@ export class PersonalGate {
       }
       /** يصدر رمزًا جديدًا ويلغي السابق. */
       case 'code.issue': {
+        // Finish async hashing before reading storage so no pending await can split the read and write.
+        const id = body.prefix + '.' + random(16)
+        const hash = await sha256(id + ':' + body.code)
         const identity = (await db.get<Identity>('identity')) ?? {}
         const sends = (identity.sends ?? []).filter((t) => t > now - hour)
         const last = sends.at(-1)
         if ((last && now - last < RESEND_AFTER) || sends.length >= body.perHour)
           return json({ ok: false })
-        const id = body.prefix + '.' + random(16)
         const expires = now + CODE_TTL
         await db.put('identity', {
           ...identity,
           sends: [...sends, now],
-          challenge: { id, hash: await sha256(id + ':' + body.code), expires, attempts: 0 },
+          challenge: { id, hash, expires, attempts: 0 },
         } satisfies Identity)
         return json({
           ok: true,
@@ -63,13 +65,14 @@ export class PersonalGate {
         return json({})
       }
       case 'code.check': {
+        const hash = await sha256(body.challengeId + ':' + body.code)
         const identity = (await db.get<Identity>('identity')) ?? {}
         const challenge = identity.challenge
         if (!challenge || challenge.id !== body.challengeId || challenge.expires <= now)
           return json({ state: 'expired' })
         if (challenge.attempts >= ATTEMPTS) return json({ state: 'locked' })
         if (challenge.dead) return json({ state: 'expired' })
-        if (!same(challenge.hash, await sha256(challenge.id + ':' + body.code))) {
+        if (!same(challenge.hash, hash)) {
           challenge.attempts++
           await db.put('identity', identity)
           return json(

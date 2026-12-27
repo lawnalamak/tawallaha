@@ -865,4 +865,32 @@ test('موافقة مستقلة قبل طلب العروض ولا يرسل نص 
   await form.getByRole('button', { name: 'أرسل' }).click()
   await expect(page.getByText(/وصل الطلب إلى .* من الشركاء/)).toBeVisible()
   expect(calls).toBe(1)
+  const offer = {
+    id: 'first',
+    requestId: 'abc',
+    provider: { name: 'الصيانة', verified: false },
+    price: 123,
+    currency: 'SAR',
+    priceKind: 'visit',
+    fees: [],
+    included: [],
+    excluded: [],
+    receivedAt: at,
+    state: 'active',
+    saved: false,
+  } as const
+  snapshot.offers = (['active', 'withdrawn', 'expired'] as const).map((state) => ({
+    ...offer,
+    id: state,
+    fees: [],
+    included: [],
+    excluded: [],
+    state,
+  }))
+  snapshot.revision++
+  await page.reload()
+  const summary = page.locator('.offers-summary')
+  await expect(summary.locator('.offer-active')).toContainText('سعر الزيارة فقط')
+  await expect(summary.locator('.offer-withdrawn b')).toHaveText('مسحوب')
+  await expect(summary.locator('.offer-expired b')).toHaveText('انتهى العرض')
 })

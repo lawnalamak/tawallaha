@@ -136,8 +136,15 @@ export function OffersSummary({ requestId }: { requestId: string }) {
       <ul>
         {offers.map((offer) => (
           <li key={offer.id} className={'offer-' + offer.state}>
-            <span dir="auto">{offer.provider.name}</span>
-            <b>{fmt.money(offerTotal(offer), offer.currency)}</b>
+            <span>
+              <bdi>{offer.provider.name}</bdi>
+              {offer.priceKind === 'visit' && <> · {t('visitOnly')}</>}
+            </span>
+            {offer.state === 'withdrawn' || offer.state === 'expired' ? (
+              <b>{t(offer.state === 'withdrawn' ? 'withdrawn' : 'offerExpired')}</b>
+            ) : (
+              <b>{fmt.money(offerTotal(offer), offer.currency)}</b>
+            )}
           </li>
         ))}
       </ul>
@@ -177,7 +184,9 @@ export function RequestRow({ request }: { request: Request }) {
   const { t, fmt } = usePrefs()
   const { data } = useStore()
   const offers =
-    data?.offers.filter((o) => o.requestId === request.id && o.state !== 'withdrawn').length ?? 0
+    data?.offers.filter(
+      (o) => o.requestId === request.id && o.state !== 'withdrawn' && o.state !== 'expired',
+    ).length ?? 0
   const appointment = data?.appointments.find(
     (a) => a.requestId === request.id && !['cancelled', 'done'].includes(a.state),
   )
