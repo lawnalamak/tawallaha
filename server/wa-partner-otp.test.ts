@@ -9,7 +9,11 @@ import { A, B, OUTSIDE, world, until, sleep, type World } from './wa-partner-har
 const WORKER = 'https://pilot.example'
 const SITE = 'https://tawallaha.com'
 const ENDPOINT = WORKER + '/partners/access'
-const ON = { PARTNER_OTP: 'on', PARTNER_OTP_TEMPLATE: 'tawallaha_login_code' }
+const ON = {
+  PARTNER_OTP: 'on',
+  PARTNER_OTP_TEMPLATE: 'tawallaha_login_code',
+  PARTNER_OTP_SENDER_ID: '22',
+}
 const open = (t: TestContext, over: Record<string, string> = {}) => world(t, { ...ON, ...over })
 
 const post = (
@@ -26,8 +30,17 @@ const post = (
   })
 
 const profile = { name: 'ورشة النور', city: 'الرياض', service: 'صيانة مكيفات' }
-const join = (phone: string, email = '') => ({ ...profile, mode: 'join', save: 'yes', phone, email })
-const login = (phone: string, email = '') => ({ mode: 'login', phone, email })
+/** The box that asks for the code, ticked. */
+const AGREED = { code_consent: 'yes' }
+const join = (phone: string, email = '') => ({
+  ...profile,
+  ...AGREED,
+  mode: 'join',
+  save: 'yes',
+  phone,
+  email,
+})
+const login = (phone: string, email = '') => ({ ...AGREED, mode: 'login', phone, email })
 
 type Template = {
   to: string
@@ -527,4 +540,52 @@ test('TA-23 saving the account again from the page keeps what the code registrat
   const r = await post(w, { ...profile, action: 'activate', agree: 'yes' }, { origin: WORKER }, link)
   assert.equal(r.status, 201, await r.clone().text())
   assert.equal((await w.raw(w.room(A), 'partner-account')).type, 'company')
+})
+
+test('TA-24 the website sends no code without the box ticked, to join or to sign in', async (t) => {
+  const w = await open(t)
+  for (const fields of [join(A), login(A)]) {
+    const { code_consent: _, ...silent } = fields
+    for (const unticked of [silent, ...['', 'on', 'no'].map((v) => ({ ...silent, code_consent: v }))]) {
+      const page = await begin(w, unticked)
+      assert.equal(page.status, 400, JSON.stringify(unticked))
+      assert.match(page.html, /وافق على إرسال الرمز/)
+      assert.equal(page.cookie, '')
+    }
+  }
+  assert.equal(templates(w).length, 0)
+  // Refused before anything is counted: the number can ask at once.
+  assert.equal((await begin(w, login(A))).status, 200)
+  assert.equal(templates(w, A).length, 1)
+})
+
+test('TA-24 closed, the earlier sign-in asks for no code permission', async (t) => {
+  const w = await world(t)
+  const page = await begin(w, { mode: 'login', phone: A, email: '' })
+  assert.equal(page.status, 200)
+  assert.match(page.html, /https:\/\/wa\.me\/966530999475\?text=/)
+  assert.equal(templates(w).length, 0)
+})
+
+test('TA-24 nothing is sent unless the trusted sender is the number Graph is asked for', async (t) => {
+  const { PARTNER_OTP_SENDER_ID: _, ...unnamed } = ON
+  const settings = [
+    unnamed,
+    { ...ON, PARTNER_OTP_SENDER_ID: '' },
+    { ...ON, PARTNER_OTP_SENDER_ID: '23' },
+    { ...ON, PARTNER_OTP_SENDER_ID: '22 ' },
+    { ...ON, PARTNER_OTP_SENDER_ID: '966530999475' },
+  ]
+  for (const over of settings) {
+    const w = await world(t, over)
+    const page = await begin(w, login(A))
+    assert.equal(page.status, 503, JSON.stringify(over))
+    assert.equal(page.cookie, '')
+    await refusal(send(w, A, 'one'), 403, 'disabled')
+    assert.equal(templates(w).length, 0, JSON.stringify(over))
+    // No code is kept and nothing is counted against the number.
+    assert.equal(await access(w), null)
+    await sleep(100)
+    assert.match(w.logs.join(''), /wa_code_sender_untrusted/)
+  }
 })

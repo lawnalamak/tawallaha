@@ -15,6 +15,13 @@ export const template = (env: Environment) => ({
   language: env.PARTNER_OTP_LANGUAGE || 'ar',
 })
 
+/**
+ * The host names the Cloud API phone number ID that Tawallaha's own number sends from, apart from
+ * PHONE_ID. Unnamed or different, no code goes: it would come from a number that is not Tawallaha's.
+ */
+const trustedSender = (env: Environment) =>
+  !!env.PARTNER_OTP_SENDER_ID && env.PARTNER_OTP_SENDER_ID === env.PHONE_ID
+
 export const CODE_MINUTES = 10
 const FLOW = '__Host-tw_flow'
 
@@ -40,6 +47,11 @@ export async function send(
   env: Environment,
   to: { state: string; phone: string; source: string; form?: accounts.Form; replace?: string },
 ): Promise<Sent> {
+  // Before a code is made: nothing is kept or counted for a send that cannot happen.
+  if (!trustedSender(env)) {
+    console.error('wa_code_sender_untrusted')
+    return { refused: 'disabled' }
+  }
   const code = newCode()
   const chat = accounts.chatOf(env, to.phone)
   const digest = await digestOf(to.state, code)
@@ -123,6 +135,13 @@ const unavailable = (back: string) =>
 export async function begin(env: Environment, form: URLSearchParams, origin: string, ip: string) {
   const asked = accounts.request(form)
   if (!asked) return accounts.rejected(origin)
+  // Asked for in so many words, to join and to sign in alike: saving a profile is another consent.
+  if (form.get('code_consent') !== 'yes')
+    return accounts.view(
+      400,
+      '<h1>وافق على إرسال الرمز</h1><p>ما أرسلنا شيئًا. ارجع وعلّم مربع الموافقة على إرسال رمز التحقق على واتساب.</p>' +
+        accounts.goBack(origin),
+    )
   const { phone, ...entered } = asked
   // A new secret each time: the website's form is cross-site, so no earlier cookie comes with it.
   const secret = token() + token()

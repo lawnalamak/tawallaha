@@ -107,6 +107,8 @@ export interface Environment extends voice.VoiceConfig {
   PARTNER_OTP?: string
   PARTNER_OTP_TEMPLATE?: string
   PARTNER_OTP_LANGUAGE?: string
+  /** The phone number ID codes may be sent from; must equal PHONE_ID. */
+  PARTNER_OTP_SENDER_ID?: string
   INTELLIGENCE?: string
 }
 const day = 86400000
