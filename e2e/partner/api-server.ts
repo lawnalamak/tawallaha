@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { phoneStandIn } from '../../server/partner/phone-standin.testing'
 import { switchboardSource } from '../../server/partner/switchboard'
 import { switchboardStandIn } from '../../server/partner/switchboard-standin.testing'
 import { fakeServer } from '../../server/partner/testing'
@@ -20,9 +21,13 @@ const TYPES: Record<string, string> = {
   '.webp': 'image/webp',
 }
 
-/** `connected` gives the server a stand-in switchboard; without it, it has none. */
-export async function apiServer({ connected = false } = {}) {
+/**
+ * `connected` gives the server a stand-in switchboard, and `phone` a stand-in for the WhatsApp
+ * side of signing in by phone. Without them it has neither.
+ */
+export async function apiServer({ connected = false, phone = false } = {}) {
   const board = switchboardStandIn()
+  const wa = phoneStandIn()
   let fake!: ReturnType<typeof fakeServer>
   /** Status of every write that reached the handler. */
   const writes: { path: string; status: number }[] = []
@@ -58,12 +63,16 @@ export async function apiServer({ connected = false } = {}) {
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  fake = fakeServer(url, connected ? { switchboard: switchboardSource(board) } : {})
+  fake = fakeServer(url, {
+    switchboard: connected ? switchboardSource(board) : undefined,
+    phone: phone ? { proofs: wa, home: '/' } : undefined,
+  })
 
   return {
     url,
     writes,
     board,
+    wa,
     ...fake,
     offers: (requestId: string) =>
       fake.registry.records.find((r) => r.view.id === requestId)!.view.offers.length,

@@ -78,9 +78,10 @@ function browser() {
       return { status: res.status, body: (text ? JSON.parse(text) : undefined) as any }
     },
     async startPhone() {
-      const res = await self.call('/phone/start', '')
+      const res = await self.call('/phone/start', { phone: PHONE_A })
       assert.equal(res.status, 200, JSON.stringify(res.body))
-      return res.body.state as string
+      // The stand-in behind this portal ends its link with the state it was given.
+      return (res.body.link as string).slice(-64)
     },
     async session() {
       self.identity = null
@@ -205,5 +206,6 @@ test('the public cannot reach the door, and another site cannot start a sign-in'
     assert.equal(res.status, 404, path)
     assert.equal(res.headers.get('Set-Cookie'), null)
   }
-  assert.equal((await tab.call('/phone/start', '', 'https://elsewhere.test')).status, 403)
+  const elsewhere = await tab.call('/phone/start', { phone: PHONE_A }, 'https://elsewhere.test')
+  assert.equal(elsewhere.status, 403)
 })

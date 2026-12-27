@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { normalizePhone, validEmail, type Signup } from '../../../../shared/contracts/partner'
+import { PHONE_RETURNS } from '../../../../shared/contracts/partner/phone'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
 import { SIMULATOR } from '../app/mode'
 import { errorText, useApp } from '../app/context'
@@ -9,11 +10,15 @@ import { Button, Field, Notice } from '../ui/core'
 import mascot from '../assets/friend.webp'
 import { Brand, LanguageButton } from './Brand'
 import { EmailSignIn } from './EmailSignIn'
+import { PhoneSteps, startPhone, usePhoneSignIn } from './PhoneSignIn'
 import { ConsentBox, emptyProfile, PartnerFields, profileErrors, type Errors } from './PartnerFields'
 
 export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: () => void }) {
   const { t, simulator, locale } = useApp()
-  const byEmail = useRoute().path[1] === 'email'
+  const route = useRoute()
+  const byEmail = route.path[1] === 'email'
+  // Why a link from WhatsApp opened nothing, when that is how this screen was reached.
+  const returned = PHONE_RETURNS.find((reason) => reason === route.query.get('phone'))
   const [emailReady, setEmailReady] = useState<boolean | null>(null)
   useEffect(() => {
     if (!byEmail || simulator) return
@@ -73,6 +78,11 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
             {t.auth.byEmail}
           </a>
         </nav>
+        {returned && !register && !byEmail && (
+          <div role="alert">
+            <Notice tone="bad">{t.auth.phoneReturn[returned]}</Notice>
+          </div>
+        )}
         {byEmail && !simulator && !emailReady ? (
           <section className="panel stack" role="status">
             <h2>{register ? t.auth.register : t.auth.login}</h2>
@@ -232,21 +242,39 @@ function Login({ email, onSignedIn }: FormProps) {
   const { t, simulator } = useApp()
   const [values, setValues] = useState({ phone: '', email: email.current })
   const [errors, setErrors] = useState<Errors>({})
+  const portal = usePhoneSignIn(!simulator)
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  /** The portal's own sign-in: the number alone, proven on WhatsApp. */
+  async function byPortal(phone: string) {
+    setBusy(true)
+    const started = await startPhone(phone)
+    setBusy(false)
+    if ('link' in started) return setLink(started.link)
+    setErrors(started.error === 'phone' ? { phone: t.error.phone } : { form: t.error[started.error] })
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     const found: Errors = {}
     const phone = normalizePhone(values.phone)
     if (!phone) found.phone = t.error.phone
-    if (!validEmail(values.email)) found.email = t.error.email
+    if (!portal.open && !validEmail(values.email)) found.email = t.error.email
     setErrors(found)
     if (Object.keys(found).length) return
-    if (!simulator) return hidden({ ...values, mode: 'login' })
+    if (!simulator) {
+      // The check may still be on its way: wait for it rather than guess.
+      if (await portal.check.current) return byPortal(phone!)
+      return hidden({ ...values, mode: 'login' })
+    }
     const businessId = simulator.findByPhone(phone!)
     // An unknown number gets the same message as the verification step, not "no such account".
     if (!businessId) return setErrors({ form: t.auth.verifyBody })
     await simulator.signIn(businessId)
     onSignedIn()
   }
+  if (link) return <PhoneSteps link={link} onBack={() => setLink('')} />
   return (
     <>
       <form className="panel form" onSubmit={submit} noValidate>
@@ -265,20 +293,22 @@ function Login({ email, onSignedIn }: FormProps) {
             maxLength={20}
           />
         </Field>
-        <Field label={t.common.email} error={errors.email}>
-          <input
-            className="ltr"
-            type="email"
-            value={values.email}
-            onChange={(e) => {
-              email.current = e.target.value
-              setValues({ ...values, email: e.target.value })
-            }}
-            autoComplete="email"
-            maxLength={120}
-          />
-        </Field>
-        <Button type="submit" variant="primary" wide>
+        {!portal.open && (
+          <Field label={t.common.email} error={errors.email}>
+            <input
+              className="ltr"
+              type="email"
+              value={values.email}
+              onChange={(e) => {
+                email.current = e.target.value
+                setValues({ ...values, email: e.target.value })
+              }}
+              autoComplete="email"
+              maxLength={120}
+            />
+          </Field>
+        )}
+        <Button type="submit" variant="primary" busy={busy} wide>
           {t.auth.loginButton}
         </Button>
       </form>

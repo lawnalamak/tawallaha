@@ -17,6 +17,7 @@ async function byEmail(page: Page, server: LocalServer) {
   await page.getByLabel('البريد الإلكتروني').fill('owner@demo.example')
   await press(page, 'أرسل رمز التحقق')
   await expect(page.getByRole('heading', { name: 'أدخل الرمز' })).toBeVisible()
+  await expect.poll(() => server.codes.length).toBeGreaterThan(0)
   await page.getByLabel('رمز التحقق').fill(server.codes.at(-1)!)
   await press(page, 'تأكيد الرمز')
 }
@@ -284,6 +285,7 @@ test('email typed before the screen has switched still asks for a code', async (
   await press(page, 'أرسل رمز التحقق')
   await expect(page.getByRole('heading', { name: 'أدخل الرمز' })).toBeVisible()
   expect(server.codes).toHaveLength(asked + 1)
+  await expect.poll(() => server.codes.length).toBeGreaterThan(0)
   await page.getByLabel('رمز التحقق').fill(server.codes.at(-1)!)
   await press(page, 'تأكيد الرمز')
   await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)

@@ -145,6 +145,7 @@ test('email available: a code signs in and reaches the invited request', async (
   await useEmail(page)
   await emailBox(page).fill('owner@demo.example')
   await press(page, 'أرسل رمز التحقق')
+  await expect.poll(() => server.codes.length).toBeGreaterThan(0)
   await page.getByLabel('رمز التحقق').fill(server.codes.at(-1)!)
   await press(page, 'تأكيد الرمز')
   await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)

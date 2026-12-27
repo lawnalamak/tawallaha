@@ -160,10 +160,12 @@ export function fakeServer(
     withRegistry = true,
     source,
     switchboard,
+    phone,
   }: {
     withRegistry?: boolean
     source?: PartnerApiOptions['source']
     switchboard?: PartnerApiOptions['switchboard']
+    phone?: PartnerApiOptions['phone']
   } = {},
 ) {
   const clock = { ahead: 0 }
@@ -176,6 +178,7 @@ export function fakeServer(
     store,
     requests: registry,
     switchboard,
+    phone,
     registry: withRegistry ? partners : undefined,
     mailer,
     now,
@@ -279,11 +282,12 @@ export async function phoneHandoff(
 ) {
   const started = await send(`${ORIGIN}/partner/v1/phone/start`, {
     method: 'POST',
-    headers: { ...headers, Origin: ORIGIN },
-    body: '',
+    headers: { ...headers, Origin: ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: body.phone }),
   })
   const flow = started.headers.get('Set-Cookie')!.split(';')[0]
-  const { state } = (await started.json()) as { state: string }
+  // The stand-in's link ends with the state it was given.
+  const state = ((await started.json()) as { link: string }).link.slice(-64)
   const proof = {
     id: crypto.randomUUID() + crypto.randomUUID(),
     state,

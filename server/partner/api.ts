@@ -43,8 +43,14 @@ import { ApiError, fromRule } from './errors'
 import { RECEIPT_MS } from './expiry'
 import { connectingIp, countSource, sourceKey } from './limits'
 import { randomToken, sameText, sha256 } from './secrets'
-import { z } from 'zod'
+import {
+  phoneHandoff,
+  phoneStarted,
+  PHONE_RETURNS,
+  type PhoneReturn,
+} from '../../shared/contracts/partner/phone'
 import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
+import type { PhoneProofs } from './phone'
 import type { PartnerRegistry } from './registry'
 import type { RequestSource } from './source'
 import type { SwitchboardPartner } from '../../shared/contracts/partner/switchboard'
@@ -62,6 +68,11 @@ export type PartnerApiOptions = {
   /** The original partner registry. Without it nobody new can register. */
   registry?: PartnerRegistry
   mailer: Mailer
+  /**
+   * Signing in by a number WhatsApp proves. Closed unless the host gives this. `home` is the path
+   * of the portal's page, where the browser is sent back to.
+   */
+  phone?: { proofs: PhoneProofs; home: string }
   /** Origins the portal is served from. Writes from anywhere else are refused. */
   origins: string[]
   /** Keys the stored code hashes. Comes from the host's secret storage, never from the repository. */
@@ -84,27 +95,6 @@ const BODY_LIMIT = 64 * 1024
 const PHONE_MINUTES = 30
 /** The longest life a phone proof may claim for itself. */
 const PROOF_MS = 10 * 60_000
-
-/** What the host hands the portal once WhatsApp has proven a number. */
-const phoneHandoff = z.strictObject({
-  phone: z.string().max(40),
-  account: z
-    .strictObject({
-      name: z.string(),
-      city: z.string(),
-      service: z.string(),
-      receiving: z.boolean(),
-      consentedAt: z.string().nullable(),
-    })
-    .optional(),
-  proof: z.strictObject({
-    /** Unguessable, one per verification. */
-    id: z.string().min(32).max(200),
-    /** What `phone/start` answered to the browser that is signing in. */
-    state: z.string().regex(/^[0-9a-f]{64}$/),
-    expiresAt: z.number().int().positive(),
-  }),
-})
 
 /** Safe to send through WhatsApp: it says which browser asked and opens nothing. */
 const stateOf = (flowToken: string) => sha256('phone:' + flowToken)
@@ -195,7 +185,7 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
 
 export function createPartnerApi(options: PartnerApiOptions) {
   const { store, requests, switchboard, registry, mailer, origins, secret, now = Date.now } = options
-  const { source = connectingIp } = options
+  const { phone, source = connectingIp } = options
   const codes: CodeContext = { store, mailer, now, secret }
   const sourceOf = (request: Request) => sourceKey(secret, source(request))
 
@@ -558,6 +548,51 @@ export function createPartnerApi(options: PartnerApiOptions) {
     })
   }
 
+  /** The browser asks WhatsApp for a way to prove `phone` to itself. */
+  async function phoneStart(request: Request, proofs: PhoneProofs) {
+    const body = await bodyOf(request)
+    const number = normalizePhone(String(body.phone ?? ''))
+    if (!number) throw new ApiError(422, 'phone')
+    const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
+    const state = await stateOf(token)
+    const from = await sourceOf(request)
+    const started = phoneStarted.safeParse(
+      await ask(() => proofs.start({ state, phone: number, source: from })),
+    )
+    if (!started.success) throw unreachable()
+    return reply(200, started.data, flowCookie(token, PHONE_MINUTES))
+  }
+
+  /**
+   * Where the link WhatsApp sent lands. It is a navigation, so every outcome is a redirect to the
+   * portal. The state comes from this browser's own cookie, never from the address.
+   */
+  async function phoneReturn(request: Request, { proofs, home }: NonNullable<typeof phone>) {
+    const back = (reason?: PhoneReturn, session?: string) => {
+      const headers = new Headers({
+        Location: reason ? `${home}#/login?phone=${reason}` : home,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      })
+      if (session) headers.set('Set-Cookie', session)
+      return new Response(null, { status: 303, headers })
+    }
+    const proof = new URL(request.url).searchParams.get('proof') ?? ''
+    if (!/^[0-9a-f]{64}$/.test(proof)) return back('invalid')
+    // A link preview has no cookie: WhatsApp is not asked, so nothing is spent.
+    const flow = tokenIn(request, FLOW_COOKIE)
+    if (!flow) return back('other_browser')
+    try {
+      const state = await stateOf(flow)
+      const handoff = await ask(() => proofs.claim({ state, proof }))
+      return back(undefined, await sessionForPhoneProof(request, handoff))
+    } catch (error) {
+      const said =
+        error instanceof ApiError ? error.error : error instanceof PartnerError ? error.message : ''
+      return back(PHONE_RETURNS.find((reason) => reason === said) ?? 'unavailable')
+    }
+  }
+
   async function route(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (!url.pathname.startsWith(PREFIX + '/')) throw new ApiError(404, 'no_route')
@@ -583,10 +618,14 @@ export function createPartnerApi(options: PartnerApiOptions) {
         return reply(204, undefined, clearSession)
       }
       // Outside auth/: the host limits those by the readiness of mail, which this does not use.
-      case 'POST /phone/start': {
-        const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
-        return reply(200, { state: await stateOf(token) }, flowCookie(token, PHONE_MINUTES))
-      }
+      case 'GET /phone/availability':
+        return reply(200, { enabled: !!phone })
+      case 'POST /phone/start':
+        if (!phone) throw new ApiError(404, 'no_route')
+        return phoneStart(request, phone.proofs)
+      case 'GET /phone/return':
+        if (!phone) throw new ApiError(404, 'no_route')
+        return phoneReturn(request, phone)
       case 'POST /auth/email/start': {
         const { email } = await bodyOf(request)
         const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
@@ -688,6 +727,31 @@ export function createPartnerApi(options: PartnerApiOptions) {
     return (await openSession(tx, member, request)).cookie
   }
 
+  /**
+   * After WhatsApp has proven a number. `request` is the signing-in browser's own, with its
+   * cookies: a proof opens one session, once, in the browser that `phone/start` answered. Returns
+   * the Set-Cookie value. Reached by phone/return and by the internal door of durable-object.ts.
+   */
+  async function sessionForPhoneProof(request: Request, handoff: unknown) {
+    const parsed = phoneHandoff.safeParse(handoff)
+    const number = parsed.success ? normalizePhone(parsed.data.phone) : null
+    if (!parsed.success || !number) throw new ApiError(422, 'invalid')
+    const { account, proof } = parsed.data
+    if (proof.expiresAt <= now() || proof.expiresAt > now() + PROOF_MS)
+      throw new ApiError(410, 'proof_expired')
+    const flow = tokenIn(request, FLOW_COOKIE)
+    if (!flow || !sameText(await stateOf(flow), proof.state)) throw new ApiError(403, 'other_browser')
+    const used = await sha256('proof:' + proof.id)
+
+    return commit(async (tx) => {
+      if (await tx.proof(used)) return new ApiError(409, 'proof_used')
+      const session = await openByPhone(tx, number, account, request)
+      if (!session) return new ApiError(404, 'no_partner')
+      await tx.putProof(used, { expiresAt: iso(proof.expiresAt) })
+      return session
+    })
+  }
+
   return {
     async handle(request: Request) {
       try {
@@ -701,30 +765,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       }
     },
 
-    /**
-     * For the host, after WhatsApp has proven a number to it. `request` is the signing-in
-     * browser's own, with its cookies: a proof opens one session, once, in the browser that
-     * `phone/start` answered. Returns the Set-Cookie value. No public route calls it.
-     */
-    async sessionForPhoneProof(request: Request, handoff: unknown) {
-      const parsed = phoneHandoff.safeParse(handoff)
-      const number = parsed.success ? normalizePhone(parsed.data.phone) : null
-      if (!parsed.success || !number) throw new ApiError(422, 'invalid')
-      const { account, proof } = parsed.data
-      if (proof.expiresAt <= now() || proof.expiresAt > now() + PROOF_MS)
-        throw new ApiError(410, 'proof_expired')
-      const flow = tokenIn(request, FLOW_COOKIE)
-      if (!flow || !sameText(await stateOf(flow), proof.state)) throw new ApiError(403, 'other_browser')
-      const used = await sha256('proof:' + proof.id)
-
-      return commit(async (tx) => {
-        if (await tx.proof(used)) return new ApiError(409, 'proof_used')
-        const session = await openByPhone(tx, number, account, request)
-        if (!session) return new ApiError(404, 'no_partner')
-        await tx.putProof(used, { expiresAt: iso(proof.expiresAt) })
-        return session
-      })
-    },
+    sessionForPhoneProof,
 
     /**
      * The same session with no proof to check: for local tests, which have no WhatsApp to prove a

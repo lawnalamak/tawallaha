@@ -1,12 +1,14 @@
 /**
- * TA-12: the portal server bound to the real WhatsApp worker, both inside workerd (Miniflare).
- * Customers and partners talk to that worker with signed webhooks and its own web forms; the
- * portal reaches it only through the `partnerRequests` Service Binding. Meta, the model and Resend
- * are intercepted, and every number and address is invented. The one step simulated by hand is the
- * host telling the portal that WhatsApp has proven a number: no code does that yet.
+ * TA-12 and TA-15: the portal server bound to the real WhatsApp worker, both inside workerd
+ * (Miniflare). Customers and partners talk to that worker with signed webhooks and its own web
+ * forms; the portal reaches it only through the `partnerRequests` Service Binding, and sign-in by
+ * phone runs end to end: phone/start, the partner's message, phone/return. Only the transport is
+ * simulated: Meta, the model and Resend are intercepted, every number and address is invented, and
+ * a link's public host name is swapped for the local one.
  *
- * The WhatsApp worker is the tree's own once it is merged, and intelligence-engine at fc8513c
- * until then. Without either the suite is skipped, not passed.
+ * The WhatsApp worker is the tree's own once it is merged, and intelligence-engine at d0fd6f9
+ * until then. Without either the suite is skipped, not passed. WhatsApp invitations are behind
+ * that worker's own switch, which these tests open only where they test invitations.
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -20,9 +22,9 @@ import { build, type BuildOptions } from 'esbuild'
 import { Miniflare, Response as RuntimeResponse } from 'miniflare'
 import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contracts/partner'
 import { switchboardStandIn } from './switchboard-standin.testing'
-import { keep, ORIGIN, phoneHandoff } from './testing'
+import { keep, ORIGIN } from './testing'
 
-const COMMIT = 'fc8513c'
+const COMMIT = 'd0fd6f9'
 const ENTRY = 'server/wa/partner-requests.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -67,10 +69,11 @@ const whatsapp = {
   PILOT_SENDERS: [CUSTOMER, OTHER_CUSTOMER, PARTNER_A, PARTNER_B].join(','),
   REPLY_MODE: 'assistant',
   PARTNER_NETWORK: 'on',
+  PARTNER_WHATSAPP_OUTREACH: 'on',
   TASKS_ORIGIN: 'https://pilot.example',
 }
 
-/** The real worker, plus a test-only door that reads a conversation's saved record. */
+/** The real worker, plus a test-only door that reads and writes an object's saved record. */
 const ROOM = `
 import worker, { PilotChat, partnerRequests } from './server/wa/worker'
 export default worker
@@ -78,8 +81,11 @@ export { partnerRequests }
 export class Room extends PilotChat {
   constructor(state, env) { super(state, env); this.saved = state.storage }
   async fetch(req) {
-    if (new URL(req.url).hostname !== 'test.internal') return super.fetch(req)
-    return Response.json((await this.saved.get('thread')) ?? null)
+    const url = new URL(req.url)
+    if (url.hostname !== 'test.internal') return super.fetch(req)
+    const name = url.pathname.slice(1)
+    if (req.method === 'PUT') await this.saved.put(name, await req.json())
+    return Response.json((await this.saved.get(name)) ?? null)
   }
 }`
 
@@ -245,11 +251,19 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
     })
   const urlIn = (text: string) => text.match(/https:\/\/[^\s"]+/)![0]
 
-  /** The way a partner joins by WhatsApp today: a message, then the private form. */
+  /** The partner page on the website: the form, a message from the number, then activation. */
   async function join(number: string, name: string) {
-    const url = urlIn(await say(number, 'سجلني كمزود'))
-    const fields = { name, city: 'الرياض', service: 'فني تكييف', agree: 'yes', contact: 'yes' }
-    assert.equal((await form(url, fields)).status, 201)
+    const fields = { name, city: 'الرياض', service: 'فني تكييف' }
+    const page = await form(
+      'https://pilot.example/partners/access',
+      { ...fields, mode: 'join', save: 'yes', email: `p${number}@demo.example`, phone: number },
+      'https://tawallaha.com',
+    )
+    assert.equal(page.status, 200)
+    const code = (await page.text()).match(/([a-f0-9]{32})"/)![1]
+    const url = urlIn(await say(number, 'تسجيل شريك ' + code))
+    const activate = { ...fields, action: 'activate', agree: 'yes', contact: 'yes' }
+    assert.equal((await form(url, activate)).status, 201)
   }
 
   /** A customer asks, sees who matches and approves. `choice` is what they answer. */
@@ -266,10 +280,10 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
       cookie: '',
       flow: '',
       identity: null as string | null,
+      jar: () => [self.cookie, self.flow].filter(Boolean).join('; '),
       async call(path: string, body?: unknown, key?: string) {
         const headers: Record<string, string> = {}
-        const jar = [self.cookie, self.flow].filter(Boolean).join('; ')
-        if (jar) headers.Cookie = jar
+        if (self.jar()) headers.Cookie = self.jar()
         if (store) headers['X-Test-Store'] = store
         if (self.identity) headers[IDENTITY_HEADER] = self.identity
         if (key) headers['Idempotency-Key'] = key
@@ -320,27 +334,49 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
     return self
   }
 
-  /**
-   * SIMULATED: the host, having seen WhatsApp prove a number, asks the portal for a session.
-   * Neither the WhatsApp worker nor any host does this today.
-   */
-  async function byPhone(number: string, name: string, store?: string) {
-    const account = {
-      name,
-      city: 'الرياض',
-      service: 'فني تكييف',
-      receiving: true,
-      consentedAt: null,
-    }
-    const res = await phoneHandoff(
-      (url, init) => portal.fetch(url, init),
-      { phone: number, account },
-      store ? { 'X-Test-Store': store } : {},
-    )
+  /** The phone tab's button; returns the ready message behind the WhatsApp link. */
+  async function startPhone(tab: ReturnType<typeof browser>, number: string) {
+    const res = await tab.call('/phone/start', { phone: number })
+    assert.equal(res.status, 200, JSON.stringify(res.body))
+    return new URL(res.body.link).searchParams.get('text')!
+  }
+
+  /** The owner of `number` sends it; returns the path of the link that comes back, if any. */
+  async function sendFrom(number: string, message: string) {
+    const reply = await say(number, message)
+    return reply.match(/https:\/\/tawallaha\.com(\/partner\/v1\/phone\/return\?proof=[a-f0-9]{64})/)?.[1]
+  }
+
+  /** Opens that link in a browser. Only the public host name is swapped for the local one. */
+  async function visit(tab: ReturnType<typeof browser> | null, path: string, store?: string) {
+    const res = await portal.fetch(ORIGIN + path, {
+      redirect: 'manual',
+      headers: {
+        ...(tab?.jar() ? { Cookie: tab.jar() } : {}),
+        ...(store ? { 'X-Test-Store': store } : {}),
+      },
+    })
+    const set = res.headers.get('Set-Cookie')
+    if (set && tab) keep(tab, set)
+    return { status: res.status, to: res.headers.get('Location'), signed: !!set }
+  }
+
+  /** A whole sign-in by phone. */
+  async function byPhone(number: string, store?: string) {
     const tab = browser(store)
-    tab.cookie = ((await res.json()) as { cookie: string }).cookie.split(';')[0]
+    const path = await sendFrom(number, await startPhone(tab, number))
+    const back = await visit(tab, path!, store)
+    assert.deepEqual([back.status, back.to], [303, '/partners/portal/'])
     await tab.whoAmI()
     return tab
+  }
+
+  /** Ages every unclaimed proof on the WhatsApp side past its five minutes. */
+  async function expireProofs() {
+    const book = rooms.get(rooms.idFromName('access/11/22'))
+    const state = (await (await book.fetch('https://test.internal/access')).json()) as any
+    for (const proof of Object.values<{ expires: number }>(state.proofs)) proof.expires = Date.now() - 1
+    await book.fetch('https://test.internal/access', { method: 'PUT', body: JSON.stringify(state) })
   }
 
   /** What the customer's own record holds. */
@@ -367,6 +403,10 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
     request,
     browser,
     byPhone,
+    startPhone,
+    sendFrom,
+    visit,
+    expireProofs,
     record,
     offers,
     alerts,
@@ -400,7 +440,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     await w.request(CUSTOMER)
     assert.equal(w.texts(PARTNER_A).filter((body) => body.includes('/bid/')).length, 1)
 
-    const tab = await w.byPhone(PARTNER_A, 'ورشة الأفق')
+    const tab = await w.byPhone(PARTNER_A)
     const view = await tab.only()
     assert.equal(view.state, 'new')
     const shown = JSON.stringify((await tab.call(`/requests/${view.id}`)).body)
@@ -441,7 +481,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     const w = await world(t)
     await w.join(PARTNER_A, 'ورشة الأفق')
     await w.request(CUSTOMER)
-    const tab = await w.byPhone(PARTNER_A, 'ورشة الأفق')
+    const tab = await w.byPhone(PARTNER_A)
     const view = await tab.only()
     const command = offer(view)
     const path = `/requests/${view.id}/commands`
@@ -462,7 +502,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     const w = await world(t)
     await w.join(PARTNER_A, 'ورشة الأفق')
     await w.request(CUSTOMER)
-    const tab = await w.byPhone(PARTNER_A, 'ورشة الأفق')
+    const tab = await w.byPhone(PARTNER_A)
     const view = await tab.only()
     const path = `/requests/${view.id}/commands`
     assert.equal((await tab.call(path, offer(view), 'k-offer')).status, 200)
@@ -487,8 +527,8 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     await w.join(PARTNER_A, 'ورشة الأفق')
     await w.join(PARTNER_B, 'ورشة النخيل')
     await w.request(CUSTOMER, 'أرسل للأول فقط')
-    const a = await w.byPhone(PARTNER_A, 'ورشة الأفق')
-    const b = await w.byPhone(PARTNER_B, 'ورشة النخيل')
+    const a = await w.byPhone(PARTNER_A)
+    const b = await w.byPhone(PARTNER_B)
 
     const view = await a.only()
     assert.deepEqual(await b.ids(), [])
@@ -515,8 +555,8 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     await w.join(PARTNER_A, 'ورشة الأفق')
     await w.join(PARTNER_B, 'ورشة النخيل')
     await w.request(CUSTOMER)
-    const a = await w.byPhone(PARTNER_A, 'ورشة الأفق')
-    const b = await w.byPhone(PARTNER_B, 'ورشة النخيل')
+    const a = await w.byPhone(PARTNER_A)
+    const b = await w.byPhone(PARTNER_B)
     const mine = await a.only()
     const theirs = await b.only()
     assert.notEqual(mine.id, theirs.id)
@@ -601,7 +641,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     // A WhatsApp partner on the same portal still goes to WhatsApp, never to the switchboard.
     await w.join(PARTNER_A, 'ورشة الأفق')
     await w.request(CUSTOMER)
-    const phone = await w.byPhone(PARTNER_A, 'ورشة الأفق')
+    const phone = await w.byPhone(PARTNER_A)
     const before = board.asked.length
     assert.equal((await phone.only()).state, 'new')
     assert.equal(board.asked.length, before)
@@ -638,7 +678,7 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     const made = await tab.call('/auth/email/register', registration(proven.challengeId), 'k-own')
     assert.equal(made.status, 200, JSON.stringify(made.body))
 
-    const phone = await w.byPhone(PARTNER_A, 'ورشة الأفق')
+    const phone = await w.byPhone(PARTNER_A)
     const theirs = (await phone.call('/workspace')).body
     assert.notEqual(theirs.business.id, made.body.businessId)
     assert.equal(theirs.loginEmail, null)
@@ -663,13 +703,81 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     )
     await w.join(PARTNER_A, 'ورشة الأفق')
     // A new portal store holds no link for the address, so only the registry can know it.
-    const phone = await w.byPhone(PARTNER_A, 'ورشة الأفق', 'fresh')
+    const phone = await w.byPhone(PARTNER_A, 'fresh')
     const linked = await phone.call('/auth/email/link', { email })
     const res = await phone.call('/auth/email/link/verify', {
       challengeId: linked.body.challengeId,
       code: w.mailed.at(-1)!.text.match(/^\d{6}$/m)![0],
     })
     assert.deepEqual([res.status, res.body], [409, { error: 'email_taken' }])
+  })
+})
+
+describe('TA-15: sign-in by phone across both branches', { skip: sources.skip }, () => {
+  const closed = { PARTNER_WHATSAPP_OUTREACH: 'off', PARTNER_REGISTRATION: 'on' }
+  const HOME = '/partners/portal/'
+  const to = (reason: string) => `${HOME}#/login?phone=${reason}`
+
+  test('with invitations closed a partner signs in, gets none, and nothing is merged', async (t) => {
+    const w = await world(t, closed)
+    await w.join(PARTNER_A, 'ورشة الأفق')
+    // The same address the WhatsApp account typed, proven here by email: its own account.
+    const email = `p${PARTNER_A}@demo.example`
+    const mail = w.browser()
+    const proven = await mail.byEmail(email)
+    const made = await mail.call('/auth/email/register', registration(proven.challengeId), 'k')
+    assert.equal(made.status, 200, JSON.stringify(made.body))
+
+    const tab = await w.byPhone(PARTNER_A)
+    const shown = (await tab.call('/workspace')).body
+    assert.deepEqual(
+      [shown.business.name, shown.business.contacts.whatsapp, shown.loginEmail],
+      ['ورشة الأفق', PARTNER_A, null],
+    )
+    assert.equal(shown.business.receiving, false)
+    assert.notEqual(shown.business.id, made.body.businessId)
+
+    await w.request(CUSTOMER)
+    assert.deepEqual(await tab.ids(), [])
+    assert.equal(w.texts(PARTNER_A).filter((body) => body.includes('/bid/')).length, 0)
+  })
+
+  test('the link opens once, only in the browser that asked, and not after it expires', async (t) => {
+    const w = await world(t, closed)
+    await w.join(PARTNER_A, 'ورشة الأفق')
+    await w.join(PARTNER_B, 'ورشة النخيل')
+    const mine = w.browser()
+    const message = await w.startPhone(mine, PARTNER_A)
+    // Sent from another number, the message proves nothing and stays usable.
+    assert.equal(await w.sendFrom(PARTNER_B, message), undefined)
+    const path = (await w.sendFrom(PARTNER_A, message))!
+
+    const other = w.browser()
+    await w.startPhone(other, PARTNER_B)
+    for (const stranger of [null, w.browser(), other]) {
+      const res = await w.visit(stranger, path)
+      assert.deepEqual([res.to, res.signed], [to('other_browser'), false])
+    }
+    const first = await w.visit(mine, path)
+    assert.deepEqual([first.to, first.signed], [HOME, true])
+    const again = await w.visit(mine, path)
+    assert.deepEqual([again.to, again.signed], [to('proof_expired'), false])
+    // The same message a second time brings no new link.
+    assert.equal(await w.sendFrom(PARTNER_A, message), undefined)
+
+    const late = (await w.sendFrom(PARTNER_A, await w.startPhone(mine, PARTNER_A)))!
+    await w.expireProofs()
+    assert.equal((await w.visit(mine, late)).to, to('proof_expired'))
+  })
+
+  test('a number with no saved account is told so and nothing is made', async (t) => {
+    const w = await world(t, closed)
+    await w.say(PARTNER_A, 'سجلني كمزود')
+    const tab = w.browser()
+    const path = (await w.sendFrom(PARTNER_A, await w.startPhone(tab, PARTNER_A)))!
+    const res = await w.visit(tab, path)
+    assert.deepEqual([res.to, res.signed], [to('no_partner'), false])
+    assert.equal(await tab.whoAmI(), null)
   })
 })
 
