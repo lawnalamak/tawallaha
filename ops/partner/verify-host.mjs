@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { Miniflare } from 'miniflare'
+const {outputFiles} = await build({entryPoints:['server/partner/web-host.ts'],bundle:true,format:'esm',write:false})
+const mf = new Miniflare({
+  modules:true,script:outputFiles[0].text,compatibilityDate:'2025-12-01',
+  bindings:{PARTNER_SECRET:crypto.randomUUID()},
+  durableObjects:{PARTNER_PORTAL:{className:'PartnerPortal',useSQLite:true}},
+  serviceBindings:{ASSETS:req=>new Response(req.headers.has('cookie')?'leak':'asset')},
+  outboundService:()=>{throw new Error('unexpected network call')},
+})
+const origin='https://tawallaha.com'
+const get=path=>mf.dispatchFetch(origin+path,{headers:{cookie:'other=private'},redirect:'manual'})
+try {
+  for (const path of ['/','/partners','/app/','/admin/','/verified-phone','/partner/','/partners/portal/index.js'])
+    assert.equal((await get(path)).status,404,path)
+  assert.equal((await get('/partners/portal')).status,308)
+  assert.equal(await (await get('/partners/portal/')).text(),'asset')
+  assert.equal((await get('/partner/v1/session')).status,200)
+  const start=origin+'/partner/v1/auth/email/start'
+  assert.equal((await mf.dispatchFetch(start,{method:'POST'})).status,403)
+  assert.equal((await mf.dispatchFetch(start,{method:'POST',headers:{origin}})).status,503)
+  console.log('PASS portal path isolation, anonymous session and unavailable mail')
+} finally { await mf.dispose() }
