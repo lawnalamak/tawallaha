@@ -1,0 +1,4 @@
+plugins {
+    // يحتاج Gradle 8.13 أو أحدث وJDK 17 أو أحدث.
+    id 'com.android.application' version '8.13.2' apply false
+}

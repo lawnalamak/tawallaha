@@ -8,6 +8,10 @@ export type Queued = Extract<Command, { type: 'message.send' }> & {
   owner?: string
 }
 
+/** مفتاح لكل رسالة على الجهاز، فلا يكتب تبويب فوق رسائل تبويب آخر. */
+export const OUTBOX = 'outbox:'
+export const outboxKey = (id: string) => OUTBOX + id
+
 /** identity: معرف الحساب من آخر تحقق ناجح، أو null للضيف. */
 export const owns = (item: Queued, identity: string | null) => (item.owner ?? null) === identity
 

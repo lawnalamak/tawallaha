@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { visible, type Queued } from '../../src/portals/personal/data/outbox'
-import { simulatorLeftovers } from '../../src/portals/personal/data/upgrade'
+import { simulatorLeftovers, splitOutbox } from '../../src/portals/personal/data/upgrade'
 
 const item = (id: string, owner?: string, files: string[] = []): Queued => ({
   id,
@@ -65,4 +65,29 @@ test('جهاز لم يشغّل المحاكي لا يُمس', () => {
     ]),
   )
   assert.deepEqual(clean, { remove: [], put: [] })
+})
+
+test('الصندوق بمفتاح لكل رسالة: يزال ما للمحاكي ويبقى مرفق الحساب الحقيقي', () => {
+  const clean = simulatorLeftovers(
+    new Map<string, unknown>([
+      ['demo:state', {}],
+      ['owner', REAL],
+      ['outbox:sim', item('sim', 'demo-account', ['s1'])],
+      ['outbox:real', item('real', REAL, ['r1'])],
+      ['blob:s1', 1],
+      ['blob:r1', 1],
+    ]),
+  )
+  assert.deepEqual(clean.remove.sort(), ['blob:s1', 'demo:state', 'outbox:sim'])
+  assert.deepEqual(clean.put, [])
+})
+
+test('قائمة الصندوق القديمة تصير مفتاحًا لكل رسالة', () => {
+  assert.deepEqual(
+    splitOutbox([item('one', REAL), item('two')]).map(([key, value]) => [key, value.id]),
+    [
+      ['outbox:one', 'one'],
+      ['outbox:two', 'two'],
+    ],
+  )
 })

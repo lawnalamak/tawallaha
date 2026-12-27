@@ -24,7 +24,7 @@ npx playwright test -c e2e/personal/playwright.config.ts # يحتاج Chrome
 
 ## ما يمنع الرفع إلى Google Play
 1. النشر على `tawallaha.com` واختباره، ومفتاحا Resend وOpenAI، وحساب المراجعة.
-2. توقيع الحزمة بمفتاح رفع يحتفظ به المالك، ثم بصمة توقيع Play في `PLAY_CERT_SHA256`.
+2. بناء AAB من `src/portals/personal/android/` على جهاز فيه Android SDK قبل صاحبه رخصته، ثم توقيعه بمفتاح رفع يحتفظ به المالك، ثم بصمة توقيع Play في `PLAY_CERT_SHA256`.
 3. اختبار الدخول والطلبات والمرفقات والحذف على أندرويد.
 4. تعبئة أمان البيانات ونص المتجر في Play Console.
 

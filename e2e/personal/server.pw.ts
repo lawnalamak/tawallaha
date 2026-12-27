@@ -204,10 +204,10 @@ const slowDisk = (page: Page, ms: number) =>
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
       const request = put.call(this, value, key)
-      if (key === 'outbox') {
+      if (String(key).startsWith('outbox:')) {
         const until = Date.now() + ms
         const hold = () => {
-          if (Date.now() < until) this.get('outbox').onsuccess = hold
+          if (Date.now() < until) this.get(key!).onsuccess = hold
         }
         hold()
       }

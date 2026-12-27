@@ -1,5 +1,5 @@
 /** تخزين محلي على الجهاز: IndexedDB، مع بديل في الذاكرة إذا منعه المتصفح أو امتلأ. */
-import { simulatorLeftovers } from './upgrade'
+import { simulatorLeftovers, splitOutbox } from './upgrade'
 
 /** المحاكي (بناء الاختبار) له قاعدته، فلا يختلط ببيانات حقيقية على العنوان نفسه. */
 const SIMULATOR = typeof __SIMULATOR__ !== 'undefined' && __SIMULATOR__
@@ -44,6 +44,11 @@ function dropSimulator(db: IDBDatabase) {
         const { remove, put } = simulatorLeftovers(entries)
         for (const key of remove) store.delete(key)
         for (const [key, value] of put) store.put(value, key)
+        // صندوق النسخ السابقة قائمة واحدة: يصير مفتاحًا لكل رسالة في المعاملة نفسها.
+        const outbox = new Map(put).get('outbox') ?? entries.get('outbox')
+        if (!outbox) return
+        for (const [key, value] of splitOutbox(outbox)) store.put(value, key)
+        store.delete('outbox')
       }
       // محتوى المرفقات لا يلزم للقرار، فلا يُحمَّل عند كل فتح.
       const wanted = [...entries.keys()].filter((key) => /^(owner|outbox|draft)/.test(key))
@@ -90,6 +95,51 @@ export const idb = {
   /** يعيد محاولة كتابة ما بقي في الذاكرة وحدها. */
   async retry(key: string) {
     return !memory.has(key) || idb.set(key, memory.get(key))
+  },
+  /**
+   * ما تحت البادئة: المكتوب على الجهاز، وما بقي في ذاكرة هذه الصفحة وحدها.
+   * `null`: تعذرت قراءة القرص، فلا يُستنتج من غيابه أن شيئًا حُذف.
+   */
+  async list<T>(prefix: string) {
+    const range = () => IDBKeyRange.bound(prefix, prefix + '\uffff')
+    const held = new Map<string, T>()
+    for (const [key, value] of memory) if (key.startsWith(prefix)) held.set(key, value as T)
+    try {
+      let keys: IDBRequest<IDBValidKey[]> | undefined
+      const values = await run<T[]>('readonly', (s) => {
+        keys = s.getAllKeys(range())
+        return s.getAll(range())
+      })
+      const disk = new Map<string, T>()
+      values?.forEach((value, i) => disk.set(String(keys!.result[i]), value))
+      return { disk, held }
+    } catch {
+      return null
+    }
+  },
+  /**
+   * يعدّل مفتاحًا موجودًا في معاملة واحدة: لا يكتب فوق تعديل تبويب آخر، ولا يعيد ما حذفه.
+   * ما تعذرت كتابته يبقى معدلًا في ذاكرة الصفحة.
+   */
+  async change<T>(key: string, edit: (value: T) => T) {
+    let next: T | undefined
+    let gone = false
+    const saved = await run('readwrite', (s) => {
+      const found = s.get(key)
+      found.onsuccess = () => {
+        if (found.result === undefined) return void (gone = true)
+        next = edit((memory.has(key) ? memory.get(key) : found.result) as T)
+        s.put(next, key)
+      }
+      return found
+    })
+      .then(async () => !!(await open()))
+      .catch(() => false)
+    if (saved || gone) memory.delete(key)
+    else {
+      const current = next ?? (memory.has(key) ? edit(memory.get(key) as T) : undefined)
+      if (current !== undefined) memory.set(key, current)
+    }
   },
   async del(key: string) {
     memory.delete(key)

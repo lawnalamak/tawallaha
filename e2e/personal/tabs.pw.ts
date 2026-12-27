@@ -3,7 +3,7 @@
  * لا يُحذف ولا يُخرَج إلا الحساب المعروض، ولا يمس ذلك جلسة الآخر ولا بياناته.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { box, held, holds, send, signIn, site, srv, useRealServer } from './real.harness'
+import { box, held, holds, said, send, signIn, site, srv, useRealServer } from './real.harness'
 
 useRealServer()
 
@@ -185,18 +185,117 @@ test('خروج الأول لا يمسح رسالة الثاني التي تنت�
   await press(page, LOGOUT)
   await expect(page).toHaveURL(/#\/welcome/)
 
-  const waiting = await page.evaluate(
+  expect(await waiting(page)).toEqual(['رسالة باء المنتظرة'])
+})
+
+/** كل ما ينتظر الإرسال على الجهاز بترتيب كتابته، أيًا كان شكل حفظه. */
+const waiting = (page: Page) =>
+  page.evaluate(
     () =>
       new Promise<string[]>((resolve, reject) => {
         const open = indexedDB.open('tawallaha-personal')
         open.onerror = () => reject(open.error)
         open.onsuccess = () => {
-          const read = open.result.transaction('kv').objectStore('kv').get('outbox')
-          read.onsuccess = () => resolve((read.result ?? []).map((q: { text: string }) => q.text))
+          const store = open.result.transaction('kv').objectStore('kv')
+          const all = store.getAll(IDBKeyRange.bound('outbox', 'outbox\uffff'))
+          all.onsuccess = () =>
+            resolve(
+              (all.result.flat() as { text: string; at: string }[])
+                .sort((a, b) => a.at.localeCompare(b.at))
+                .map((q) => q.text),
+            )
         }
       }),
   )
-  expect(waiting).toEqual(['رسالة باء المنتظرة'])
+
+/** يكتب رسالة ولا ينتظر ردًا: تبقى منتظرة. */
+const write = async (page: Page, text: string) => {
+  await box(page).fill(text)
+  await page.getByRole('button', { name: 'أرسل', exact: true }).click()
+  await expect(said(page, text)).toBeVisible()
+}
+
+test.describe('تبويبان دون اتصال', () => {
+  test('ما يكتبه كل تبويب يبقى ويظهر في الآخر، ويصل مرة واحدة بترتيبه', async ({ page, context }) => {
+    await signIn(page, 'aa-both@example.com')
+    const second = await context.newPage()
+    // تؤكد جلستها قبل الانقطاع: تبويب لم يتأكد لا يعرض رسائل محفوظة، وهذا مقصود.
+    await second.goto(site + '/app/#/account')
+    await expect(second.getByText('aa•••@example.com')).toBeVisible()
+    await second.goto(site + '/app/#/chat')
+    await page.goto(site + '/app/#/chat')
+    await context.setOffline(true)
+
+    await write(page, 'الأولى')
+    await write(second, 'الثانية')
+    await write(page, 'الثالثة')
+    const all = ['الأولى', 'الثانية', 'الثالثة']
+    expect(await waiting(page)).toEqual(all)
+    for (const tab of [page, second]) await expect(tab.locator('.message.mine p')).toHaveText(all)
+
+    await context.setOffline(false)
+    await expect.poll(async () => (await owner(page)).texts).toEqual(all)
+    await expect.poll(() => waiting(page)).toEqual([])
+    for (const tab of [page, second]) await expect(tab.locator('.message.mine')).toHaveCount(3)
+  })
+
+  test('ما مسحه الخروج من تبويب لا يعيده تبويب آخر ولا يُرسل', async ({ page, context }) => {
+    await signIn(page, 'aa-gone@example.com')
+    // الإرسال وحده ينقطع، والباقي يعمل.
+    await context.route('**/api/personal/commands', (route) => route.abort())
+    await page.goto(site + '/app/#/chat')
+    await write(page, 'تمسح بالخروج')
+    const second = await context.newPage()
+    await second.goto(site + '/app/#/chat')
+    await expect(said(second, 'تمسح بالخروج')).toBeVisible()
+
+    await page.goto(site + '/app/#/account')
+    await press(page, LOGOUT)
+    await expect(page).toHaveURL(/#\/welcome/)
+    await write(second, 'بعد الخروج')
+
+    // ما مُسح لا يعود إلى الجهاز، فلا يبقى ما يُرسل حين يعود الإرسال.
+    expect(await waiting(second)).toEqual(['بعد الخروج'])
+    await context.unroute('**/api/personal/commands')
+    await second.reload()
+    await expect(box(second)).toBeVisible()
+    expect(await waiting(second)).toEqual(['بعد الخروج'])
+    await expect(said(second, 'تمسح بالخروج')).toHaveCount(0)
+  })
+
+  test('حسابان في تبويبين: لا تضيع منتظرة أحدهما ولا تظهر ولا تُرسل بجلسة الآخر', async ({
+    page,
+    context,
+  }) => {
+    await signIn(page, 'aa-iso@example.com')
+    await page.goto(site + '/app/#/chat')
+    await expect(box(page)).toBeVisible()
+    const first = await context.cookies()
+    await context.clearCookies()
+    const second = await context.newPage()
+    await signIn(second, 'bb-iso@example.com')
+    await second.goto(site + '/app/#/chat')
+    await expect(box(second)).toBeVisible()
+    await context.setOffline(true)
+
+    await write(page, 'ألف المنتظرة')
+    await write(second, 'باء المنتظرة')
+    expect(await waiting(page)).toEqual(['ألف المنتظرة', 'باء المنتظرة'])
+    await expect(said(page, 'باء المنتظرة')).toHaveCount(0)
+    await expect(said(second, 'ألف المنتظرة')).toHaveCount(0)
+
+    await context.setOffline(false)
+    await expect.poll(async () => (await owner(second)).texts).toEqual(['باء المنتظرة'])
+    await expect.poll(() => waiting(second)).toEqual(['ألف المنتظرة'])
+    await expect(said(second, 'ألف المنتظرة')).toHaveCount(0)
+
+    await second.close()
+    await context.clearCookies()
+    await context.addCookies(first)
+    await page.reload()
+    await expect.poll(async () => (await owner(page)).texts).toEqual(['ألف المنتظرة'])
+    await expect.poll(() => waiting(page)).toEqual([])
+  })
 })
 
 const PNG =

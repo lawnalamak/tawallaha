@@ -1,0 +1,27 @@
+// لا إعداد توقيع هنا عمدًا: الحزمة تخرج غير موقعة، والمالك يوقعها على جهازه.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.tawallaha.personal'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.tawallaha.personal'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}
