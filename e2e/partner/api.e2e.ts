@@ -124,7 +124,7 @@ test('another tab signs in between the check and the send: nothing is stored', a
   expect(api.offers(NEW_B)).toBe(0)
   // The person is told, and the screen follows the new account holding nothing of the old one.
   await expect(page.getByRole('status')).toContainText('تغيّر الحساب في هذا المتصفح')
-  await expect(page.getByText('هذا العنصر غير موجود أو لا يخص نشاطك.')).toBeVisible()
+  await expect(page.getByText('هذا الطلب غير متاح لهذا الحساب')).toBeVisible()
   await expect(page.getByText('برودة الدار')).toHaveCount(0)
   // Narrow screens have no side bar to show the name in; it is there all the same.
   await expect(page.getByText('مطبعة المسار').first()).toBeAttached()
@@ -153,7 +153,7 @@ test("one partner never sees another's request", async ({ page, api }) => {
   await expect(page.getByText('تيشيرتات لفعالية').first()).toBeVisible()
   await expect(page.getByText('تنظيف مكيفين سبليت')).toHaveCount(0)
   await openRequest(page, NEW_A)
-  await expect(page.getByText('الطلب غير موجود')).toBeVisible()
+  await expect(page.getByText('هذا الطلب غير متاح لهذا الحساب')).toBeVisible()
   await expect(page.getByText('تنظيف مكيفين سبليت')).toHaveCount(0)
 })
 
@@ -178,7 +178,7 @@ test('a request record that cannot be reached shows an error, never zero counts'
 
 test('a new partner registers by email alone, signs out and signs in again', async ({ page, api }) => {
   const email = 'new@demo.example'
-  const notice = page.getByText('طلبات العملاء تصل اليوم عبر واتساب فقط')
+  const notice = page.getByRole('heading', { name: 'استقبال الطلبات غير مفعّل' })
   /** Waits for the nth message: an earlier code must not be typed in its place. */
   const code = async (nth: number) => {
     const mails = () => api.mailer.sent.filter((m) => m.to === email)

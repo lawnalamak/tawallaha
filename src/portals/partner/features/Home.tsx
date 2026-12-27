@@ -3,6 +3,7 @@ import { Pause, Play } from 'lucide-react'
 import type { Bucket, Dashboard } from '../../../../shared/contracts/partner'
 import { useApp, useData, useWorkspace } from '../app/context'
 import { href } from '../app/router'
+import { IntakePanel } from './Intake'
 import { Badge, Button, Empty, Field, Loaded, Notice, PageHead, Sheet } from '../ui/core'
 
 const reasonKey = {
@@ -20,10 +21,10 @@ export function Home() {
   return (
     <div className="page">
       <PageHead title={t.home.title} />
-      <Receiving />
+      <Receiving off={data?.intake !== undefined} />
       <Setup />
       <Loaded data={data} error={error} retry={retry}>
-        {(d) => <Overview d={d} />}
+        {(d) => (d.intake ? <IntakePanel state={d.intake} retry={retry} /> : <Overview d={d} />)}
       </Loaded>
     </div>
   )
@@ -125,7 +126,8 @@ function Overview({ d }: { d: Dashboard }) {
   )
 }
 
-function Receiving() {
+/** `off`: nothing can arrive for this account now, so nothing here says that it will. */
+function Receiving({ off }: { off: boolean }) {
   const { t } = useApp()
   const { ws, act, can, busy } = useWorkspace()
   const [pausing, setPausing] = useState(false)
@@ -133,7 +135,7 @@ function Receiving() {
   const { business } = ws
   // With no number there is no agreement to ask for here: the portal cannot record it yet.
   if (!business.contacts.whatsapp)
-    return <Notice>{ws.directRequests ? t.requests.direct : t.requests.emailOnly}</Notice>
+    return ws.directRequests && !off ? <Notice>{t.requests.direct}</Notice> : null
   if (!business.consentAt)
     return (
       <section className="panel next stack tight">

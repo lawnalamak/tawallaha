@@ -54,6 +54,8 @@ export function switchboardStandIn(now: () => number = Date.now) {
   const standIn = {
     /** Fail every call. */
     down: false,
+    /** Receiving is not turned on for whoever asks. */
+    inactive: false,
     /** Write, then lose the answer. */
     loseReply: false,
     /** Answers with every partner's requests: a switchboard that mixes partners up. */
@@ -96,6 +98,10 @@ export function switchboardStandIn(now: () => number = Date.now) {
       const body = JSON.parse(text) as SwitchboardApply
       const { partnerId } = body.partner
       const theirs = (r: Row) => standIn.misroute || r.partnerId === partnerId
+      if (standIn.inactive) {
+        if (route === '/v1/requests/list') return Response.json({ requests: [], active: false })
+        return refuse(route === '/v1/requests/get' ? 'not_found' : 'forbidden')
+      }
       if (route === '/v1/requests/list')
         return Response.json({ requests: [...rows.values()].filter(theirs).map(shown) })
       let target = rows.get(body.id)

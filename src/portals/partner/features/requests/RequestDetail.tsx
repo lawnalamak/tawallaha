@@ -9,27 +9,16 @@ import { href, navigate } from '../../app/router'
 import { activeOffer, can, nextStep, offerTotal } from '../../domain/machine'
 import { commandPermission } from '../../domain/permissions'
 import { fill } from '../../i18n'
-import { Button, Empty, Loaded, Notice, PageHead } from '../../ui/core'
+import { Button, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList } from '../../ui/files'
 import { Rail, StateBadge } from '../../ui/status'
+import { NotAvailable } from '../NotAvailable'
 import { CommandSheet, type SheetKind } from './sheets'
 import { Unconfirmed, useOfferSend } from './useOfferSend'
 
 export function RequestDetail({ id }: { id: string }) {
-  const { t } = useApp()
   const { data, error, retry } = useData((g) => g.get(id), [id])
-  if (error instanceof PartnerError && error.code === 'not_found')
-    return (
-      <Empty
-        action={
-          <a className="btn" href={href('requests')}>
-            {t.nav.requests}
-          </a>
-        }
-      >
-        {t.detail.notFound}
-      </Empty>
-    )
+  if (error instanceof PartnerError && error.code === 'not_found') return <NotAvailable />
   return (
     <Loaded data={data} error={error} retry={retry}>
       {(request) => <Detail request={request} />}

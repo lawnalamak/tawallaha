@@ -4,7 +4,7 @@ import { PHONE_RETURNS } from '../../../../shared/contracts/partner/phone'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
 import { SIMULATOR } from '../app/mode'
 import { errorText, useApp } from '../app/context'
-import { peekDestination, safeDestination } from '../app/destination'
+import { leaveForWhatsApp, peekDestination, safeDestination } from '../app/destination'
 import { href, useRoute } from '../app/router'
 import { Button, Field, Notice } from '../ui/core'
 import mascot from '../assets/friend.webp'
@@ -115,6 +115,7 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
 
 /** Live: a native post to the existing verification page, which returns the WhatsApp step. */
 function hidden(values: Record<string, string>) {
+  leaveForWhatsApp()
   const form = document.createElement('form')
   form.method = 'post'
   form.action = VERIFY_URL
@@ -251,7 +252,10 @@ function Login({ email, onSignedIn }: FormProps) {
     setBusy(true)
     const started = await startPhone(phone)
     setBusy(false)
-    if ('link' in started) return setLink(started.link)
+    if ('link' in started) {
+      leaveForWhatsApp()
+      return setLink(started.link)
+    }
     setErrors(started.error === 'phone' ? { phone: t.error.phone } : { form: t.error[started.error] })
   }
 

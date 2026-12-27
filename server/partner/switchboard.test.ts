@@ -115,7 +115,7 @@ test('one offer is written for a key: repeated, pressed twice, or resent after a
   const command = offer()
 
   board.loseReply = true
-  assert.deepEqual(answer(await send(tab, id, command, 'k1')), [503, 'unavailable'])
+  assert.deepEqual(answer(await send(tab, id, command, 'k1')), [503, 'switchboard_unavailable'])
   board.loseReply = false
   const resent = await send(tab, id, command, 'k1')
   assert.deepEqual([resent.status, resent.body.state], [200, 'offered'])
@@ -246,17 +246,17 @@ test('an answer that mixes partners up, or says too much, is not shown', async (
   const theirs = board.link(b.partnerId)
 
   board.misroute = true
-  assert.deepEqual(answer(await a.tab.get(LIST)), [503, 'unavailable'])
-  assert.deepEqual(answer(await a.tab.get(`/requests/${theirs}`)), [503, 'unavailable'])
+  assert.deepEqual(answer(await a.tab.get(LIST)), [503, 'switchboard_unavailable'])
+  assert.deepEqual(answer(await a.tab.get(`/requests/${theirs}`)), [503, 'switchboard_unavailable'])
   assert.equal((await send(a.tab, theirs, offer(), 'k')).status, 503)
   board.misroute = false
   assert.equal(board.writes, 0)
 
   board.leak = { phone: '966551234567' }
-  assert.deepEqual(answer(await b.tab.get(LIST)), [503, 'unavailable'])
+  assert.deepEqual(answer(await b.tab.get(LIST)), [503, 'switchboard_unavailable'])
   board.leak = null
   board.down = true
-  assert.deepEqual(answer(await b.tab.get(LIST)), [503, 'unavailable'])
+  assert.deepEqual(answer(await b.tab.get(LIST)), [503, 'switchboard_unavailable'])
 })
 
 test('a WhatsApp partner keeps its own path, and linking an email changes nothing', async () => {

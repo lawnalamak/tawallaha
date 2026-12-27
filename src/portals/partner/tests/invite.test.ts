@@ -18,6 +18,7 @@ globalThis.localStorage = {
   setItem: (k: string, v: string) => void saved.set(k, v),
   removeItem: (k: string) => void saved.delete(k),
 } as Storage
+globalThis.sessionStorage = globalThis.localStorage
 beforeEach(() => saved.clear())
 
 const MINUTE = 60_000

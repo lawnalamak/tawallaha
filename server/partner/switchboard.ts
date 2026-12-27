@@ -112,8 +112,11 @@ export function switchboardSource(
   }
 
   return {
-    list: async (partner) =>
-      (await call('list', { partner }, switchboardList)).requests.map((r) => toPortal(partner, r)),
+    async list(partner) {
+      const { requests, active } = await call('list', { partner }, switchboardList)
+      if (active === false) throw new PartnerError('forbidden', 'not_activated')
+      return requests.map((r) => toPortal(partner, r))
+    },
     get,
     async apply(partner, id, command, key) {
       // Opening a request writes nothing.

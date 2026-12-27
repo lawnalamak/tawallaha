@@ -27,6 +27,7 @@ import {
   validShortField,
   workspace,
   type Employee,
+  type Intake,
   type PartnerRequest,
   type RequestCommand,
   type Session,
@@ -118,6 +119,7 @@ async function ask<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call()
   } catch (error) {
+    if (error instanceof ApiError) throw error
     if (error instanceof PartnerError && REFUSALS.has(error.code)) throw error
     throw unreachable()
   }
@@ -299,6 +301,23 @@ export function createPartnerApi(options: PartnerApiOptions) {
     }
   }
 
+  /** The switchboard's refusals stand; anything else is named as not reaching it. */
+  const reached = <T>(call: Promise<T>) =>
+    call.catch((error) => {
+      if (error instanceof PartnerError && REFUSALS.has(error.code)) throw error
+      throw new ApiError(503, 'switchboard_unavailable')
+    })
+
+  function viaSwitchboard(from: RequestSource<SwitchboardPartner>, partner: SwitchboardPartner) {
+    const plain = bound(from, partner, SWITCHBOARD_COMMANDS)
+    return {
+      commands: plain.commands,
+      list: () => reached(plain.list()),
+      get: (id: string) => reached(plain.get(id)),
+      apply: (id: string, sent: RequestCommand, key: string) => reached(plain.apply(id, sent, key)),
+    }
+  }
+
   /**
    * Where this partner's requests come from, decided by what is proven about it: the registry's id
    * goes to the switchboard, a number to the WhatsApp record. Null when from nowhere, and then
@@ -306,18 +325,27 @@ export function createPartnerApi(options: PartnerApiOptions) {
    */
   function channel(who: Who) {
     const { registryId, business } = who.business
-    if (registryId)
-      return switchboard ? bound(switchboard, { partnerId: registryId }, SWITCHBOARD_COMMANDS) : null
+    if (registryId) return switchboard ? viaSwitchboard(switchboard, { partnerId: registryId }) : null
     const { whatsapp } = business.contacts
     return whatsapp ? bound(requests, { businessId: who.member.businessId, whatsapp }, COMMANDS) : null
   }
 
-  async function mine(who: Who) {
+  /** This member's requests, and why there can be none when that is the case. */
+  async function mine(who: Who): Promise<{ views: PartnerRequest[]; intake?: Intake }> {
     const from = channel(who)
-    if (!from) return []
-    const all = await ask(() => from.list())
+    if (!from) return { views: [], intake: 'off' }
+    let all: PartnerRequest[]
+    try {
+      all = await ask(() => from.list())
+    } catch (error) {
+      // Only the switchboard says this about a list: the partner is not turned on there.
+      if (who.business.registryId && error instanceof PartnerError && error.code === 'forbidden')
+        return { views: [], intake: 'inactive' }
+      throw error
+    }
     if (!Array.isArray(all)) throw unreachable()
-    return all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
+    const views = all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
+    return { views }
   }
 
   async function one(who: Who, id: string) {
@@ -684,8 +712,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
       case 'POST /workspace/actions':
         await bodyOf(request)
         return signedIn<Response>(request, true, async () => notAvailable())
-      case 'GET /dashboard':
-        return reply(200, dashboard.parse(dashboardOf(await read(request, mine), now())))
+      case 'GET /dashboard': {
+        const { views, intake } = await read(request, mine)
+        return reply(200, dashboard.parse({ ...dashboardOf(views, now()), intake }))
+      }
       case 'GET /requests': {
         const given = Object.fromEntries(url.searchParams)
         const query = listQuery.safeParse({
@@ -693,11 +723,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
           limit: Number(given.limit),
           offset: Number(given.offset),
         })
-        const views = await read(request, async (who) => {
+        const { views, intake } = await read(request, async (who) => {
           if (!query.success) throw new ApiError(422, 'query')
           return mine(who)
         })
-        return reply(200, listResult.parse(listOf(views, query.data!, now())))
+        return reply(200, listResult.parse({ ...listOf(views, query.data!, now()), intake }))
       }
       case 'GET /requests/:id':
         return reply(200, await read(request, (who) => one(who, matched![1])))

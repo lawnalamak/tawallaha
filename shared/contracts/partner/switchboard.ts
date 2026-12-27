@@ -67,7 +67,14 @@ export const switchboardRequest = z.strictObject({
 })
 export type SwitchboardRequest = z.infer<typeof switchboardRequest>
 
-export const switchboardList = z.strictObject({ requests: z.array(switchboardRequest).max(100) })
+export const switchboardList = z.strictObject({
+  requests: z.array(switchboardRequest).max(100),
+  /**
+   * False while the switchboard has not turned receiving on for this partner, so the portal can say
+   * so instead of "no requests". Absent means it does not say.
+   */
+  active: z.boolean().optional(),
+})
 export const switchboardOne = z.strictObject({ request: switchboardRequest })
 export const switchboardApplied = z.strictObject({
   outcome: z.enum(['applied', 'replayed']),

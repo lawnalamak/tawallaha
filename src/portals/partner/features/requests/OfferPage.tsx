@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import {
+  PartnerError,
   CURRENCIES,
   offerInput,
   toLatinDigits,
@@ -18,9 +19,11 @@ import { Button, Empty, Field, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList, FilePicker } from '../../ui/files'
 import { draftKey, Unconfirmed, useOfferSend } from './useOfferSend'
 import { SIMULATOR } from '../../app/mode'
+import { NotAvailable } from '../NotAvailable'
 
 export function OfferPage({ id }: { id: string }) {
   const { data, error, retry } = useData((g) => g.get(id), [id])
+  if (error instanceof PartnerError && error.code === 'not_found') return <NotAvailable />
   return (
     <Loaded data={data} error={error} retry={retry}>
       {(r) => <OfferScreen request={r} />}

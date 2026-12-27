@@ -168,7 +168,15 @@ export const listQuery = z.strictObject({
 })
 export type ListQuery = z.infer<typeof listQuery>
 
+/**
+ * Why nothing can arrive: no source is connected for this account (`off`), or the source says
+ * receiving is not turned on for it (`inactive`). Absent when there is nothing to say.
+ */
+export const intake = z.enum(['off', 'inactive'])
+export type Intake = z.infer<typeof intake>
+
 export const listResult = z.strictObject({
+  intake: intake.optional(),
   items: z.array(partnerRequest),
   total: z.number().int().nonnegative(),
   counts: z.record(z.enum(BUCKETS), z.number().int().nonnegative()),
@@ -197,6 +205,7 @@ export const requestCommand = z.discriminatedUnion('type', [
 export type RequestCommand = z.infer<typeof requestCommand>
 
 export const dashboard = z.strictObject({
+  intake: intake.optional(),
   counts: z.record(z.enum(BUCKETS), z.number().int().nonnegative()),
   /** null when there is not enough data to compute a rate honestly. */
   responseRate: z.number().min(0).max(1).nullable(),

@@ -339,19 +339,25 @@ export class SimulatorGateway implements PartnerGateway {
   async dashboard() {
     await this.wait()
     this.tick()
-    return structuredClone(
-      dashboardOf(
-        this.visible().map((r) => r.view),
-        this.now(),
-      ),
+    const figures = dashboardOf(
+      this.visible().map((r) => r.view),
+      this.now(),
     )
+    return structuredClone({ ...figures, intake: this.intake() })
+  }
+
+  /** A partner with no number has no way to be sent a request. */
+  private intake() {
+    const { session } = this.context()
+    const { whatsapp } = this.state.businesses[session.businessId].business.contacts
+    return whatsapp ? undefined : ('off' as const)
   }
 
   async list(query: ListQuery): Promise<ListResult> {
     await this.wait()
     this.tick()
     const all = this.visible().map((r) => r.view)
-    return structuredClone(listOf(all, query, this.now()))
+    return structuredClone({ ...listOf(all, query, this.now()), intake: this.intake() })
   }
 
   async get(requestId: string): Promise<PartnerRequest> {

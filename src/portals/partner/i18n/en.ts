@@ -81,6 +81,8 @@ export const en: Dictionary = {
     existing_offer:
       'You already have an offer on this request and it did not change. It can be revised after the customer asks for a discount, at a lower price.',
     cancelled: 'The request was cancelled, so nothing changed.',
+    switchboard_unavailable:
+      'Your requests could not be read just now. That does not mean there are none.',
     price_time_only:
       'Only the price, its kind and the time reach the customer. Remove the note, terms, warranty, extra items and files, then send.',
     validity_too_short: 'An offer cannot end before the request does. Choose a longer validity.',
@@ -183,6 +185,14 @@ export const en: Dictionary = {
     technician: 'Technician',
     viewer: 'Viewer',
   },
+  intake: {
+    offTitle: 'Receiving requests is not turned on',
+    offBody:
+      'No source of customer requests is connected to this account yet. What is linked to you will show here once it is.',
+    inactiveBody: 'The switchboard has not turned receiving on for this account yet.',
+    downTitle: 'The switchboard is not reachable',
+    check: 'Check again',
+  },
   home: {
     title: 'Home',
     needsYou: 'Waiting for you',
@@ -241,8 +251,7 @@ export const en: Dictionary = {
     empty: 'No requests here.',
     emptySearch: 'No matches for this search.',
     clearSearch: 'Clear search',
-    emailOnly:
-      'Customer requests currently arrive through WhatsApp only. Your account is registered by email, so no requests will appear here yet.',
+    refresh: 'Refresh',
     direct: 'Requests linked to your account appear here, without the customer’s number.',
   },
   bucket: {
@@ -307,6 +316,8 @@ export const en: Dictionary = {
     proofs: 'Proof of completion',
     discountAsk: 'The customer asks for a discount',
     notFound: 'Request not found',
+    notAvailable: 'This request is not available to this account',
+    notAvailableBody: 'It may belong to another account, or no longer exist.',
   },
   step: {
     offer: 'Send your offer before the deadline',

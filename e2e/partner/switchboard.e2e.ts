@@ -60,9 +60,9 @@ test('an email partner opens a linked request, sends one offer and takes it back
 }) => {
   const partnerId = await register(page, api)
   await expect(page.getByText(DIRECT)).toBeVisible()
-  await expect(page.getByText('عبر واتساب فقط')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'استقبال الطلبات غير مفعّل' })).toHaveCount(0)
   await open(page, '#/requests')
-  await expect(page.getByText('عبر واتساب فقط')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'استقبال الطلبات غير مفعّل' })).toHaveCount(0)
 
   const id = api.board.link(partnerId)
   await open(page, `#/requests/${id}`)

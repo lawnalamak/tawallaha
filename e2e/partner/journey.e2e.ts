@@ -132,7 +132,7 @@ test('another account sees nothing of the request; the right account then gets i
   await expect(page.getByText('هذه الدعوة ليست لهذا الحساب')).toBeVisible()
   await expect(page.getByText(request.title)).toHaveCount(0)
   await page.goto(`${server.url}/#/requests/${id}`)
-  await expect(page.getByText(/غير موجود/)).toBeVisible()
+  await expect(page.getByText(/غير متاح لهذا الحساب/)).toBeVisible()
   await page.goto(`${server.url}/#/requests/${id}/offer`)
   await expect(page.getByLabel('السعر', { exact: true })).toHaveCount(0)
 
@@ -232,7 +232,7 @@ test('the account changes in another tab while an offer is being written', async
   await expect(page.getByRole('status')).toContainText('تغيّر الحساب')
   expect((await server.request('biz_a', id)).offers).toHaveLength(0)
   await page.reload()
-  await expect(page.getByText(/غير موجود/)).toBeVisible()
+  await expect(page.getByText(/غير متاح لهذا الحساب/)).toBeVisible()
 })
 
 test('cancelling an unconfirmed attempt brings the offer button back', async ({ page, server }) => {
@@ -299,7 +299,7 @@ test('after a timeout, another account does not see the request', async ({ page,
   await page.reload()
   await expect(emailPath(page)).toBeVisible()
   await page.goto(server.whatsappLink('biz_b'))
-  await expect(page.getByText(/غير موجود/).first()).toBeVisible()
+  await expect(page.getByText(/غير متاح لهذا الحساب/).first()).toBeVisible()
   await expect(page.getByText(request)).toHaveCount(0)
 })
 
