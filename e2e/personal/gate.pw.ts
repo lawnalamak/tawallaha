@@ -159,3 +159,65 @@ test('assetlinks يطابق حزمة أندرويد ورابط فتحها يخد
     await after.srv.stop()
   }
 })
+
+/** رابط حذف الحساب كما يُكتب في Play Console، مأخوذ من STORE.md نفسه. */
+const deletionUrl = () =>
+  new URL(
+    /حذف الحساب\s*\|\s*`([^`]+)`/.exec(
+      readFileSync(
+        fileURLToPath(new URL('../../docs/portals/personal/STORE.md', import.meta.url)),
+        'utf8',
+      ),
+    )![1],
+  )
+/** ما يفتحه التطبيق من أيقونته. */
+const startUrl = () =>
+  new URL(
+    /DEFAULT_URL"\s+android:value="([^"]+)"/.exec(
+      readFileSync(android + 'src/main/AndroidManifest.xml', 'utf8'),
+    )![1],
+  )
+/** التطبيق محادثات فقط: لا رابط يفتح الاتصال الهاتفي. */
+const noPhoneLinks = (page: Page) =>
+  expect(page.locator('a[href^="tel:"], a[href^="sip:"], a[href^="callto:"]')).toHaveCount(0)
+
+test('من أيقونة التطبيق ثم رابط الحذف المعلن: زائر غير داخل يدخل ويعود إلى الحذف', async ({ page }) => {
+  const { srv, site } = await local(defaults)
+  try {
+    const email = 'play-delete@example.com'
+    await page.goto(site + startUrl().pathname)
+    await expect(page.getByRole('button', { name: 'ابدأ الآن' })).toBeVisible()
+    await noPhoneLinks(page)
+
+    const link = deletionUrl()
+    await page.goto(site + link.pathname + link.hash)
+    await noPhoneLinks(page)
+    await page.getByRole('button', { name: 'الدخول بالبريد' }).click()
+    await page.getByRole('textbox', { name: 'البريد الإلكتروني' }).fill(email)
+    await page.getByRole('button', { name: 'أرسل الرمز' }).click()
+    const box = page.getByRole('textbox', { name: 'رمز الدخول' })
+    await expect(box).toBeVisible()
+    await box.fill(code(srv, email))
+    await page.getByRole('button', { name: 'دخول', exact: true }).click()
+
+    // يعود إلى صفحة الحذف من تلقائه، دون أن يبحث عنها.
+    await expect(page.getByRole('button', { name: 'احذف حسابي' })).toBeVisible()
+
+    srv.fake.model = () => ({ reply: 'أبشر، متى يناسبك؟' })
+    await page.goto(site + '/app/#/chat')
+    await page.getByRole('textbox', { name: 'اكتب طلبك هنا…' }).fill('أبي كهربائي بكرة')
+    await page.getByRole('button', { name: 'أرسل', exact: true }).click()
+    await expect(page.getByText('أبشر، متى يناسبك؟')).toBeVisible({ timeout: 10_000 })
+    await noPhoneLinks(page)
+
+    await page.goto(site + link.pathname + link.hash)
+    await page.getByRole('button', { name: 'احذف حسابي' }).click()
+    await page.getByRole('button', { name: 'احذف حسابي' }).last().click()
+    await expect(page.getByText('تم الحذف.')).toBeVisible()
+    await page.goto(site + '/app/#/chat')
+    await expect(page.getByRole('textbox', { name: 'اكتب طلبك هنا…' })).toBeVisible()
+    await expect(page.getByText('أبي كهربائي بكرة')).toHaveCount(0)
+  } finally {
+    await srv.stop()
+  }
+})

@@ -3,19 +3,10 @@
 ‏TWA يفتح `https://tawallaha.com/app/`. لا كود Java ولا Kotlin ولا صلاحيات؛ المكتبة
 `androidbrowserhelper` تفعل الباقي.
 
-## البناء (على جهاز فيه Android SDK وقبل صاحبه رخصته)
+## البناء
 
-يحتاج JDK 17 أو أحدث، وGradle 8.13 أو أحدث، و`platforms;android-36`، و`ANDROID_HOME` مضبوطًا.
-
-```
-cd src/portals/personal/android
-gradle :app:bundleRelease
-```
-
-الناتج `app/build/outputs/bundle/release/app-release.aab` **غير موقع**. يوقعه المالك بمفتاح الرفع
-على جهازه؛ لا يدخل المفتاح ولا كلمته المستودع ولا المحادثة.
-
-لا يوجد Gradle wrapper في المستودع (ملفه ثنائي). من أراده: `gradle wrapper` على جهاز البناء.
+سحابيًا فقط، بملف التشغيل `.github/workflows/personal-android-bundle.yml`. طريقة تشغيله وتوقيع الحزمة في
+`docs/portals/personal/STORE.md`. لا يوجد Gradle wrapper في المستودع (ملفه ثنائي)، والملف يثبّت Gradle 8.13.
 
 ## قبل أن يعمل كتطبيق
 
@@ -24,5 +15,6 @@ gradle :app:bundleRelease
 
 ## الفحص دون SDK
 
-`npx tsx --test e2e/personal/android.unit.ts` يطابق الإعدادات مع `STORE.md` وmanifest التطبيق.
-الأيقونات تُعاد بـ `npx tsx e2e/personal/brand.icons.ts`.
+`e2e/personal/android.unit.ts` يطابق الإعدادات مع `STORE.md` وmanifest التطبيق، و`android-bundle.unit.ts` يختبر
+فاحص الحزمة على ناتج دمج حقيقي محفوظ في `e2e/personal/fixtures/`. من غيّر المشروع أو اعتمادياته حدّث ذلك الملف.
+الأيقونات من `e2e/personal/brand.icons.ts`.

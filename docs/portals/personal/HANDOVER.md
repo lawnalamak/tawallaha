@@ -1,6 +1,8 @@
 # التسليم
 
-## التشغيل
+## للمطورين: التشغيل للفحص
+
+ليست من خطوات النشر؛ النشر والبناء سحابيان (انظر أدناه).
 
 ```bash
 npm ci
@@ -22,7 +24,7 @@ npx playwright test -c e2e/personal/playwright.config.ts # يحتاج Chrome
 
 ## لمسؤول `release/personal-web`
 
-1. دمج `feature/personal-app` (الهوية وإصلاحا الرمز والتبويبات)؛ لا تعارض مع `0fabbcd`.
+1. دمج `feature/personal-app` (الهوية وإصلاحا الرمز والتبويبات والعودة إلى صفحة الحذف)؛ لا تعارض مع `0fabbcd`.
 2. `git apply docs/portals/personal/release/personal-web-availability.patch`.
 3. `bash e2e/personal/release-check.sh <رقم الإصدار>` قبل الدمج للتأكد.
 
@@ -35,7 +37,7 @@ npx playwright test -c e2e/personal/playwright.config.ts # يحتاج Chrome
 ## ما يمنع الرفع إلى Google Play
 
 1. النشر على `tawallaha.com` واختباره، ومفتاحا Resend وOpenAI، وحساب المراجعة.
-2. بناء AAB من `src/portals/personal/android/` على جهاز فيه Android SDK قبل صاحبه رخصته، ثم توقيعه بمفتاح رفع يحتفظ به المالك، ثم بصمة توقيع Play في `PLAY_CERT_SHA256`.
+2. بناء AAB وتوقيعه سحابيًا (يمنعه الآن قفل فوترة GitHub، ولا مفتاح رفع بعد)، ثم بصمة توقيع Play في `PLAY_CERT_SHA256`. انظر `STORE.md`.
 3. اختبار الدخول والطلبات والمرفقات والحذف على أندرويد.
 4. تعبئة أمان البيانات ونص المتجر في Play Console.
 

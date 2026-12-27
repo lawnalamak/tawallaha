@@ -569,10 +569,10 @@ export function DeleteAccount() {
         <>
           <p>{t('deleteSignIn')}</p>
           <div className="stack">
-            <button className="button" onClick={() => go('/signin')}>
+            <button className="button" onClick={() => go('/signin?next=delete-account')}>
               {t('emailSignIn')}
             </button>
-            <button className="button quiet" onClick={() => go('/link')}>
+            <button className="button quiet" onClick={() => go('/link?next=delete-account')}>
               {t('linkTitle')}
             </button>
           </div>

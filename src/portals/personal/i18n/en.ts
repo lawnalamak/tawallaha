@@ -368,7 +368,7 @@ const en: Dict = {
   reportSent: 'We got your report.',
   deleteWhat:
     'Deleting your Tawallaha account removes your requests, chats, attachments and memory. This cannot be undone.',
-  deleteSignIn: 'Sign in first, then come back to this page and press “Delete my account”.',
+  deleteSignIn: 'Sign in first and we will bring you back to this page to confirm.',
   deleteByMail: 'Cannot sign in? Email us from your account address and ask for deletion.',
   exportData: 'Download a copy of my data',
   unlinkPhone: 'Sign out of this device',

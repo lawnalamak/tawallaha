@@ -204,17 +204,19 @@ export function App() {
             <WifiOff size={16} /> {t('offline')}
           </p>
         )}
-        {loadError === 'auth' && route !== '/link' && route !== '/signin' && (
-          <div className="offline" role="alert">
-            {t('needSignIn')}{' '}
-            <button className="link" onClick={() => go('/signin')}>
-              {t('emailSignIn')}
-            </button>{' '}
-            <button className="link" onClick={() => go('/link')}>
-              {t('linkTitle')}
-            </button>
-          </div>
-        )}
+        {/* هذه الصفحات فيها أزرار الدخول نفسها. */}
+        {loadError === 'auth' &&
+          !['/link', '/signin', '/delete-account'].includes(route.split('?')[0]) && (
+            <div className="offline" role="alert">
+              {t('needSignIn')}{' '}
+              <button className="link" onClick={() => go('/signin')}>
+                {t('emailSignIn')}
+              </button>{' '}
+              <button className="link" onClick={() => go('/link')}>
+                {t('linkTitle')}
+              </button>
+            </div>
+          )}
         <Held />
         <UnsavedWarning />
         <Unclaimed />

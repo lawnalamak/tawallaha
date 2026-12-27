@@ -70,18 +70,44 @@
   منع تكرار **التنبيه** عند تعطل الخادم محلي في النسخة العاملة، وليس مضمونًا بعد إعادة تشغيلها.
 
 ## النشر
-`npx wrangler deploy -c wrangler.personal.jsonc` من جذر المستودع، بحساب Cloudflare الذي فيه نطاق `tawallaha.com`.
+
+كله من المتصفح، بلا أوامر على جهاز أحد. ينشره المالك بـCloudflare Workers Builds، وهو مستقل عن GitHub Actions.
+**ربط المستودع ينشر فورًا**، فلا يُفعل قبل قرار النشر.
+
+1. **الكود:** دمج `feature/personal-app` في `release/personal-web` (انظر `HANDOVER.md`).
+2. **لوحة Cloudflare** (الحساب الذي فيه نطاق `tawallaha.com`): ‏Workers & Pages ← Create ← Import a repository،
+   ثم اختيار `lawnalamak/tawallaha`. منح تطبيق Cloudflare على GitHub الوصول صلاحية جديدة يقررها المالك؛ يكفي
+   هذا المستودع وحده.
+3. **إعداد البناء:**
+
+   | الحقل | القيمة |
+   |---|---|
+   | اسم الـWorker | `tawallaha-personal` (مطابق لـ`wrangler.personal.jsonc`) |
+   | Production branch | `release/personal-web` |
+   | Build command | `npm ci && VITE_PERSONAL_API=/api/personal npx vite build -c src/portals/personal/vite.config.ts --outDir ../../../dist/personal-site/app --emptyOutDir` |
+   | Deploy command | `npx wrangler deploy -c wrangler.personal.jsonc` |
+   | متغير بناء | `NODE_VERSION` = `24` |
+   | بناء الفروع الأخرى | معطّل |
+
+   أمر البناء يُكتب هنا لأن Workers Builds لا يأخذ `build.command` من ملف الإعداد
+   (https://developers.cloudflare.com/workers/ci-cd/builds/configuration/). الخطة المجانية تعطي ٣٠٠٠ دقيقة بناء
+   شهريًا (https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
+4. **الأسرار:** من Settings ← Variables and Secrets للـWorker، كلها بنوع **Secret** حتى لا يمسحها النشر التالي.
+   لا تُكتب في المستودع ولا المحادثة:
+
+   | السر | الغرض |
+   |---|---|
+   | `RESEND_API_KEY` | مفتاح إرسال فقط من حساب Resend الذي يملك `tawallaha.com` |
+   | `OPENAI_API_KEY` | ردود المساعد |
+   | `REVIEW_EMAIL`، `REVIEW_CODE` | حساب مراجعي Google Play |
+   | `PLAY_CERT_SHA256` | بصمة توقيع Play لملف `assetlinks.json` |
+   | `WA_LINK_SECRET`، `WA_NUMBER` | بعد تطبيق `wa-link.patch` لدى مالك واتساب |
+
+5. **التحقق من المتصفح:**
+   - `https://tawallaha.com/api/personal/health` يبيّن ما تفعّل (`email`، `ai`، `whatsapp`).
+   - `https://tawallaha.com/app/` و`/app/privacy.html` يفتحان.
+   - بعد ضبط البصمة: `https://tawallaha.com/.well-known/assetlinks.json` (قبلها 404)، ويؤكده
+     `https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://tawallaha.com&relation=delegate_permission/common.handle_all_urls`.
+
 الخدمة `tawallaha-personal` تأخذ أربعة مسارات فقط ولا تغيّر `tawallaha-web` ولا خدمات واتساب.
-
-الأسرار يضعها المالك في لوحة Cloudflare (لا تُكتب في المستودع ولا المحادثة):
-
-| السر | الغرض |
-|---|---|
-| `RESEND_API_KEY` | مفتاح إرسال فقط من حساب Resend الذي يملك `tawallaha.com` |
-| `OPENAI_API_KEY` | ردود المساعد |
-| `REVIEW_EMAIL`، `REVIEW_CODE` | حساب مراجعي Google Play |
-| `PLAY_CERT_SHA256` | بصمة توقيع Play لملف `assetlinks.json` |
-| `WA_LINK_SECRET`، ومتغير `WA_NUMBER` | بعد تطبيق `wa-link.patch` لدى مالك واتساب |
-
-بعد النشر: `GET https://tawallaha.com/api/personal/health` يبيّن ما تفعّل (`email`، `ai`، `whatsapp`).
 `providers` تبقى `false` حتى يُنفَّذ جسر المزودين، ولو ضُبط `PROVIDER_SECRET`.
