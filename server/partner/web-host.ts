@@ -1,6 +1,7 @@
 import { partnerPortalObject } from './durable-object'
 import { bindingSource, type Binding } from './binding'
 import { bindingRegistry } from './registry'
+import { resendMailer } from './resend'
 import { emailMailer, type SendEmail } from './mail'
 
 const origin = 'https://tawallaha.com'
@@ -11,6 +12,8 @@ interface Env {
   PARTNER_PORTAL: { idFromName(key: string): unknown; get(id: unknown): Fetcher }
   PARTNER_SECRET?: string
   PARTNER_MAIL_FROM?: string
+  RESEND_API_KEY?: string
+  MAIL_FROM?: string
   EMAIL?: SendEmail
   PARTNER_REQUESTS?: Binding
   PARTNER_REGISTRY?: Binding
@@ -22,7 +25,9 @@ export class PartnerPortal extends partnerPortalObject<Env>(env => ({
   secret: env.PARTNER_SECRET ?? '',
   requests: bindingSource(env.PARTNER_REQUESTS),
   registry: env.PARTNER_REGISTRY ? bindingRegistry(env.PARTNER_REGISTRY) : undefined,
-  mailer: emailMailer(env.EMAIL, env.PARTNER_MAIL_FROM),
+  mailer: env.RESEND_API_KEY
+    ? resendMailer(env.RESEND_API_KEY, env.MAIL_FROM)
+    : emailMailer(env.EMAIL, env.PARTNER_MAIL_FROM),
 })) {}
 
 const unavailable = () => Response.json({error:'unavailable'}, {status:503,headers:{'cache-control':'no-store'}})
@@ -31,14 +36,18 @@ async function api(req: Request, env: Env, path: string) {
   if (!env.PARTNER_SECRET || env.PARTNER_SECRET.length < 32) return unavailable()
   if (req.method !== 'GET' && req.headers.get('origin') !== origin)
     return Response.json({error:'forbidden'}, {status:403})
+  const mailReady = Boolean((env.RESEND_API_KEY && env.MAIL_FROM) || (env.EMAIL && env.PARTNER_MAIL_FROM))
+  if (req.method === 'GET' && path === '/partner/v1/availability')
+    return Response.json({email:mailReady && !!env.PARTNER_REGISTRY && !!env.AUTH_LIMIT},
+      {headers:{'cache-control':'no-store'}})
   if (path.startsWith('/partner/v1/auth/')) {
     const ip = req.headers.get('cf-connecting-ip')
-    if (!ip || !env.AUTH_LIMIT || !env.EMAIL || !env.PARTNER_MAIL_FROM) return unavailable()
+    if (!ip || !env.AUTH_LIMIT || !mailReady || !env.PARTNER_REGISTRY) return unavailable()
     if (!(await env.AUTH_LIMIT.limit({key:ip})).success)
       return Response.json({error:'rate_limited'}, {status:429})
   }
   const headers = new Headers()
-  for (const name of ['origin','content-type','content-length','user-agent','x-partner-identity','idempotency-key']) {
+  for (const name of ['cf-connecting-ip','origin','content-type','content-length','user-agent','x-partner-identity','idempotency-key']) {
     const value = req.headers.get(name)
     if (value) headers.set(name, value)
   }

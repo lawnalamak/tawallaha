@@ -65,13 +65,15 @@ async function control<T>(action: string, body: object = {}): Promise<T> {
   return (await res.json()) as T
 }
 
-function browser() {
+/** `address` stands for what the platform puts in CF-Connecting-IP. */
+function browser(address?: string) {
   const self = {
     cookie: '',
     flow: '',
     identity: null as string | null,
     async call(path: string, body?: unknown, key?: string) {
       const headers: Record<string, string> = {}
+      if (address) headers['CF-Connecting-IP'] = address
       const jar = [self.cookie, self.flow].filter(Boolean).join('; ')
       if (jar) headers.Cookie = jar
       if (self.identity) headers[IDENTITY_HEADER] = self.identity
@@ -251,4 +253,39 @@ test('two starts at once share one message, and one failure, inside the object',
   )
   assert.equal(sent[0].body.challengeId, sent[1].body.challengeId)
   assert.equal((await control<number>('mail')) - before, 1)
+})
+
+test('limits per source hold under parallel requests and a restart, and keep no address', async () => {
+  const HERE = '203.0.113.50'
+  const start = (address: string, email: string) => browser(address).call('/auth/email/start', { email })
+  const guess = () =>
+    browser(HERE).call('/auth/email/verify', { challengeId: 'ch_none', code: '000000' })
+  const count = (answers: { status: number }[], status: number) =>
+    answers.filter((a) => a.status === status).length
+
+  const starts = await Promise.all(
+    Array.from({ length: 40 }, (_, i) => start(HERE, `burst-${i}@demo.example`)),
+  )
+  assert.deepEqual([count(starts, 200), count(starts, 429)], [20, 20])
+  const tries = await Promise.all(Array.from({ length: 90 }, guess))
+  assert.deepEqual([count(tries, 410), count(tries, 429)], [60, 30])
+
+  await restart()
+  assert.deepEqual((await start(HERE, 'after@demo.example')).body, { error: 'rate_limited' })
+  assert.equal((await guess()).status, 429)
+  assert.equal((await start('198.51.100.60', 'after@demo.example')).status, 200)
+
+  const stored = await control<[string, unknown][]>('dump')
+  assert.equal(JSON.stringify(stored).includes(HERE), false)
+  const keys = stored.map(([key]) => key)
+  assert.ok(keys.some((k) => /^sources:sends:[0-9a-f]{64}$/.test(k)))
+  assert.ok(keys.some((k) => /^sources:tries:[0-9a-f]{64}$/.test(k)))
+  assert.ok(keys.some((k) => k.startsWith('asked:')))
+
+  await control('alarm', { ahead: 2 * HOUR })
+  const left = await control<string[]>('keys')
+  assert.deepEqual(
+    left.filter((k) => /^(sources|asked|challenges):/.test(k)),
+    [],
+  )
 })

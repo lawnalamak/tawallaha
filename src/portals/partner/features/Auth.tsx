@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { normalizePhone, validEmail, type Signup } from '../../../../shared/contracts/partner'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
 import { SIMULATOR } from '../app/mode'
@@ -12,8 +12,20 @@ import { EmailSignIn } from './EmailSignIn'
 import { ConsentBox, emptyProfile, PartnerFields, profileErrors, type Errors } from './PartnerFields'
 
 export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: () => void }) {
-  const { t, simulator } = useApp()
+  const { t, simulator, locale } = useApp()
   const byEmail = useRoute().path[1] === 'email'
+  const [emailReady, setEmailReady] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!byEmail || simulator) return
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 6000)
+    fetch('/partner/v1/availability', {signal: controller.signal, cache: 'no-store'})
+      .then(async response => response.ok && (await response.json()).email === true)
+      .then(setEmailReady)
+      .catch(() => setEmailReady(false))
+      .finally(() => clearTimeout(timeout))
+    return () => { clearTimeout(timeout); controller.abort() }
+  }, [byEmail, simulator])
   const tab = register ? 'register' : 'login'
   const method = byEmail ? '/email' : ''
   const heading = safeDestination(location.hash) ?? peekDestination()
@@ -55,7 +67,15 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
             {t.auth.byEmail}
           </a>
         </nav>
-        {byEmail ? (
+        {byEmail && !simulator && !emailReady ? (
+          <section className="panel stack" role="status">
+            <h2>{register ? t.auth.register : t.auth.login}</h2>
+            <p>{emailReady === null
+              ? (locale === 'ar' ? 'نتحقق من توفر البريد…' : 'Checking email availability…')
+              : (locale === 'ar' ? 'التحقق بالبريد غير متاح حاليًا. تقدر تتابع برقم واتساب النشاط.' : 'Email verification is currently unavailable. Continue with your business WhatsApp number.')}</p>
+            <a href={href(tab)}>{t.auth.byPhone}</a>
+          </section>
+        ) : byEmail ? (
           <EmailSignIn email={email} onSignedIn={onSignedIn} />
         ) : register ? (
           <Register email={email} onSignedIn={onSignedIn} />

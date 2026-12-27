@@ -17,6 +17,8 @@ try {
   assert.equal((await get('/partners/portal')).status,308)
   assert.equal(await (await get('/partners/portal/')).text(),'asset')
   assert.equal((await get('/partner/v1/session')).status,200)
+  const status = await get('/partner/v1/availability')
+  assert.deepEqual(await status.json(), {email:false})
   const start=origin+'/partner/v1/auth/email/start'
   assert.equal((await mf.dispatchFetch(start,{method:'POST'})).status,403)
   assert.equal((await mf.dispatchFetch(start,{method:'POST',headers:{origin}})).status,503)

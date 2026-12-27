@@ -1,6 +1,8 @@
 /** A store that lives in memory, for local tests only. Nothing survives the process. */
 import { EXPIRING, expiry } from './expiry'
+import { askedKey } from './store'
 import type {
+  Asked,
   BusinessRecord,
   Challenge,
   Hold,
@@ -17,6 +19,8 @@ export type PartnerData = {
   emails: Record<string, Member>
   sessions: Record<string, SessionRecord>
   challenges: Record<string, Challenge>
+  asked: Record<string, Asked>
+  sources: Record<string, number[]>
   sends: Record<string, number[]>
   identities: Record<string, Identity>
   receipts: Record<string, Receipt>
@@ -44,12 +48,27 @@ function over(data: PartnerData): Tx {
     putSession: async (hash, record) => void (data.sessions[hash] = record),
     deleteSession: async (hash) => void delete data.sessions[hash],
     challenge: async (id) => data.challenges[id],
-    challengesFor: async (email, owner) =>
-      Object.entries(data.challenges).filter(([, c]) => c.email === email && c.owner === owner),
-    putChallenge: async (id, challenge) => void (data.challenges[id] = challenge),
-    deleteChallenge: async (id) => void delete data.challenges[id],
+    challengeOf: async (email, owner, browser) => {
+      const id = data.asked[askedKey(email, owner, browser)]?.id
+      const challenge = id ? data.challenges[id] : undefined
+      return challenge && [id!, challenge]
+    },
+    putChallenge: async (id, challenge) => {
+      const { email, owner, browser, expiresAt } = challenge
+      data.challenges[id] = challenge
+      data.asked[askedKey(email, owner, browser)] = { id, expiresAt }
+    },
+    deleteChallenge: async (id) => {
+      const old = data.challenges[id]
+      if (!old) return
+      delete data.challenges[id]
+      const key = askedKey(old.email, old.owner, old.browser)
+      if (data.asked[key]?.id === id) delete data.asked[key]
+    },
     sends: async (email) => data.sends[email] ?? [],
     putSends: async (email, times) => void (data.sends[email] = times),
+    sourceHits: async (key) => data.sources[key] ?? [],
+    putSourceHits: async (key, times) => void (data.sources[key] = times),
     identity: async (hash) => data.identities[hash],
     putIdentity: async (hash, identity) => void (data.identities[hash] = identity),
     deleteIdentity: async (hash) => void delete data.identities[hash],

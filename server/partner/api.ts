@@ -41,6 +41,7 @@ import { listOf, redact, seesBranch } from '../../src/portals/partner/domain/vie
 import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from './email'
 import { ApiError, fromRule } from './errors'
 import { RECEIPT_MS } from './expiry'
+import { connectingIp, countSource, sourceKey } from './limits'
 import { randomToken, sha256 } from './secrets'
 import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
 import type { PartnerRegistry } from './registry'
@@ -58,6 +59,11 @@ export type PartnerApiOptions = {
   origins: string[]
   /** Keys the stored code hashes. Comes from the host's secret storage, never from the repository. */
   secret: string
+  /**
+   * The address a request came from, as the platform saw it, for the hourly limits per source.
+   * By default Cloudflare's CF-Connecting-IP. It must not be something the caller can write.
+   */
+  source?: (request: Request) => string | null
   now?: () => number
 }
 
@@ -157,7 +163,9 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
 
 export function createPartnerApi(options: PartnerApiOptions) {
   const { store, requests, registry, mailer, origins, secret, now = Date.now } = options
+  const { source = connectingIp } = options
   const codes: CodeContext = { store, mailer, now, secret }
+  const sourceOf = (request: Request) => sourceKey(secret, source(request))
 
   /** Commits what `work` wrote; an ApiError it returns is thrown only afterwards. */
   async function commit<T>(work: (tx: Tx) => Promise<T | ApiError>) {
@@ -357,8 +365,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const id = String(challengeId)
     const by = { owner: '', browser: await browserOf(request) }
 
+    const from = await sourceOf(request)
+
     // The code is kept until the registry, if it has to be asked, has answered.
     const proven = await commit(async (tx) => {
+      await countSource(tx, 'tries', from, now())
       const email = await takeCode(codes, tx, id, code, by, { keep: true })
       if (email instanceof ApiError) return email
       return { email, known: !!(await linked(tx, email)) }
@@ -458,7 +469,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const id = String(challengeId)
     const by = (who: Who) => ({ owner: JSON.stringify(who.member), browser: '' })
 
+    const from = await sourceOf(request)
+
     const proven = await signedIn(request, true, async (tx, who) => {
+      await countSource(tx, 'tries', from, now())
       const email = await takeCode(codes, tx, id, code, by(who), { keep: true })
       if (email instanceof ApiError) return email
       return { email, held: !!(await tx.emailMember(email)) }
@@ -508,7 +522,8 @@ export function createPartnerApi(options: PartnerApiOptions) {
         const { email } = await bodyOf(request)
         const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
         const browser = await sha256(token)
-        const challenge = await startCode(codes, email, async (tx) => {
+        const from = await sourceOf(request)
+        const challenge = await startCode(codes, email, from, async (tx) => {
           // Starting again withdraws whatever address this browser had proven.
           await tx.deleteIdentity(browser)
           return { owner: '', browser }
@@ -520,7 +535,8 @@ export function createPartnerApi(options: PartnerApiOptions) {
         const token = tokenIn(request, FLOW_COOKIE)
         const browser = await browserOf(request)
         let signingIn = false
-        const challenge = await resendCode(codes, String(challengeId), async (tx, held) => {
+        const from = await sourceOf(request)
+        const challenge = await resendCode(codes, String(challengeId), from, async (tx, held) => {
           if (!held.owner) return (signingIn = held.browser === browser)
           const who = await lookup(tx, request)
           return !!who && !matches(request, who, true) && JSON.stringify(who.member) === held.owner
@@ -536,7 +552,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
         const { email } = await bodyOf(request)
         return reply(
           200,
-          await startCode(codes, email, async (tx) => {
+          await startCode(codes, email, await sourceOf(request), async (tx) => {
             const who = await lookup(tx, request)
             if (!who) throw unauthorized()
             const refused = matches(request, who, true)

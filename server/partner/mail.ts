@@ -16,14 +16,20 @@ export type SendEmail = {
   }): Promise<{ messageId: string }>
 }
 
-const SUBJECT = 'رمز الدخول إلى بوابة شركاء تولاها'
-
-const lines = (code: string) => [
-  'رمز الدخول إلى بوابة شركاء تولاها:',
-  code,
-  `صالح لمدة ${CODE_MINUTES} دقائق، ويُستخدم مرة واحدة.`,
-  'إذا لم تطلبه فتجاهل هذه الرسالة، ولا تشاركه مع أحد.',
-]
+/** The message itself, the same whichever provider carries it. */
+export function codeMessage(code: string) {
+  const intro = 'رمز الدخول إلى بوابة شركاء تولاها:'
+  const lasts = `صالح لمدة ${CODE_MINUTES} دقائق، ويُستخدم مرة واحدة.`
+  const ignore = 'إذا لم تطلبه فتجاهل هذه الرسالة، ولا تشاركه مع أحد.'
+  return {
+    subject: 'رمز الدخول إلى بوابة شركاء تولاها',
+    text: [intro, code, lasts, ignore].join('\n'),
+    html:
+      `<div dir="rtl" lang="ar"><p>${intro}</p>` +
+      `<p dir="ltr" style="font-size:28px;letter-spacing:4px"><b>${code}</b></p>` +
+      `<p>${lasts}</p><p>${ignore}</p></div>`,
+  }
+}
 
 export function emailMailer(
   binding: SendEmail | undefined,
@@ -33,7 +39,6 @@ export function emailMailer(
   return {
     async sendCode({ to, code }) {
       if (!binding || !loginEmail.safeParse(from).success) throw Error('mail is not configured')
-      const [intro, digits, lasts, ignore] = lines(code)
       let timer: ReturnType<typeof setTimeout> | undefined
       const late = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(Error('the mail provider did not answer')), timeoutMs)
@@ -43,12 +48,7 @@ export function emailMailer(
           binding.send({
             to,
             from: { email: from!, name: 'تولاها' },
-            subject: SUBJECT,
-            text: lines(code).join('\n'),
-            html:
-              `<div dir="rtl" lang="ar"><p>${intro}</p>` +
-              `<p dir="ltr" style="font-size:28px;letter-spacing:4px"><b>${digits}</b></p>` +
-              `<p>${lasts}</p><p>${ignore}</p></div>`,
+            ...codeMessage(code),
           }),
           late,
         ])
