@@ -213,8 +213,17 @@ export async function world(
   }
 
   let messages = 0
-  /** A signed WhatsApp text, exactly as Meta delivers it. `at` is when Meta says it was sent. */
-  const say = async (from: string, text: string, at = Date.now()) => {
+  const clocks = new Map<string, number>()
+  /**
+   * A signed WhatsApp text, exactly as Meta delivers it. `when` is when Meta says it was sent. Left
+   * out, it waits until a later second than the sender's last message, as typed messages are, and
+   * never claims a time that has not come yet.
+   */
+  const say = async (from: string, text: string, when?: number) => {
+    const next = (Math.floor((clocks.get(from) ?? 0) / 1000) + 1) * 1000
+    if (when === undefined && next > Date.now()) await sleep(next - Date.now())
+    const at = when ?? Math.max(Date.now(), next)
+    clocks.set(from, Math.max(clocks.get(from) ?? 0, at))
     const message = {
       from,
       id: 'in.' + ++messages,

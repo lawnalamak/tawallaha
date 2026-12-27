@@ -1,7 +1,18 @@
 import { chatLink } from './market.js'
 import { fastest, speedQuestion } from './availability.js'
 import { appointmentStatus } from './appointment.js'
-import { clock, copy, digits, minute, type Tasks, type Collection, type Offer } from './tasks.js'
+import {
+  clock,
+  copy,
+  digits,
+  draftTtl,
+  linkTtl,
+  predates,
+  unapprovable,
+  type Tasks,
+  type Collection,
+  type Offer,
+} from './tasks.js'
 import { languageHint } from './languages.js'
 
 import { budgetIn, currencies, difference, type Budget } from './prices.js'
@@ -11,7 +22,6 @@ const ordinary = /^[\p{L}\p{M}\p{N} ,،.؟?!()\-]+$/u
 const valid = (v: string, max: number) =>
   v.length >= 2 && v.length <= max && ordinary.test(v) && !unsafe.test(v) && /\p{L}/u.test(v)
 const makeToken = () => crypto.randomUUID().replaceAll('-', '')
-const ttl = 360 * minute
 
 export function compare(c: Collection) {
   const m = copy(c.language)
@@ -116,7 +126,34 @@ const command = (text: string) => text.trim().replace(/[.!؟?]+$/u, '')
 /** The words that close an open request, as quoteCommand reads them. */
 export const closesRequest = (text: string) => closing.test(command(text))
 
-export function quoteCommand(s: Tasks, text: string, now: number, base: string) {
+const late = {
+  close: [
+    'ما أقدر أتأكد إن رسالة الإلغاء أرسلتها بعد طلبك الحالي، فما أغلقته. إذا تبي إغلاقه اكتب «إلغاء الطلب» مرة ثانية.',
+    'I cannot tell that this was sent after your current request, so nothing was cancelled. Send “Cancel request” again.',
+  ],
+  approve: [
+    'ما أقدر أتأكد إن رسالة الاعتماد أرسلتها بعد طلبك الحالي، فما اعتمدت شي. راجع النص واكتب «اعتمد الرابط» من جديد.',
+    'I cannot tell that this was sent after your current request, so nothing was approved. Check the text and send “Approve link” again.',
+  ],
+  change: [
+    'ما أقدر أتأكد إن رسالتك أرسلتها بعد طلبك الحالي، فما غيّرت فيه شي. إذا تبي تغيّره أرسلها مرة ثانية.',
+    'I cannot tell that this was sent after your current request, so nothing was changed. Send it again.',
+  ],
+  pick: [
+    'ما أقدر أتأكد إن اختيارك أرسلته بعد طلبك الحالي، فما اعتمدت شي. اكتب «عروضي» واختر من جديد.',
+    'I cannot tell that this was sent after your current request, so nothing was picked. Type “My quotes” and choose again.',
+  ],
+  voided: [
+    'هذا الطلب أقدم من إلغائك، فما فتحته. إذا تبيه أرسله مرة ثانية.',
+    'This request is older than your cancellation, so it was not opened. Send it again if you still want it.',
+  ],
+}
+/** The reply to a message that is not known to be newer than what it would act on. */
+export const lateNotice = (kind: keyof typeof late, language: string) =>
+  late[kind][language === 'ar' ? 0 : 1]
+
+/** `stamp` is Meta's time of the message, in seconds. */
+export function quoteCommand(s: Tasks, text: string, now: number, base: string, stamp?: number) {
   const language = languageHint(text)
   const m = copy(language)
   const c = s.collection
@@ -188,6 +225,10 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string) 
     )
   }
   if (closing.test(raw)) {
+    if (stamp !== undefined) {
+      if (predates(s, stamp)) return lateNotice('close', language)
+      s.closedThrough = Math.max(s.closedThrough ?? 0, stamp)
+    }
     if (!c && !s.proposal) return m.none
     delete s.collection
     delete s.proposal
@@ -218,6 +259,8 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string) 
     if (c) return m.link + '\n' + base + '/' + c.token + '\n' + m.close
     const p = s.proposal
     if (!p || p.until <= now) return m.none
+    if (stamp !== undefined && unapprovable(s, stamp))
+      return lateNotice('approve', language) + '\n«' + p.summary + '»'
     const token = makeToken()
     s.collection = {
       token,
@@ -225,7 +268,7 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string) 
       matches: p.matches,
       summary: p.summary,
       budget: p.budget,
-      expires: now + ttl,
+      expires: now + linkTtl,
       offers: [],
       language: p.language,
     }
@@ -245,7 +288,7 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string) 
         )
         .trim()
     : summary
-  return previewQuote(s, stripped, language, now, b)
+  return previewQuote(s, stripped, language, now, b, stamp)
 }
 
 function privateLimit(b: Budget, ar: boolean) {
@@ -256,9 +299,20 @@ function privateLimit(b: Budget, ar: boolean) {
     b.currency
   )
 }
-export function previewQuote(s: Tasks, summary: string, language: string, now: number, budget?: Budget) {
+export function previewQuote(
+  s: Tasks,
+  summary: string,
+  language: string,
+  now: number,
+  budget?: Budget,
+  stamp?: number,
+) {
   const m = copy(language)
   if (s.collection) return m.active
+  if (stamp !== undefined) {
+    if (stamp < (s.closedThrough ?? 0)) return lateNotice('voided', language)
+    if (predates(s, stamp)) return lateNotice('change', language)
+  }
   delete s.proposal
   if (
     !valid(summary, 180) ||
@@ -268,7 +322,14 @@ export function previewQuote(s: Tasks, summary: string, language: string, now: n
     )
   )
     return m.ask
-  s.proposal = { summary, language, until: now + 15 * minute, budget }
+  s.proposal = {
+    summary,
+    language,
+    until: now + draftTtl,
+    budget,
+    since: stamp,
+    rev: makeToken(),
+  }
   return (
     m.review +
     '\n«' +

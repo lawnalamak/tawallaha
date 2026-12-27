@@ -20,8 +20,13 @@ const settings = {
   PILOT: 'on',
   PILOT_SENDERS: first + ',' + second,
 }
+// One sender's messages are never stamped with the same second, as typed messages are not
+const clocks = new Map<string, number>()
 function msg(from: string, id: string, body: string, age = 0) {
-  return { from, id, type: 'text', text: { body }, timestamp: Math.floor(Date.now() / 1000) - age }
+  const now = Math.floor(Date.now() / 1000)
+  const timestamp = age ? now - age : Math.max(now, (clocks.get(from) ?? 0) + 1)
+  if (!age) clocks.set(from, timestamp)
+  return { from, id, type: 'text', text: { body }, timestamp }
 }
 async function waitForCount(values: unknown[], n: number) {
   for (let i = 0; i < 100 && values.length < n; i++) await pause(50)
@@ -58,6 +63,7 @@ async function harness(
     ): unknown[]
   },
 ) {
+  clocks.clear()
   const { outputFiles } = await build({
     entryPoints: ['server/wa/worker.ts'],
     bundle: true,

@@ -160,4 +160,5 @@ test('TA-18 with the switch on, invitations go out as before', async (t) => {
   await ask(w, CUSTOMER, 'أرسل لهم')
   await until(async () => w.texts(A).length > before, 'the invitation')
   assert.match(w.texts(A).at(-1)!, /\/bid\//)
+  assert.ok((await w.read(CUSTOMER)).collection.since)
 })

@@ -154,7 +154,7 @@ test('TA-20 a cancel command sent before the open request existed leaves it open
   const sentEarlier = Date.now() - 60_000
   await start(w)
   const before = await token(w)
-  assert.match(await ask(w, 'إلغاء الطلب', sentEarlier), /أقدم من طلبك/)
+  assert.match(await ask(w, 'إلغاء الطلب', sentEarlier), /ما أقدر أتأكد إن رسالة الإلغاء/)
   assert.equal(await token(w), before)
   assert.match(await ask(w, 'إلغاء الطلب'), /أغلقت الطلب/)
 })

@@ -4,8 +4,8 @@
  * customer is asked, and only the yes that follows closes the request the question named.
  */
 import { fold } from '../intelligence/quality/target.js'
-import { closesRequest } from './quotes.js'
-import { minute, type CloseAsk, type Tasks } from './tasks.js'
+import { closesRequest, lateNotice } from './quotes.js'
+import { minute, openedAt, predates, type CloseAsk, type Tasks } from './tasks.js'
 
 export type Refusal = { kind: 'close' | 'keep' | 'offer' | 'change'; about: string[] }
 
@@ -125,15 +125,19 @@ export function sameNeed(a: string, b: string) {
   return within(x, y) || within(y, x)
 }
 
-export const requestId = (s: Tasks) =>
-  s.collection?.token ?? (s.proposal ? 'draft:' + s.proposal.until : undefined)
+/** The request and its version: a reused token or label does not make it the same request. */
+export function requestId(s: Tasks) {
+  const id = s.collection?.token ?? (s.proposal && 'draft:' + (s.proposal.rev ?? s.proposal.until))
+  return id && id + '@' + openedAt(s)
+}
 /** Meta's time of a message is in whole seconds. */
 const sentBefore = (stamp: number, at: number) => stamp < Math.floor(at / 1000)
-const live = (ask: CloseAsk, stamp: number, now: number) => ask.until > now && !sentBefore(stamp, ask.at)
+const live = (ask: CloseAsk, stamp: number, now: number) =>
+  ask.until > now && !sentBefore(stamp, ask.at) && (ask.stamp === undefined || stamp > ask.stamp)
 
-/** A close command that was sent before the open request existed is about an earlier one. */
+/** A close command not known to be newer than the open request leaves it open. */
 export const staleClose = (s: Tasks, text: string, stamp: number) =>
-  closesRequest(text) && !!s.collection?.since && stamp < s.collection.since
+  closesRequest(text) && predates(s, stamp)
 
 export const confirmsClose = (
   s: Tasks,
@@ -144,8 +148,6 @@ export const confirmsClose = (
 ) => !!ask && !ask.done && live(ask, stamp, now) && ask.request === requestId(s) && isYes(text)
 
 const copy = {
-  older:
-    'رسالة الإلغاء هذي أقدم من طلبك المفتوح الحالي، فما أغلقته. إذا تبي إغلاقه اكتب «إلغاء الطلب» مرة ثانية.',
   closedBefore: 'أغلقت هذا الطلب قبل، وما فيه شي إضافي.',
   gone: 'سؤالي كان عن طلب ما عاد هو المفتوح الآن، فما أغلقت شي.',
   kept: 'تمام، طلبك باقي مفتوح وما ألغيته. للإلغاء اكتب «إلغاء الطلب».',
@@ -168,9 +170,11 @@ export function cancelTalk(
   now: number,
   others: string[] = [],
 ): Talk | undefined {
-  if (staleClose(s, text, stamp)) return { answer: copy.older }
+  // quoteCommand reads the exact commands, late ones included
   if (closesRequest(text)) return
   const id = requestId(s)
+  if (asked && !asked.done && asked.until > now && !live(asked, stamp, now) && isYes(text))
+    return { answer: lateNotice('close', 'ar') }
   if (asked && live(asked, stamp, now)) {
     if (isYes(text)) {
       if (asked.done) return id ? undefined : { answer: copy.closedBefore }
@@ -187,9 +191,10 @@ export function cancelTalk(
   // A word the open request does not use points at something else
   if (!refusal.about.every((w) => head(summary).includes(w))) return
   if (refusal.kind === 'keep') return { answer: copy.kept }
+  if (predates(s, stamp)) return { answer: lateNotice('close', 'ar') }
   const stage = s.collection?.appointment?.stage
   if (stage === 'review') return { answer: copy.step }
-  s.closeAsk = { request: id, at: now, until: now + 10 * minute }
+  s.closeAsk = { request: id, at: now, stamp, until: now + 10 * minute }
   const rest = refusal.about.length ? [] : others.filter((goal) => !sameNeed(goal, summary)).slice(-3)
   if (rest.length)
     return {

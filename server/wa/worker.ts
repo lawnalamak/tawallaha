@@ -26,14 +26,24 @@ import {
   prune,
   reminderCommand,
   stopAlerts,
+  predates,
   stopTasks,
+  unapprovable,
   wake,
   windowMs,
   type Tasks,
 } from './tasks.js'
 import { budgetIn } from './prices.js'
 import { cancelTalk, confirmsClose, sameNeed, staleClose } from './cancel-intent.js'
-import { addOffer, closesRequest, compare, page, previewQuote, quoteCommand } from './quotes.js'
+import {
+  addOffer,
+  closesRequest,
+  compare,
+  lateNotice,
+  page,
+  previewQuote,
+  quoteCommand,
+} from './quotes.js'
 import { copyFor, languageHint, welcome } from './languages.js'
 import { assist, findProviders, openGoals, type Turn } from './agents.js'
 import { readMedia } from './media.js'
@@ -669,6 +679,8 @@ export class PilotChat {
         ? 'Nothing sent. Contacting providers over WhatsApp is off. Type “Approve link” to share it yourself.'
         : 'ما أرسلت الطلب لأحد، التواصل مع المزوّدين عبر واتساب متوقف حاليًا. تقدر تشاركه بنفسك: اكتب «اعتمد الرابط».'
     }
+    if (!c && s.proposal && unapprovable(s, item.timestamp))
+      return lateNotice('approve', s.proposal.language)
     let batch: net.Invitation[]
     if (discount !== undefined) {
       const offer = c?.offers[discount - 1]
@@ -682,6 +694,7 @@ export class PilotChat {
     } else {
       const prepared = net.prepareInvites(s, now, item.from, only)
       if (typeof prepared === 'string') return prepared
+      if (!c) s.collection!.since = item.timestamp
       batch = prepared
     }
     // Persist a single claim before external I/O. A retry reports status without resending.
@@ -1447,8 +1460,14 @@ export class PilotChat {
     }
     let text = item.text.trim()
     let reply = ''
-    const next = item.type === 'text' ? text.match(newRequest)?.[1]?.trim() : undefined
-    const reset = item.type === 'text' && clear.test(text)
+    // «طلب جديد» drops the draft, so a late one must not. A chat wipe is honoured whenever sent.
+    const stale =
+      item.type === 'text' &&
+      !thread.collection &&
+      /^(?:طلب جديد|new request|نئی درخواست|नई रिक्वेस्ट|নতুন অনুরোধ)/iu.test(text) &&
+      predates(thread, item.timestamp)
+    const next = item.type === 'text' && !stale ? text.match(newRequest)?.[1]?.trim() : undefined
+    const reset = item.type === 'text' && !stale && clear.test(text)
     if (next && !reset) text = next
     const tasks =
       env.TASKS_ORIGIN && env.REPLY_MODE === 'assistant' && item.type === 'text' && !reset && !next
@@ -1470,6 +1489,8 @@ export class PilotChat {
             thread.deliveries?.filter((e) => e.reply).at(-1)?.status,
             language === 'ar',
           )
+        } else if (stale) {
+          reply = lateNotice('change', language)
         } else if (item.type === 'text' && accounts.privateCommand.test(item.text)) {
           reply = tasks && network ? await this.openAccount(item, text) : 'الدخول غير متاح الآن.'
         } else if (
@@ -1529,8 +1550,16 @@ export class PilotChat {
             const discount = digits(text).match(net.discountCommand)
             if (network) {
               const provider = providerCommand(current, text)
+              // A pick older than the link is only read, on a copy, to know that it was one
+              const early = !!current.collection && predates(current, item.timestamp)
               const choice =
-                current.collection && customerStep(current.collection, text, now, net.outreachOn(env))
+                current.collection &&
+                customerStep(
+                  early ? structuredClone(current.collection) : current.collection,
+                  text,
+                  now,
+                  net.outreachOn(env),
+                )
               const only = net.singleRecipient(text)
               reply =
                 (await this.voiceReply(current, text)) ??
@@ -1539,6 +1568,7 @@ export class PilotChat {
                 ''
               if (!reply) {
                 if (provider) reply = await this.respondToRequest(current, provider)
+                else if (choice && early) reply = lateNotice('pick', language)
                 else if (choice) {
                   await this.save(current)
                   reply = choice.text
@@ -1671,9 +1701,15 @@ export class PilotChat {
               : talk
                 ? 'answer' in talk
                   ? talk.answer
-                  : quoteCommand(current, 'إلغاء الطلب', now, env.TASKS_ORIGIN + '/q/' + this.id)
+                  : quoteCommand(
+                      current,
+                      'إلغاء الطلب',
+                      now,
+                      env.TASKS_ORIGIN + '/q/' + this.id,
+                      item.timestamp,
+                    )
                 : (exact ??
-                  quoteCommand(current, text, now, env.TASKS_ORIGIN + '/q/' + this.id) ??
+                  quoteCommand(current, text, now, env.TASKS_ORIGIN + '/q/' + this.id, item.timestamp) ??
                   (/^(الدعم|دعم بشري|موظف|human support|support)$/i.test(text)
                     ? copy(language).support
                     : undefined))
@@ -1736,15 +1772,17 @@ export class PilotChat {
                 tasks:
                   !!tasks || (!!env.TASKS_ORIGIN && (!!next || ['audio', 'image'].includes(item.type))),
                 onQuote: (summary, tag) => {
+                  const before = thread.proposal
                   const answer = previewQuote(
                     thread,
                     summary,
                     tag,
                     Date.now(),
                     budgetIn(item.type === 'image' ? item.text : text),
+                    item.timestamp,
                   )
                   proposal = thread.proposal
-                  quotePrepared = !!proposal
+                  quotePrepared = !!proposal && proposal !== before
                   return answer
                 },
                 search: cfg.search && item.type !== 'image',

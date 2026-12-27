@@ -46,10 +46,14 @@ export interface Collection {
   /** Meta's time, in seconds, of the message that opened the link. */
   since?: number
 }
+export const draftTtl = 15 * minute
+export const linkTtl = 360 * minute
 /** The question «cancel which request?», kept for the next message only. */
 export interface CloseAsk {
   request: string
   at: number
+  /** Meta's second of the message that was asked about. */
+  stamp?: number
   until: number
   done?: boolean
 }
@@ -67,7 +71,12 @@ export interface Tasks {
     summary: string
     until: number
     language: string
+    /** Meta's second of the message that made this text, and a label for this version of it. */
+    since?: number
+    rev?: string
   }
+  /** Meta's second of the last close command: an earlier request must not reopen after it. */
+  closedThrough?: number
   collection?: Collection
   closeAsk?: CloseAsk
   recipient?: string
@@ -148,6 +157,19 @@ export const digits = (s: string) => s.replace(/[٠-٩۰-۹]/gu, (c) => String(c
 export function clock(at: number) {
   return new Date(at + 3 * hour).toISOString().slice(0, 16).replace('T', ' · ')
 }
+/** Meta's second of the message that opened the request on screen; worked out for older records. */
+export function openedAt({ collection: c, proposal: p }: Tasks) {
+  if (c) return c.since ?? Math.floor((c.expires - linkTtl) / 1000)
+  if (p) return p.since ?? Math.floor((p.until - draftTtl) / 1000)
+}
+/** Stamps are whole seconds: the same second is not proof that a message came after. */
+export function predates(s: Tasks, stamp: number) {
+  const opened = openedAt(s)
+  return opened !== undefined && stamp <= opened
+}
+/** A reply sent before the preview was made cannot be approving it. */
+export const unapprovable = (s: Tasks, stamp: number) =>
+  predates(s, stamp) || (!!s.proposal && stamp < Math.floor((s.proposal.until - draftTtl) / 1000))
 export function prune(s: Tasks, now: number) {
   if (s.guest && s.guest.until <= now) delete s.guest
   if (s.calendars) s.calendars = s.calendars.filter((c) => c.expires > now)
