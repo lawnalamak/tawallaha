@@ -258,6 +258,35 @@ test('الربط الحقيقي يصنف الأخطاء ولا يقبل ردًا
   assert.equal(new Headers(seen!.init!.headers).get('x-tawallaha-client'), 'personal')
 })
 
+test('خادم الإصدار: كوكي جلسة منتهية لا تمنع ربط الجوال، والجلسة الحية لا تُمس', async () => {
+  // قواعد 79d7ede: يرفض الربط (409) ما دامت كوكي دون اسم حسابها، والخروج يمسح المنتهية وحدها.
+  function release(session: 'dead' | 'live') {
+    let cookie = true
+    const gateway = httpGateway('/api/personal', async (_url, init) => {
+      if (init?.method === 'DELETE') {
+        if (session === 'live') return new Response('{}', { status: 409 })
+        cookie = false
+        return new Response(null, { status: 204 })
+      }
+      if (cookie) return new Response('{}', { status: 409 })
+      return new Response(
+        JSON.stringify({
+          linkId: 'link-0001',
+          code: 'TW-ABCD2345',
+          waUrl: 'https://wa.me/966500000000',
+          expiresAt: '2027-01-10T08:10:00.000Z',
+        }),
+      )
+    })
+    return { gateway, kept: () => cookie }
+  }
+  const dead = release('dead')
+  assert.equal((await dead.gateway.startLink('+966501234567')).code, 'TW-ABCD2345')
+  const live = release('live')
+  await assert.rejects(live.gateway.startLink('+966501234567'), { kind: 'identity' })
+  assert.equal(live.kept(), true)
+})
+
 test('الخروج دون اتصال: لا يُطلب شيء باسم الجلسة قبل إنهائها على الخادم', async () => {
   const kept = memory()
   const storage = { ...kept, set: async (k: string, v: unknown) => (await kept.set(k, v), true) }

@@ -82,7 +82,7 @@ final class WebViewController: UIViewController {
   /** مرفق محفوظ: يُجلب بجلسة صاحبه ثم يُشارك أو يُحفظ. */
   private func shareAttachment(_ url: URL) {
     Task {
-      guard let result = try? await client.respond(to: url, range: nil), result.status == 200,
+      guard let result = await client.attachment(url),
         let file = temporaryFile(
           named: fileName(
             disposition: result.headers["content-disposition"],

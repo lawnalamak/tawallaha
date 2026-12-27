@@ -149,7 +149,14 @@ export function httpGateway(
       return parse(emailVerifySchema, { state: 'verified', account: body?.account })
     },
     async startLink(phone) {
-      const response = await request('/link', { method: 'POST', body: JSON.stringify({ phone }) })
+      const ask = () => request('/link', { method: 'POST', body: JSON.stringify({ phone }) })
+      let response = await ask()
+      if (response.status === 409) {
+        // خادم 79d7ede: كوكي جلسة منتهية تمنع الربط. خروج باسم لا يطابق أحدًا يمسحها إن كانت
+        // منتهية، ويُرفض دون أي أثر إن كانت حية.
+        await change('/session', { method: 'DELETE' }, 'ended')
+        response = await ask()
+      }
       // 422: الخادم لم يُربط بخدمة واتساب بعد.
       if (response.status === 422) throw new GatewayError('unavailable', 'rejected')
       return parse(linkStartSchema, await read(response))

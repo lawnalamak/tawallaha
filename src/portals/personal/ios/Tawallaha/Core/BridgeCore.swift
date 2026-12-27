@@ -194,6 +194,13 @@ final class ApiClient: @unchecked Sendable {
   private let agent: String
   private let web: URL?
   private let session: URLSession
+  private let lock = NSLock()
+  /** طلبات الصفحة الجارية برقمها، ليلغيها من ترك انتظارها. */
+  private var running: [String: Task<NativeResponse, Error>] = [:]
+  /** طلبات الخروج والحذف التي أرسلتها الصفحة. */
+  private var departures = 0
+  /** إلغاء سبق تسجيل طلبه. */
+  private var cancelled: Set<String> = []
 
   /** `device` يظهر في «أجهزتي»: ‏iPhone أو iPad. */
   init(server: URL, device: String, web: URL? = nil) {
@@ -242,10 +249,37 @@ final class ApiClient: @unchecked Sendable {
     return NativeResponse(status: http.statusCode, headers: headers, body: data)
   }
 
-  /** رسالة bridge.js: ‏{method, path, headers, body بترميز base64}. */
+  private func track(_ id: String, _ task: Task<NativeResponse, Error>) {
+    lock.withLock {
+      if cancelled.remove(id) != nil { task.cancel() }
+      running[id] = task
+    }
+  }
+
+  private func cancel(_ id: String) {
+    lock.withLock {
+      if let task = running[id] { task.cancel() } else { cancelled.insert(id) }
+    }
+  }
+
+  private func untrack(_ id: String) {
+    lock.withLock {
+      running[id] = nil
+      cancelled.remove(id)
+    }
+  }
+
+  /**
+   * رسالة bridge.js: ‏{id, method, path, headers, body بترميز base64}، أو {cancel: id}.
+   * الإلغاء يوقف الطلب نفسه، فلا يغيّر ردٌّ متأخر كوكي الجلسة بعد أن تركته الصفحة.
+   */
   func reply(to message: Any) async -> (value: [String: Any]?, error: String?) {
-    guard let fields = message as? [String: Any], let method = fields["method"] as? String,
-      let path = fields["path"] as? String
+    guard let fields = message as? [String: Any] else { return (nil, "refused") }
+    if let id = fields["cancel"] as? String {
+      cancel(id)
+      return (nil, nil)
+    }
+    guard let method = fields["method"] as? String, let path = fields["path"] as? String
     else { return (nil, "refused") }
     var wanted = BridgeRequest(method: method, path: path)
     wanted.headers = fields["headers"] as? [String: String] ?? [:]
@@ -254,14 +288,35 @@ final class ApiClient: @unchecked Sendable {
       wanted.body = body
     }
     guard let request = request(wanted) else { return (nil, "refused") }
+    if request.httpMethod == "DELETE" { lock.withLock { departures += 1 } }
+    let task = Task { try await send(request) }
+    let id = fields["id"] as? String
+    if let id { track(id, task) }
+    defer { if let id { untrack(id) } }
     do {
-      let response = try await send(request)
+      let response = try await task.value
       return (
         ["status": response.status, "headers": response.headers, "body": response.body.base64EncodedString()],
         nil)
     } catch {
       return (nil, "network")
     }
+  }
+
+  /** صاحب الجلسة كما يراه الجانب الأصلي: يتغير بتبدل الكوكي أو بطلب خروج أو حذف ولو لم يُرد عليه. */
+  private func holder() -> [String] {
+    let cookies = HTTPCookieStorage.shared.cookies(for: server.appendingPathComponent("api/personal/session"))
+    let session = cookies?.filter { $0.name == "tw_s" }.map(\.value) ?? []
+    return [String(lock.withLock { departures })] + session
+  }
+
+  /** مرفق محفوظ للمشاركة خارج الصفحة. لا شيء إن خرج صاحب الجلسة أو تبدّل أثناء جلبه. */
+  func attachment(_ url: URL) async -> NativeResponse? {
+    let asked = holder()
+    guard let result = try? await respond(to: url, range: nil), result.status == 200, holder() == asked else {
+      return nil
+    }
+    return result
   }
 
   /** طلب مورد من الصفحة: ملف من الحزمة، أو مرفق خاص يُجلب بجلسة صاحبه. */

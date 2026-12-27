@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../../..', import.meta.url))
 
 export default defineConfig({
   testDir: '.',
-  testMatch: 'ios.spec.ts',
+  testMatch: '*.spec.ts',
   workers: 1,
   timeout: 60_000,
   outputDir: root + '/test-results/ios',

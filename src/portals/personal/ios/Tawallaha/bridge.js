@@ -13,6 +13,9 @@
     return btoa(text)
   }
   const decode = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+  // يميّز طلبات هذه الصفحة عن طلبات ما قبل إعادة تحميلها.
+  const page = Math.random().toString(36).slice(2)
+  let sent = 0
 
   /** الإلغاء (ومنه مهلة التطبيق) يرفض الانتظار كما يفعل المتصفح. */
   const unlessAborted = (promise, signal) =>
@@ -46,18 +49,26 @@
         body = encode(await wrapped.arrayBuffer())
       }
     }
+    const id = page + '-' + ++sent
     const message = {
+      id,
       method,
       path: url.pathname + url.search,
       headers: Object.fromEntries(headers),
       body,
     }
+    signal?.throwIfAborted()
+    // يسبق رفض الانتظار: يصل الإلغاء قبل أي طلب يرسله من كان ينتظر.
+    const cancel = () => void native.postMessage({ cancel: id }).catch(() => {})
+    signal?.addEventListener('abort', cancel, { once: true })
     let reply
     try {
       reply = await unlessAborted(native.postMessage(message), signal)
     } catch (error) {
       if (signal?.aborted) throw error
       throw new TypeError('network')
+    } finally {
+      signal?.removeEventListener('abort', cancel)
     }
     const empty = method === 'HEAD' || [101, 103, 204, 205, 304].includes(reply.status)
     return new Response(empty ? null : decode(reply.body), {

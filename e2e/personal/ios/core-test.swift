@@ -213,6 +213,83 @@ func url(_ text: String) -> URL { URL(string: text)! }
     check(await call("DELETE", "/session", nil, second).status == 204, "sign out")
     check(await call("GET", "/snapshot").status == 401, "signed out")
 
+    func harness(_ path: String) async throws -> String {
+      let target = URL(string: server.absoluteString + "/__test/" + path)!
+      return String(decoding: try await URLSession.shared.data(from: target).0, as: UTF8.self)
+    }
+    func waitUntilHeld(_ count: String = "1") async throws {
+      for _ in 0..<100 where try await harness("held") != count { try await Task.sleep(nanoseconds: 50_000_000) }
+      check(try await harness("held") == count, "response held")
+    }
+
+    // رد دخول تأخر وألغت الصفحة طلبه (مهلتها): لا يصل بعده كوكي يبدّل صاحب الجلسة.
+    let start = await call("POST", "/auth/email/start", ["email": "late@example.com", "lang": "ar"])
+    let lateCode = try await harness("code?email=late@example.com")
+    let verify = try! JSONSerialization.data(
+      withJSONObject: ["challengeId": json(start.body)["challengeId"] as? String ?? "", "code": lateCode])
+    _ = try await harness("hold?path=/api/personal/auth/email/verify")
+    let slow: [String: Any] = [
+      "id": "slow-1", "method": "POST", "path": "/api/personal/auth/email/verify", "headers": app,
+      "body": verify.base64EncodedString(),
+    ]
+    let message = try! JSONSerialization.data(withJSONObject: slow)
+    let pending = Task {
+      await client.reply(to: try! JSONSerialization.jsonObject(with: message)).error
+    }
+    try await waitUntilHeld()
+    _ = await client.reply(to: ["cancel": "slow-1"])
+    let next = try await signIn("next@example.com")
+    _ = try await harness("release")
+    let ended = await pending.value
+    try await Task.sleep(nanoseconds: 500_000_000)
+    check(ended == "network", "cancelled request ends", "\(String(describing: ended))")
+    let after = await call("GET", "/snapshot")
+    check(
+      (json(after.body)["account"] as? [String: Any])?["id"] as? String == next,
+      "late reply does not switch the account")
+
+    // مرفق طُلبت مشاركته ثم تبدل صاحب الجلسة قبل وصوله: لا يُعرض للتالي.
+    var owner = upload
+    owner["x-tawallaha-account"] = next
+    let kept2 = await call("POST", "/attachments", nil, owner, raw: form)
+    let keptURL = url("tawallaha://app" + (json(kept2.body)["url"] as? String ?? ""))
+    check(await client.attachment(keptURL)?.body == wave, "attachment to share")
+    _ = try await harness("hold?path=/api/personal/files/")
+    let sharing = Task { await client.attachment(keptURL) != nil }
+    try await waitUntilHeld()
+    var leaving = app
+    leaving["x-tawallaha-account"] = next
+    check(await call("DELETE", "/session", nil, leaving).status == 204, "sign out during download")
+    _ = try await signIn("third@example.com")
+    _ = try await harness("release")
+    check(await sharing.value == false, "no share sheet after switching")
+
+    // وصل المرفق بعد طلب الخروج وقبل رد الخادم عليه: لا يُعرض أيضًا.
+    let third = json(await call("GET", "/snapshot").body)
+    var thirdHeaders = app
+    thirdHeaders["x-tawallaha-account"] = (third["account"] as? [String: Any])?["id"] as? String
+    var thirdUpload = upload
+    thirdUpload["x-tawallaha-account"] = thirdHeaders["x-tawallaha-account"]
+    let last = await call("POST", "/attachments", nil, thirdUpload, raw: form)
+    let lastURL = url("tawallaha://app" + (json(last.body)["url"] as? String ?? ""))
+    _ = try await harness("hold?path=/api/personal/files/")
+    let downloading = Task { await client.attachment(lastURL) != nil }
+    try await waitUntilHeld()
+    _ = try await harness("hold?path=/api/personal/session")
+    let headers = try! JSONSerialization.data(withJSONObject: thirdHeaders)
+    let signingOut = Task {
+      let message: [String: Any] = [
+        "method": "DELETE", "path": "/api/personal/session",
+        "headers": try! JSONSerialization.jsonObject(with: headers),
+      ]
+      return await client.reply(to: message).value?["status"] as? Int
+    }
+    try await waitUntilHeld("2")
+    _ = try await harness("release?first=1")
+    check(await downloading.value == false, "no share sheet while signing out")
+    _ = try await harness("release")
+    check(await signingOut.value == 204, "signed out after the download")
+
     let dead = ApiClient(server: url("https://127.0.0.1:1"), device: "iPhone")
     let (value, error) = await dead.reply(to: ["method": "GET", "path": "/api/personal/health", "headers": app])
     check(value == nil && error == "network", "network failure is an error", "\(String(describing: error))")

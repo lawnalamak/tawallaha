@@ -2,80 +2,18 @@
  * حزمة الويب التي يضمّنها تطبيق آيفون، في WebKit، مع bridge.js الحقيقي ونواة Swift الحقيقية
  * أمام خادم تولاها الحقيقي محليًا. المستبدل هنا وحده غلاف WKWebView.
  */
-import { spawn, type ChildProcess } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { get } from 'node:http'
-import { createInterface } from 'node:readline'
-import { fileURLToPath } from 'node:url'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { harness, ORIGIN, root, startHost } from './bridge'
 
-const root = fileURLToPath(new URL('../../..', import.meta.url))
-const ios = root + 'src/portals/personal/ios/'
-const ORIGIN = 'https://app.tawallaha.test'
-const bridge = readFileSync(ios + 'Tawallaha/bridge.js', 'utf8')
-
-let host: ChildProcess
-let ask: (input: object) => Promise<any>
-
+let host: ReturnType<typeof startHost>
 test.beforeAll(() => {
-  host = spawn(process.env.TW_BRIDGE_HOST!, [], {
-    env: { ...process.env, TW_WEB: ios + 'web' },
-    stdio: ['pipe', 'pipe', 'inherit'],
-  })
-  const waiting = new Map<number, (value: any) => void>()
-  let next = 0
-  createInterface({ input: host.stdout! }).on('line', (line) => {
-    const output = JSON.parse(line)
-    waiting.get(output.id)!(output)
-  })
-  ask = (input) =>
-    new Promise((resolve) => {
-      waiting.set(++next, resolve)
-      host.stdin!.write(JSON.stringify({ ...input, id: next }) + '\n')
-    })
+  host = startHost()
 })
-test.afterAll(() => host.kill())
+test.afterAll(() => host.stop())
 
-const codeFor = (email: string) =>
-  new Promise<string>((resolve, reject) => {
-    get(process.env.TW_SERVER + '/__test/code?email=' + encodeURIComponent(email), (response) => {
-      let body = ''
-      response.on('data', (chunk) => (body += chunk))
-      response.on('end', () => resolve(body))
-    }).on('error', reject)
-  })
-
-/** ما يصل الصفحة من الجانب الأصلي، لفحص أن الكوكي لا يمر. */
-const replies: any[] = []
+const codeFor = (email: string) => harness('/__test/code?email=' + encodeURIComponent(email))
 const pageErrors: string[] = []
-
-async function native(context: BrowserContext) {
-  await context.exposeFunction('__native', async (message: unknown) => {
-    const output = await ask({ op: 'fetch', message })
-    replies.push(output)
-    return output
-  })
-  await context.addInitScript(`
-    Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: {
-      tawallahaApi: { postMessage: async (m) => {
-        const r = await window.__native(m)
-        if (r.error) throw new Error(r.error)
-        return r.value
-      } } } } })
-  `)
-  await context.addInitScript(bridge)
-  await context.route(ORIGIN + '/**', async (route) => {
-    const url = route.request().url().replace(ORIGIN, 'tawallaha://app')
-    const { value } = await ask({ op: 'load', url, range: route.request().headers().range })
-    await route.fulfill({
-      status: value.status,
-      headers: value.headers,
-      body: Buffer.from(value.body, 'base64'),
-    })
-  })
-  // لا يخرج من الاختبار طلب إلى أي مكان آخر.
-  await context.route(/^https?:\/\/(?!app\.tawallaha\.test)/, (route) => route.abort())
-}
 
 test.describe.configure({ mode: 'serial' })
 let context: BrowserContext
@@ -84,7 +22,7 @@ const email = 'simulator.iphone@example.com'
 
 test.beforeAll(async ({ browser }, info) => {
   context = await browser.newContext({ ...info.project.use })
-  await native(context)
+  await host.native(context)
   page = await context.newPage()
   page.on('pageerror', (error) => pageErrors.push(error.message))
 })
@@ -101,7 +39,9 @@ test('الدخول بالبريد داخل التطبيق دون أن تصل ا�
   await page.getByRole('button', { name: 'دخول', exact: true }).click()
   await expect(page.getByText('دخلت بالبريد')).toBeVisible()
   expect(await page.evaluate(() => document.cookie)).toBe('')
-  expect(JSON.stringify(replies.map((r) => r.value?.headers ?? {}))).not.toMatch(/set-cookie|tw_s=/i)
+  expect(JSON.stringify(host.replies.map((r) => r.value?.headers ?? {}))).not.toMatch(
+    /set-cookie|tw_s=/i,
+  )
 })
 
 test('رسالة مع صورة وملف تصل الخادم وتُعرض الصورة المحفوظة', async () => {

@@ -2,16 +2,41 @@
  * خادم تولاها الحقيقي (workerd محليًا) خلف HTTPS على 127.0.0.1 لفحوص تطبيق آيفون.
  * البريد يُعترض داخل الحارنس ولا يُرسل. `/__test/*` موجود هنا فقط لا في الخادم.
  * التشغيل: `npx tsx e2e/personal/ios/server.ts <port> [cert.pem key.pem]`
+ * `/__test/whatsapp` يؤكد رمز الربط كما يمرره خادم واتساب (سر ورقم وهميان، ولا يُرسل شيء).
+ * `/__test/hold?path=` يحبس رد أول طلب يبدأ بالمسار بعد أن ينفذه الخادم، حتى `/__test/release` (أو `?first=1` للأقدم وحده).
  * دون شهادة (لينكس): HTTP على 127.0.0.1 وتُنزع سمة Secure من كوكي الحارنس وحده.
  * بالشهادة (محاكي آيفون): HTTPS كما هو.
  */
+import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer as createHttp, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttps } from 'node:https'
-import { server } from '../api.harness'
+import { defaults, server } from '../api.harness'
 
 const [port = '8787', cert, key] = process.argv.slice(2)
-const srv = await server()
+const secret = 'test-wa-secret'
+const srv = await server({ ...defaults, WA_LINK_SECRET: secret, WA_NUMBER: '966500000000' })
+
+let holding = ''
+const held: (() => void)[] = []
+
+/** رسالتا صاحب الرقم: الرمز ثم التأكيد. */
+async function confirm(phone: string, code: string) {
+  for (const text of [code, 'yes ' + code]) {
+    const raw = JSON.stringify({ from: phone, text, at: Date.now() })
+    const sent = await srv.mf.dispatchFetch(
+      'https://tawallaha.com/api/personal/internal/whatsapp/verify',
+      {
+        method: 'POST',
+        headers: {
+          'x-tawallaha-signature': 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex'),
+        },
+        body: raw,
+      },
+    )
+    if (!sent.ok) throw new Error('whatsapp ' + sent.status)
+  }
+}
 
 const handle = (request: IncomingMessage, response: ServerResponse) => {
   const chunks: Buffer[] = []
@@ -22,6 +47,15 @@ const handle = (request: IncomingMessage, response: ServerResponse) => {
       if (url.pathname === '/__test/code') {
         const mail = srv.fake.mail.filter((m) => m.to === url.searchParams.get('email')).at(-1)
         response.end(mail ? /\d{6}/.exec(mail.text)![0] : '')
+        return
+      }
+      if (url.pathname.startsWith('/__test/')) {
+        const value = (name: string) => url.searchParams.get(name) ?? ''
+        if (url.pathname === '/__test/whatsapp') await confirm(value('phone'), value('code'))
+        if (url.pathname === '/__test/hold') holding = value('path')
+        if (url.pathname === '/__test/release')
+          held.splice(0, Number(value('first')) || held.length).forEach((send) => send())
+        response.end(url.pathname === '/__test/held' ? String(held.length) : '')
         return
       }
       const headers = new Headers()
@@ -50,6 +84,10 @@ const handle = (request: IncomingMessage, response: ServerResponse) => {
       if (cookies.length) out['Set-Cookie'] = cookies
       const bytes = Buffer.from(await result.arrayBuffer())
       out['content-length'] = String(bytes.length)
+      if (holding && url.pathname.startsWith(holding)) {
+        holding = ''
+        await new Promise<void>((send) => held.push(send))
+      }
       response.writeHead(result.status, out)
       response.end(bytes)
     })().catch((error) => {
