@@ -28,6 +28,7 @@ await createOwnerInvite({ store, invites, origin }, { name, email })
 - بوابة الموقع (`ops/admin/web-gateway.ts`): توجه المسارات الثلاثة إلى العامل برابط خدمة، وتمرر ترويسات محددة فقط. **كل ترويسة يقرؤها الخادم يجب أن تكون في قائمتها**، ومنها `x-admin-activity`: دونها تنتهي كل جلسة بعد 30 دقيقة من الدخول (أصلح في TA-ADMIN-11 ويغطيه `verify-browser.mjs`).
 - من أسرار المضيف: `ADMIN_SEAL_KEY` ‏(64 خانة ست عشرية؛ دونه يرد الخادم `503`)، و`ADMIN_OWNER_SETUP` ‏(`{email, digest, expiresAt}` لدعوة المالك الأول مرة واحدة، صلاحيتها 72 ساعة على الأكثر؛ `digest` هو SHA-256 للرمز بصيغة base64url، والرمز لا يصل الخادم إلا عند التفعيل).
 - رابط التفعيل `https://tawallaha.com/admin/#/invite/<token>`. لا مزود بريد مربوط، فدعوة الموظفين غير متاحة في البناء الفعلي.
+- مصدر القراءة (اختياري، TA-ADMIN-12): `ADMIN_SOURCE` ربط خدمة خاص إلى مدخل مسمى، و`ADMIN_SOURCE_SERVES` ما يجيبه. `server/binding.ts` يرسل `GET` مجردًا، ويقبل `200` بـ JSON لا يزيد على 5 ميغابايت خلال 5 ثوانٍ، ثم تفحص `records.ts` كل سجل. دونهما يعمل الدخول وكل مورد «غير مربوط». العقد في `READ_BINDING.md`.
 - منبه كل ساعة يحذف المنتهي من الجلسات والدعوات والتحديات والتفعيلات وعدادات المحاولات.
 - **خطة Workers:** تجزئة كلمة المرور استغرقت نحو 250ms في محاكي محلي، فوق حد المجانية 10ms. تقاس على الحساب الفعلي.
 
@@ -39,7 +40,7 @@ await createOwnerInvite({ store, invites, origin }, { name, email })
 | `/auth/login` `verify` `logout`، `/auth/invite/accept` `confirm` `cancel` | منفذة |
 | `/session`، `/roles`، `/list/staff` `sessions` `logins` `audit` | منفذة |
 | `/actions`: ‏`staff.add` `reinvite` `setRole` `disable`، `session.revoke`، `role.setPermission` | منفذة |
-| `GET /snapshot` | منفذ (أعداد مجمعة، TA-ADMIN-08)، ينقصه مصدر حقيقي |
+| `GET /snapshot` | منفذ (أعداد مجمعة، TA-ADMIN-08)، طرف الربط جاهز وينقصه مصدر حقيقي |
 | `POST /list/requests` `users` `partners`، `GET /requests/:id` | منفذة (قراءة فقط، TA-ADMIN-09): `503 not_connected` بلا مصدر. انظر `READ_BINDING.md` |
 | `/alerts` `/system`، باقي `/list/*`، `/users/:id/reveal`، `/ai/playground`، باقي الإجراءات | جلسة ثم صلاحية ثم `404 not_found` |
 

@@ -39,7 +39,7 @@ function dated(): OverviewSources {
   const answer = <T>(rows: T[]) => async () => ({ rows, asOf: utc(1, 1, 8), since: 0 })
   return {
     requests: answer([request('a', '1', 'new'), request('b', '1', 'completed'), request('c', '2', 'cancelled'), request('d', '3', 'stuck'), request('e', '3', 'completed'), request('f', '4', 'new')]),
-    users: answer([at.a, at.c, at.e, at.f].map((createdAt) => ({ ...fakeRecords(0).users[0]!, createdAt }))),
+    users: answer([at.a, at.c, at.e, at.f].map((createdAt, i) => ({ ...fakeRecords(0).users[0]!, id: `U-${i + 1}`, createdAt }))),
     partners: answer(fakeRecords(0).partners),
     aiCalls: answer([{ at: at.b, userRating: 4 }, { at: at.c, userRating: 2 }] as AiCall[]),
     costs: answer([[at.b, 10], [at.c, 5], [at.d, 2], [at.e, 1], [at.f, 100]].map(([when, amountUsd]) => ({ ...fakeRecords(0).costs[0]!, at: when!, amountUsd: amountUsd! }))),
@@ -169,6 +169,26 @@ test('a source that throws, hangs or sends the wrong thing fails alone and leaks
   }
   const costs = await (await setup({ ...good, costs: answer([{ ...records.costs[0], amountUsd: '12' }]) })).read('owner')
   assert.deepEqual(costs.figures.cost, { state: 'failed' })
+})
+
+test('records the list screen would refuse are not counted either', async () => {
+  const good = fakeSources(() => utc(1, 1, 8))
+  const records = fakeRecords(utc(1, 1, 8))
+  const answer = (rows: unknown[]) => (async () => ({ rows, asOf: 1, since: 0 })) as never
+  const [request, user, partner] = [records.requests[0]!, records.users[0]!, records.partners[0]!]
+  const cases: [OverviewSources, 'requests' | 'newUsers' | 'partners'][] = [
+    // The same record twice would be counted twice.
+    [{ requests: answer([request, request]) }, 'requests'],
+    [{ users: answer([user, user]) }, 'newUsers'],
+    [{ partners: answer([partner, partner]) }, 'partners'],
+    [{ requests: answer([{ ...request, id: undefined }]) }, 'requests'],
+    [{ users: answer([{ ...user, id: '966500000000' }]) }, 'newUsers'],
+    [{ partners: answer([{ ...partner, rating: 'high' }]) }, 'partners'],
+  ]
+  for (const [i, [sources, figure]] of cases.entries()) {
+    const o = await (await setup({ ...good, ...sources })).read('owner')
+    assert.deepEqual(o.figures[figure], { state: 'failed' }, `case ${i}`)
+  }
 })
 
 test('a source the role may not count is never read', async () => {

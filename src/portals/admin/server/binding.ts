@@ -1,0 +1,65 @@
+/**
+ * The admin side of docs/portals/admin/READ_BINDING.md over a private service binding.
+ *
+ * Read only: a bare GET of four fixed paths, carrying nothing of the person who asked. This file only checks that
+ * the answer is a JSON document of a bearable size; records.ts and snapshot.ts check every record in it.
+ */
+import type { Sources } from './ports.js'
+
+export const SERVED = ['requests', 'users', 'partners', 'requestDetail'] as const
+/** The binding decides which Worker answers; the host name is never resolved. */
+const BASE = 'https://admin-read/v1/'
+/** The source shares its memory with sign-in, so an answer may not grow without end. */
+const MAX_BYTES = 5 * 1024 * 1024
+const TIMEOUT_MS = 5_000
+
+export interface ReadBinding {
+  fetch(request: Request): Promise<Response>
+}
+
+async function bounded(response: Response, maxBytes: number): Promise<string> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  const reader = response.body?.getReader()
+  while (reader) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel()
+      throw new Error('read source answer too large')
+    }
+    chunks.push(value)
+  }
+  const all = new Uint8Array(size)
+  chunks.reduce((at, chunk) => (all.set(chunk, at), at + chunk.byteLength), 0)
+  return new TextDecoder('utf-8', { fatal: true }).decode(all)
+}
+
+/**
+ * The sources this deployment has: those named in `served` (comma separated), and none without a binding.
+ * A source that is not named stays `not_connected`; one that is named and cannot answer is `unavailable`.
+ */
+export function bindingSources(
+  binding: ReadBinding | undefined, served = '', { maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS } = {},
+): Sources {
+  if (!binding) return {}
+  async function get<T>(path: string): Promise<T> {
+    const response = await binding!.fetch(new Request(BASE + path, {
+      headers: { accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
+    }))
+    if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('application/json')) {
+      await response.body?.cancel()
+      throw new Error('read source refused')
+    }
+    return JSON.parse(await bounded(response, maxBytes)) as T
+  }
+  const names = served.split(',').map((name) => name.trim())
+  const all: Required<Pick<Sources, (typeof SERVED)[number]>> = {
+    requests: () => get('requests'),
+    users: () => get('users'),
+    partners: () => get('partners'),
+    requestDetail: (id) => get(`requests/${encodeURIComponent(id)}`),
+  }
+  return Object.fromEntries(SERVED.filter((name) => names.includes(name)).map((name) => [name, all[name]])) as Sources
+}

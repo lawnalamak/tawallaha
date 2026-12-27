@@ -78,7 +78,7 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
         {filters.map((f) => (
           <select key={f.key} aria-label={f.label} value={params[f.key] ?? ''} disabled={!has(f.key)} title={has(f.key) ? undefined : L('المصدر لا يوفر هذا الحقل', 'The source does not provide this field')} onChange={(e) => go({ [f.key]: e.target.value })}>
             <option value="">{f.label}: {L('الكل', 'All')}</option>
-            {params[f.key]?.includes(',') && <option value={params[f.key]}>{params[f.key]}</option>}
+            {params[f.key]?.includes(',') && <option value={params[f.key]}>{f.label}: {num(params[f.key]!.split(',').length)} {L('محددة', 'selected')}</option>}
             {f.options.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}

@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { audit } from './access.js'
+import { bindingSources, type ReadBinding } from './binding.js'
 import { createDurableStore } from './durable-store.js'
 import { createAdminHandler } from './handler.js'
 import { failure } from './http.js'
@@ -23,6 +24,10 @@ interface Env {
   ADMIN_IDENTITY: { idFromName(key: string): unknown; get(id: unknown): Fetcher }
   ADMIN_SEAL_KEY?: string
   ADMIN_OWNER_SETUP?: string
+  /** Optional, private and read only: docs/portals/admin/READ_BINDING.md. Without it sign-in works all the same. */
+  ADMIN_SOURCE?: ReadBinding
+  /** What the Worker behind ADMIN_SOURCE answers, comma separated. Anything not named is `not_connected`. */
+  ADMIN_SOURCE_SERVES?: string
 }
 
 // Provision only from private deployment settings. The URL fragment is held
@@ -63,6 +68,7 @@ export class AdminIdentity {
       basis: 'actual',
       clientIp: (req) => req.headers.get('cf-connecting-ip') || 'unknown',
       verifier: createNodeVerifier({ sealingKey: Buffer.from(env.ADMIN_SEAL_KEY, 'hex') }),
+      sources: bindingSources(env.ADMIN_SOURCE, env.ADMIN_SOURCE_SERVES),
     })
     state.blockConcurrencyWhile(async () => {
       await initialize(storage, env.ADMIN_OWNER_SETUP)

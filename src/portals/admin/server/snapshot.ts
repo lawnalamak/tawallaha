@@ -7,6 +7,7 @@ import {
   type Overview, type OverviewInput, type OverviewQuery, type OverviewSource, type Permission, type SourceState,
 } from '../../../../shared/contracts/admin/index.js'
 import type { AdminServerOptions, OverviewSources, SourceData } from './ports.js'
+import { publishRows, RECORD_LISTS, type RecordList } from './records.js'
 import { within } from './source.js'
 
 /** Absent is allowed, and reported by the figure that needed it. Present and of the wrong type is a failure. */
@@ -43,6 +44,7 @@ function checked(data: SourceData<unknown>, plan: Plan, basis: AdminServerOption
     (basis === 'actual' && row.basis === 'demo')
   if (!Array.isArray(data?.rows) || !Number.isFinite(data.asOf) || !Number.isFinite(data.since) || data.rows.some(bad))
     throw new Error(`malformed ${plan.source} source`)
+  if (RECORD_LISTS.includes(plan.source as RecordList)) publishRows(plan.source as RecordList, data.rows, [])
   return data
 }
 

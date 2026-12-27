@@ -116,6 +116,18 @@ function answerable(resource: RecordList, rows: readonly Record<string, unknown>
   if (!needing.every((row) => field in row)) throw new ApiError('not_provided')
 }
 
+/**
+ * Every record as the caller may see it, or a throw: one wrong value or a repeated id rejects them all.
+ * The overview asks the same of a source, so it never counts what the list would refuse.
+ */
+export function publishRows(resource: RecordList, records: readonly unknown[], permissions: readonly Permission[]) {
+  const published = records.map((row) => publish<{ id: string }>(row, ROWS[resource].schema, permissions))
+  // Before search and sort, so a hidden name cannot be found by probing for it.
+  const rows = resource === 'partners' ? published.map((row) => companyOnly(row, 'name', 'kind')) : published
+  if (new Set(rows.map((row) => row.id)).size !== rows.length) bad()
+  return rows
+}
+
 /** `not_connected` without a source; `unavailable` when it fails, is late or sends something else than agreed. */
 async function read(options: AdminServerOptions, resource: RecordList, permissions: readonly Permission[]) {
   const source = options.sources?.[resource] as (() => Promise<SourceData<unknown>>) | undefined
@@ -123,11 +135,7 @@ async function read(options: AdminServerOptions, resource: RecordList, permissio
   try {
     const data = await within(source, options.sourceTimeoutMs)
     if (!Array.isArray(data?.rows) || !Number.isFinite(data.asOf) || !Number.isFinite(data.since)) bad()
-    const published = data.rows.map((row) => publish<{ id: string }>(row, ROWS[resource].schema, permissions))
-    // Before search and sort, so a hidden name cannot be found by probing for it.
-    const rows = resource === 'partners' ? published.map((row) => companyOnly(row, 'name', 'kind')) : published
-    if (new Set(rows.map((row) => row.id)).size !== rows.length) bad()
-    return { rows, asOf: data.asOf, since: data.since }
+    return { rows: publishRows(resource, data.rows, permissions), asOf: data.asOf, since: data.since }
   } catch (error) {
     options.onError?.(error)
     throw new ApiError('unavailable')

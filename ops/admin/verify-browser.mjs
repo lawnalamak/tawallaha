@@ -1,5 +1,5 @@
 // The owner's journey in a real browser against the real entry: web gateway → host.ts → durable storage.
-// Everything runs on this machine. The browser's requests for tawallaha.com are answered by Miniflare and never
+// The same entry is then given a bound read source. Everything runs on this machine. The browser's requests for tawallaha.com are answered by Miniflare and never
 // leave; names, address and password are invented. Build the console first (see README.md).
 import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
@@ -40,12 +40,19 @@ const adminScript = await bundle({
   },
 })
 const webScript = await bundle({ entryPoints: [here + 'web-gateway.ts'] })
+// Stands for the other side of docs/portals/admin/READ_BINDING.md: the read paths on a named entrypoint only.
+const sourceScript = `
+  import {WorkerEntrypoint} from 'cloudflare:workers'
+  export class AdminRead extends WorkerEntrypoint { fetch(request) { return this.env.RECORDS.fetch(request) } }
+  export default { fetch: () => new Response('public surface') }
+`
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
 
 const noNetwork = () => {
   throw Error('External calls prohibited')
 }
-function deployment(setup) {
+/** `records` answers for a bound read source; without it the deployment has none. */
+function deployment(setup, records) {
   return new Miniflare({
     workers: [
       {
@@ -65,6 +72,7 @@ function deployment(setup) {
         durableObjects: { ADMIN_IDENTITY: { className: 'AdminIdentity', useSQLite: true } },
         outboundService: noNetwork,
         serviceBindings: {
+          ...(records ? { ADMIN_SOURCE: { name: 'source', entrypoint: 'AdminRead' } } : {}),
           ASSETS: (request) => {
             const path = new URL(request.url).pathname
             const file = path + (path.endsWith('/') ? 'index.html' : '')
@@ -73,20 +81,32 @@ function deployment(setup) {
             })
           },
         },
-        bindings: { ADMIN_SEAL_KEY: randomBytes(32).toString('hex'), ADMIN_OWNER_SETUP: JSON.stringify(setup) },
+        bindings: {
+          ADMIN_SEAL_KEY: randomBytes(32).toString('hex'),
+          ADMIN_OWNER_SETUP: JSON.stringify(setup),
+          ...(records ? { ADMIN_SOURCE_SERVES: 'requests,users,partners,requestDetail' } : {}),
+        },
       },
+      ...(records
+        ? [{ name: 'source', modules: true, script: sourceScript, compatibilityDate: '2025-12-01', serviceBindings: { RECORDS: records }, outboundService: noNetwork }]
+        : []),
     ],
   })
 }
 
-async function journey(browser, label, device) {
+/** A fresh deployment, a browser page that can only reach it, and an owner who has activated the account. */
+async function arrive(browser, label, device, records) {
   const token = randomBytes(32).toString('base64url')
   const email = 'owner@example.invalid'
   const password = randomBytes(20).toString('hex')
-  const mf = deployment({ email, digest: createHash('sha256').update(token).digest('base64url'), expiresAt: Date.now() + 3600000 })
+  const mf = deployment({ email, digest: createHash('sha256').update(token).digest('base64url'), expiresAt: Date.now() + 3600000 }, records)
   const context = await browser.newContext(device)
   const problems = []
   let offset = 0
+  const close = async () => {
+    await context.close()
+    await mf.dispose()
+  }
   try {
     await context.route('**/*', async (route) => {
       const request = route.request()
@@ -161,6 +181,16 @@ async function journey(browser, label, device) {
       await page.getByRole('button', { name: 'تحقق ودخول' }).click()
       await expect(signOut).toBeVisible()
     }
+    return { mf, context, page, problems, shift, signIn, login, signOut, pass, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+async function journey(browser, label, device) {
+  const { mf, context, page, problems, shift, signIn, login, signOut, pass, close } = await arrive(browser, label, device)
+  try {
     // A code is good once, so sign-in takes the next one.
     await signIn(1)
     await expect(page.getByTestId('who')).toContainText('مالك تولاها')
@@ -217,8 +247,82 @@ async function journey(browser, label, device) {
 
     assert.deepEqual(problems, [])
   } finally {
-    await context.close()
-    await mf.dispose()
+    await close()
+  }
+}
+
+/** The same console with a read source bound: what it shows while the source answers, and when it stops. */
+async function connected(browser, label, device) {
+  const at = Date.now() - 1000
+  const answer = (rows) => ({ rows, asOf: Date.now(), since: 0 })
+  const data = {
+    '/v1/requests': () => answer([{ id: 'rq_abcd', status: 'new', userId: 'us_abcd', createdAt: at, updatedAt: at, category: 'plumbing', city: 'الرياض', need: 'سباك 0501234567', message: 'SECRET-CHAT' }]),
+    '/v1/users': () => answer([{ id: 'us_abcd', phone: '966501234567', name: 'SECRET-NAME', createdAt: at }]),
+    '/v1/partners': () => answer([{ id: 'pt_aaaa', name: 'شركة وهمية', kind: 'company', status: 'verified', available: true }, { id: 'pt_bbbb', name: 'SECRET-PERSON', kind: 'individual' }]),
+    '/v1/requests/rq_abcd': () => ({ contacts: [{ partnerName: 'شركة وهمية', partnerKind: 'company', status: 'delivered', at }], offers: [{ price: 150, currency: 'SAR', partnerName: 'SECRET-PERSON', partnerKind: 'individual' }] }),
+  }
+  let down = false
+  const records = async (request) => {
+    const body = data[new URL(request.url).pathname]
+    return new Response(down || !body ? '{}' : JSON.stringify(body()), { status: down ? 500 : body ? 200 : 404, headers: { 'content-type': 'application/json' } })
+  }
+  const { page, problems, shift, signIn, signOut, login, pass, close } = await arrive(browser, label, device, records)
+  try {
+    const content = page.locator('.content')
+    const rows = page.locator('.content tbody tr')
+    const card = (name) => page.locator('.kpi').filter({ has: page.getByText(name, { exact: true }) })
+    const clean = async () => {
+      const text = await page.locator('body').innerText()
+      for (const secret of ['SECRET', '501234567']) assert.ok(!text.includes(secret), 'the page shows ' + secret)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      assert.ok(wide <= 1, page.url() + ' scrolls sideways by ' + wide)
+    }
+    await signIn(1)
+    await expect(card('الطلبات الحالية').locator('strong')).toHaveText('1')
+    await expect(page.getByTestId('sources')).toContainText('المصدر غير مربوط')
+    await clean()
+    await card('الطلبات الحالية').click()
+    await expect(rows).toHaveCount(1)
+    await expect(content).toContainText('rq_abcd')
+    // The card opens the list filtered to every open stage: say how many, never the raw codes.
+    const chosen = await page.getByRole('combobox', { name: 'الحالة' }).locator('option:checked').innerText()
+    assert.ok(!chosen.includes(','), 'the status filter shows ' + chosen)
+    await clean()
+    await page.goto(origin + '/admin/#/requests/rq_abcd')
+    await expect(content).toContainText('شركة وهمية')
+    await expect(content).toContainText('150 SAR')
+    await clean()
+    await page.goto(origin + '/admin/#/users')
+    await expect(rows).toHaveCount(1)
+    await clean()
+    await rows.first().getByRole('link').click()
+    await expect(content).toContainText('•••67')
+    await clean()
+    await page.goto(origin + '/admin/#/partners')
+    await expect(rows).toHaveCount(2)
+    await clean()
+    pass('a bound source fills the lists, details and counts, masked')
+
+    down = true
+    await page.goto(origin + '/admin/#/requests')
+    await page.reload()
+    await expect(content.locator('[role=alert]').first()).toContainText('مصدر البيانات غير متاح')
+    await expect(rows).toHaveCount(0)
+    await clean()
+    await page.goto(origin + '/admin/#/')
+    await expect(card('الطلبات الحالية').locator('strong')).toHaveText('المصدر غير متاح')
+    await clean()
+    await signOut.click()
+    await expect(login).toBeVisible()
+    // A code is good once: a minute later there is a fresh one.
+    await shift(1)
+    await signIn(0)
+    await expect(card('الطلبات الحالية').locator('strong')).toHaveText('المصدر غير متاح')
+    pass('source down: said plainly, no number, and the owner still signs in')
+
+    assert.deepEqual(problems, [])
+  } finally {
+    await close()
   }
 }
 
@@ -227,6 +331,8 @@ const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOT
 try {
   await journey(browser, 'desktop', devices['Desktop Chrome'])
   await journey(browser, 'mobile', devices['Pixel 7'])
+  await connected(browser, 'desktop', devices['Desktop Chrome'])
+  await connected(browser, 'mobile', devices['Pixel 7'])
 } finally {
   await browser.close()
 }
