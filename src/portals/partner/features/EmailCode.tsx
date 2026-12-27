@@ -121,7 +121,7 @@ export function EmailForm({
   )
 }
 
-function useNow() {
+export function useNow() {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500)
@@ -130,7 +130,7 @@ function useNow() {
   return now
 }
 
-const clock = (ms: number) => {
+export const clock = (ms: number) => {
   const s = Math.ceil(ms / 1000)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }

@@ -8,27 +8,35 @@ import { Button } from '../ui/core'
 
 const PHONE = '/partner/v1/phone'
 
-/** Whether the server signs partners in by phone. Anything but a clear yes is no. */
+/** `open`: the server signs partners in by phone. `code`: it can also send them a code. */
+type Ways = { open: boolean; code: boolean }
+const NONE: Ways = { open: false, code: false }
+
+/** Anything but a clear yes is no. */
 export function usePhoneSignIn(ask: boolean) {
-  const [open, setOpen] = useState(false)
-  const check = useRef<Promise<boolean>>(Promise.resolve(false))
+  const [ways, setWays] = useState(NONE)
+  const check = useRef<Promise<Ways>>(Promise.resolve(NONE))
   useEffect(() => {
     if (!ask) return
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 6000)
     let left = false
     check.current = fetch(`${PHONE}/availability`, { signal: controller.signal, cache: 'no-store' })
-      .then(async (response) => response.ok && (await response.json()).enabled === true)
-      .catch(() => false)
+      .then(async (response) => {
+        const answer = response.ok ? await response.json() : null
+        const open = answer?.enabled === true
+        return { open, code: open && answer.code === true }
+      })
+      .catch(() => NONE)
       .finally(() => clearTimeout(timeout))
-    void check.current.then((yes) => !left && setOpen(yes))
+    void check.current.then((found) => !left && setWays(found))
     return () => {
       left = true
       clearTimeout(timeout)
       controller.abort()
     }
   }, [ask])
-  return { open, check }
+  return { ...ways, check }
 }
 
 type Started = { link: string } | { error: 'phone' | 'rate_limited' | 'unavailable' | 'network' }

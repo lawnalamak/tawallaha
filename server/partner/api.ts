@@ -695,12 +695,14 @@ export function createPartnerApi(options: PartnerApiOptions) {
       throw error
     }
     const { expiresAt, resendAt } = sent
+    const secondsUntil = (moment: number) => Math.max(0, Math.ceil((moment - now()) / 1000))
     return reply(
       200,
       {
         challengeId: sent.challengeId,
-        expiresAt: iso(expiresAt),
-        resendAt: iso(resendAt),
+        // Seconds from now, so a wrong device clock cannot make a fresh code look dead.
+        expiresIn: secondsUntil(expiresAt),
+        resendIn: secondsUntil(resendAt),
         from: sent.from,
       },
       kept,

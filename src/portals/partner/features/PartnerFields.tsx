@@ -13,7 +13,7 @@ import { Field } from '../ui/core'
 
 export type Profile = { type: AccountType; name: string; city: string; service: string }
 export type Errors = Partial<
-  Record<'name' | 'city' | 'service' | 'email' | 'phone' | 'agree' | 'form', string>
+  Record<'name' | 'city' | 'service' | 'email' | 'phone' | 'agree' | 'permission' | 'form', string>
 >
 export const emptyProfile: Profile = { type: 'establishment', name: '', city: '', service: '' }
 

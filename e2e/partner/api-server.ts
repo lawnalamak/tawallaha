@@ -23,12 +23,12 @@ const TYPES: Record<string, string> = {
 
 /**
  * `connected` gives the server a stand-in switchboard, and `phone` a stand-in for the WhatsApp
- * side of signing in by phone. Without them it has neither.
+ * side of signing in by phone; `codes` adds the code it would send. Without them it has neither.
  */
-export async function apiServer({ connected = false, phone = false } = {}) {
+export async function apiServer({ connected = false, phone = false, codes = false } = {}) {
   const board = switchboardStandIn()
-  const wa = phoneStandIn()
   let fake!: ReturnType<typeof fakeServer>
+  const wa = phoneStandIn(() => fake.now(), { codes })
   /** Status of every write that reached the handler. */
   const writes: { path: string; status: number }[] = []
 

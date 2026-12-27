@@ -71,9 +71,10 @@ test('the code goes to WhatsApp only, and the answer names the number it came fr
   const tab = browser(server, '203.0.113.9')
   const res = await send(tab, { phone: '0500000021' })
   assert.equal(res.status, 200, JSON.stringify(res.body))
-  assert.deepEqual(Object.keys(res.body).sort(), ['challengeId', 'expiresAt', 'from', 'resendAt'])
+  assert.deepEqual(Object.keys(res.body).sort(), ['challengeId', 'expiresIn', 'from', 'resendIn'])
   assert.equal(res.body.from, STANDIN_FROM)
-  assert.ok(Date.parse(res.body.expiresAt) > server.now())
+  // Seconds from the server's clock, so a wrong device clock cannot age the code.
+  assert.deepEqual([res.body.expiresIn, res.body.resendIn], [600, 60])
   assert.ok(!JSON.stringify(res.body).includes(lastCode(wa)))
   for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax']) assert.ok(res.setCookie!.includes(flag))
   const [asked] = wa.asked

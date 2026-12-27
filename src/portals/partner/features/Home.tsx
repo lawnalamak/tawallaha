@@ -4,6 +4,7 @@ import type { Bucket, Dashboard } from '../../../../shared/contracts/partner'
 import { useApp, useData, useWorkspace } from '../app/context'
 import { href } from '../app/router'
 import { IntakePanel } from './Intake'
+import { WelcomeAfterCode } from './PhoneCode'
 import { Badge, Button, Empty, Field, Loaded, Notice, PageHead, Sheet } from '../ui/core'
 
 const reasonKey = {
@@ -21,6 +22,7 @@ export function Home() {
   return (
     <div className="page">
       <PageHead title={t.home.title} />
+      <WelcomeAfterCode />
       <Receiving off={data?.intake !== undefined} />
       <Setup />
       <Loaded data={data} error={error} retry={retry}>

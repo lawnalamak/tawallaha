@@ -10,7 +10,9 @@ import { Button, Field, Notice } from '../ui/core'
 import mascot from '../assets/friend.webp'
 import { Brand, LanguageButton } from './Brand'
 import { EmailSignIn } from './EmailSignIn'
+import { PermissionBox, PhoneCodeStep, sendCode, type CodePending } from './PhoneCode'
 import { PhoneSteps, startPhone, usePhoneSignIn } from './PhoneSignIn'
+import { useStored } from './EmailCode'
 import { ConsentBox, emptyProfile, PartnerFields, profileErrors, type Errors } from './PartnerFields'
 
 export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: () => void }) {
@@ -147,27 +149,49 @@ function Register({ email, onSignedIn }: FormProps) {
   const [errors, setErrors] = useState<Errors>({})
   const [verify, setVerify] = useState<Signup | null>(null)
   const [busy, setBusy] = useState(false)
+  const portal = usePhoneSignIn(!simulator)
+  const [permitted, setPermitted] = useState(false)
+  const [pending, setPending] = useStored<CodePending>('code.register')
   const set = (key: 'email' | 'phone') => (e: { target: { value: string } }) => {
     if (key === 'email') email.current = e.target.value
     setValues((v) => ({ ...v, [key]: e.target.value }))
   }
 
-  function check(): Errors {
+  function check(byCode: boolean): Errors {
     const found = profileErrors(t, values)
-    if (!validEmail(values.email)) found.email = t.error.email
+    // With a code the number is the sign-in, and an address is only offered.
+    if ((!byCode || values.email.trim()) && !validEmail(values.email)) found.email = t.error.email
     if (!normalizePhone(values.phone)) found.phone = t.error.phone
     if (!agree) found.agree = t.error.required
+    if (byCode && !permitted) found.permission = t.error.required
     return found
   }
 
-  function submit(e: FormEvent) {
+  async function byCode(phone: string) {
+    setBusy(true)
+    const { type, name, city, service } = values
+    const typed = values.email.trim().toLowerCase()
+    const sent = await sendCode(phone, {
+      register: { type, name, city, service, consent: true },
+      ...(typed ? { email: typed } : {}),
+    })
+    setBusy(false)
+    if ('error' in sent) return setErrors({ form: t.auth.codeError[sent.error] })
+    setPending(sent.pending)
+  }
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    const found = check()
+    if (busy) return
+    // The check may still be on its way: wait for it rather than guess.
+    const withCode = !simulator && (await portal.check.current).code
+    const found = check(withCode)
     setErrors(found)
     if (Object.keys(found).length) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
+    if (withCode) return byCode(normalizePhone(values.phone)!)
     const data: Signup = { ...values, email: values.email.trim().toLowerCase() }
     if (simulator) return setVerify(data)
     const { type: _type, ...legacy } = data
@@ -186,6 +210,16 @@ function Register({ email, onSignedIn }: FormProps) {
       setBusy(false)
     }
   }
+
+  if (pending)
+    return (
+      <PhoneCodeStep
+        pending={pending}
+        onPending={setPending}
+        onBack={() => setPending(null)}
+        onSignedIn={onSignedIn}
+      />
+    )
 
   if (verify)
     return (
@@ -206,7 +240,7 @@ function Register({ email, onSignedIn }: FormProps) {
     <form className="panel form" onSubmit={submit} noValidate>
       <div>
         <h2>{t.auth.registerTitle}</h2>
-        <p className="muted small">{t.auth.registerBody}</p>
+        <p className="muted small">{portal.code ? t.auth.registerCodeBody : t.auth.registerBody}</p>
       </div>
       {errors.form && <Notice tone="bad">{errors.form}</Notice>}
       <PartnerFields values={values} errors={errors} onChange={setValues} />
@@ -220,7 +254,7 @@ function Register({ email, onSignedIn }: FormProps) {
           maxLength={20}
         />
       </Field>
-      <Field label={t.common.email} error={errors.email}>
+      <Field label={t.common.email} error={errors.email} optional={portal.code}>
         <input
           className="ltr"
           type="email"
@@ -231,10 +265,13 @@ function Register({ email, onSignedIn }: FormProps) {
         />
       </Field>
       <ConsentBox checked={agree} error={errors.agree} onChange={setAgree} />
-      <Button type="submit" variant="primary" wide>
-        {t.auth.registerButton}
+      {portal.code && (
+        <PermissionBox checked={permitted} error={errors.permission} onChange={setPermitted} />
+      )}
+      <Button type="submit" variant="primary" busy={busy} wide>
+        {portal.code ? t.auth.sendWhatsApp : t.auth.registerButton}
       </Button>
-      {!simulator && <p className="muted small">{t.auth.liveNotice}</p>}
+      {!simulator && !portal.code && <p className="muted small">{t.auth.liveNotice}</p>}
     </form>
   )
 }
@@ -246,6 +283,8 @@ function Login({ email, onSignedIn }: FormProps) {
   const portal = usePhoneSignIn(!simulator)
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
+  const [permitted, setPermitted] = useState(false)
+  const [pending, setPending] = useStored<CodePending>('code.login')
 
   /** The portal's own sign-in: the number alone, proven on WhatsApp. */
   async function byPortal(phone: string) {
@@ -259,17 +298,36 @@ function Login({ email, onSignedIn }: FormProps) {
     setErrors(started.error === 'phone' ? { phone: t.error.phone } : { form: t.error[started.error] })
   }
 
+  async function byCode(phone: string) {
+    setBusy(true)
+    const sent = await sendCode(phone, {})
+    setBusy(false)
+    if ('error' in sent) return setErrors({ form: t.auth.codeError[sent.error] })
+    setPending(sent.pending)
+  }
+
+  /** The earlier way stays offered beside the code: the partner sends the message itself. */
+  function byMessage() {
+    const phone = normalizePhone(values.phone)
+    setErrors(phone ? {} : { phone: t.error.phone })
+    if (phone) void byPortal(phone)
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (busy) return
+    // The check may still be on its way: wait for it rather than guess.
+    const ways = simulator ? null : await portal.check.current
     const found: Errors = {}
     const phone = normalizePhone(values.phone)
     if (!phone) found.phone = t.error.phone
-    if (!portal.open && !validEmail(values.email)) found.email = t.error.email
+    if (!ways?.open && !portal.open && !validEmail(values.email)) found.email = t.error.email
+    if (ways?.code && !permitted) found.permission = t.error.required
     setErrors(found)
     if (Object.keys(found).length) return
     if (!simulator) {
-      // The check may still be on its way: wait for it rather than guess.
-      if (await portal.check.current) return byPortal(phone!)
+      if (ways?.code) return byCode(phone!)
+      if (ways?.open) return byPortal(phone!)
       return hidden({ ...values, mode: 'login' })
     }
     const businessId = simulator.findByPhone(phone!)
@@ -278,13 +336,22 @@ function Login({ email, onSignedIn }: FormProps) {
     await simulator.signIn(businessId)
     onSignedIn()
   }
+  if (pending)
+    return (
+      <PhoneCodeStep
+        pending={pending}
+        onPending={setPending}
+        onBack={() => setPending(null)}
+        onSignedIn={onSignedIn}
+      />
+    )
   if (link) return <PhoneSteps link={link} onBack={() => setLink('')} />
   return (
     <>
       <form className="panel form" onSubmit={submit} noValidate>
         <div>
           <h2>{t.auth.loginTitle}</h2>
-          <p className="muted small">{t.auth.loginBody}</p>
+          <p className="muted small">{portal.code ? t.auth.loginCodeBody : t.auth.loginBody}</p>
         </div>
         {errors.form && <Notice>{errors.form}</Notice>}
         <Field label={t.common.phone} error={errors.phone}>
@@ -312,9 +379,17 @@ function Login({ email, onSignedIn }: FormProps) {
             />
           </Field>
         )}
+        {portal.code && (
+          <PermissionBox checked={permitted} error={errors.permission} onChange={setPermitted} />
+        )}
         <Button type="submit" variant="primary" busy={busy} wide>
-          {t.auth.loginButton}
+          {portal.code ? t.auth.sendWhatsApp : t.auth.loginButton}
         </Button>
+        {portal.code && (
+          <Button variant="ghost" onClick={byMessage}>
+            {t.auth.byMessage}
+          </Button>
+        )}
       </form>
       <details className="panel">
         <summary>{t.auth.recovery}</summary>
