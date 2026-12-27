@@ -26,6 +26,7 @@ import {
   session as sessionSchema,
   validShortField,
   workspace,
+  workspaceAction,
   type Employee,
   type PartnerRequest,
   type RequestCommand,
@@ -52,7 +53,8 @@ export type PartnerApiOptions = {
   store: PartnerStore
   /** The WhatsApp record of requests and offers. */
   requests: RequestSource
-  /** The original partner registry. Without it nobody new can register. */
+  portalOffers?: boolean
+  /** Optional external registry. Portal-only registration requires a proven email. */
   registry?: PartnerRegistry
   mailer: Mailer
   /** Origins the portal is served from. Writes from anywhere else are refused. */
@@ -268,7 +270,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
   }
 
   /** Invitations travel by WhatsApp: a partner with no number has none, and nobody is asked. */
-  const reachable = (who: Who) => who.business.business.contacts.whatsapp !== ''
+  const reachable = (who: Who) => options.portalOffers || who.business.business.contacts.whatsapp !== ''
 
   async function mine(who: Who) {
     if (!reachable(who)) return []
@@ -306,7 +308,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
       const parsed = requestCommand.safeParse(body)
       if (!parsed.success) return new ApiError(422, 'invalid')
       const sent = parsed.data
-      if (!COMMANDS.has(sent.type)) return notAvailable()
+      if (
+        !COMMANDS.has(sent.type) &&
+        !(options.portalOffers && ['decline', 'withdraw_offer'].includes(sent.type))
+      )
+        return notAvailable()
       if (!allows(who.me.role, commandPermission(sent.type))) return new ApiError(403, 'forbidden')
       receipt = `${who.member.businessId}:${key}`
       print = JSON.stringify([id, sent])
@@ -432,10 +438,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
 
     let made: BusinessRecord | null = null
     if (!identity.done) {
-      if (!registry) throw unreachable()
-      const answered = await ask(() =>
-        registry.register({ key, email, type, name, city, service, consent }),
-      )
+      if (!registry && !options.portalOffers) throw unreachable()
+      // Never infer an existing phone account from a self-declared contact address.
+      const answered = registry
+        ? await ask(() => registry.register({ key, email, type, name, city, service, consent }))
+        : { id: 'p_' + crypto.randomUUID(), email, type, name, city, service }
       const partner = registryPartner.safeParse(answered)
       if (!partner.success || partner.data.email !== email) throw unreachable()
       made = await registeredBusiness(partner.data)
@@ -571,9 +578,32 @@ export function createPartnerApi(options: PartnerApiOptions) {
             return workspace.parse(redact({ ...who.business, loginEmail }, who.me))
           }),
         )
-      case 'POST /workspace/actions':
-        await bodyOf(request)
-        return signedIn<Response>(request, true, async () => notAvailable())
+      case 'POST /workspace/actions': {
+        const parsed = workspaceAction.safeParse(await bodyOf(request))
+        return signedIn<Response>(request, true, async (tx, who) => {
+          if (!options.portalOffers || !parsed.success) return notAvailable()
+          const action = parsed.data
+          if (!allows(who.me.role, 'business.write')) return new ApiError(403, 'forbidden')
+          const b = who.business.business
+          if (action.type === 'accept_opportunities') {
+            if (!b.consentAt) {
+              b.consentAt = iso(now())
+              b.receiving = true
+            }
+          } else if (action.type === 'set_receiving') {
+            if (!b.consentAt) return new ApiError(409, 'consent_required')
+            b.receiving = action.receiving
+            b.pausedReason = action.receiving ? '' : action.reason
+          } else return notAvailable()
+          await tx.putBusiness(who.business)
+          return reply(
+            200,
+            workspace.parse(
+              redact({ ...who.business, loginEmail: await tx.emailOf(who.member) }, who.me),
+            ),
+          )
+        })
+      }
       case 'GET /dashboard':
         return reply(200, dashboard.parse(dashboardOf(await read(request, mine), now())))
       case 'GET /requests': {

@@ -173,9 +173,11 @@ function OfferForm({
       durationMinutes: duration,
       terms: detailed ? values.terms.trim() : '',
       warranty: detailed ? values.warranty.trim() : '',
-      validUntil: new Date(Date.now() + values.validHours * 3_600_000).toISOString(),
+      validUntil: new Date(
+        Math.min(Date.parse(r.respondBy), Date.now() + values.validHours * 3_600_000),
+      ).toISOString(),
       note: values.note.trim(),
-      attachments: detailed ? values.attachments : [],
+      attachments: SIMULATOR && detailed ? values.attachments : [],
     }
   }
 
@@ -440,13 +442,15 @@ function OfferForm({
                 />
               </Field>
             </div>
-            <FilePicker
-              files={values.attachments}
-              onChange={(files) => set('attachments', files)}
-              max={4}
-              label={t.offer.attach}
-              hint={t.offer.attachHint}
-            />
+            {SIMULATOR && (
+              <FilePicker
+                files={values.attachments}
+                onChange={(files) => set('attachments', files)}
+                max={4}
+                label={t.offer.attach}
+                hint={t.offer.attachHint}
+              />
+            )}
           </>
         )}
         <p className="muted small">{t.offer.privacy}</p>

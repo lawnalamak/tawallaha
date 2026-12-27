@@ -3,7 +3,7 @@ import { Pause, Play } from 'lucide-react'
 import type { Bucket, Dashboard } from '../../../../shared/contracts/partner'
 import { useApp, useData, useWorkspace } from '../app/context'
 import { href } from '../app/router'
-import { Badge, Button, Empty, Field, Loaded, Notice, PageHead, Sheet } from '../ui/core'
+import { Badge, Button, Empty, Field, Loaded, PageHead, Sheet } from '../ui/core'
 
 const reasonKey = {
   new: 'reasonNew',
@@ -131,8 +131,6 @@ function Receiving() {
   const [pausing, setPausing] = useState(false)
   const [reason, setReason] = useState('')
   const { business } = ws
-  // With no number there is no way to send this partner a request, so no agreement is asked for.
-  if (!business.contacts.whatsapp) return <Notice>{t.requests.emailOnly}</Notice>
   if (!business.consentAt)
     return (
       <section className="panel next stack tight">

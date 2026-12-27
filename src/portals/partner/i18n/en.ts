@@ -230,8 +230,7 @@ export const en: Dictionary = {
     empty: 'No requests here.',
     emptySearch: 'No matches for this search.',
     clearSearch: 'Clear search',
-    emailOnly:
-      'Customer requests currently arrive through WhatsApp only. Your account is registered by email, so no requests will appear here yet.',
+    emailOnly: 'Enable opportunities on Home to receive matching requests in your city.',
   },
   bucket: {
     all: 'All',
@@ -407,8 +406,7 @@ export const en: Dictionary = {
     attach: 'Attach photos or documents',
     attachHint: 'Up to 4 files, 5 MB each',
     preview: 'Review before sending',
-    recordNote:
-      'Only the price, its kind and the proposed time reach the customer, and the offer stays until the request ends.',
+    recordNote: 'Your quote will appear in the requester’s app. Do not include contact information.',
     consent: 'By pressing “Send offer” you agree to share your quote with the requester only.',
     previewTitle: 'What the customer will receive',
     sendNow: 'Send offer',

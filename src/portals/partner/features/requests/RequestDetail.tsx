@@ -255,7 +255,7 @@ function NextStep({
         {open('reply_complaint', 'primary')}
         {open('add_proof')}
         {open('add_note')}
-        {open('ask_clarification')}
+        {gateway.mode === 'simulation' && open('ask_clarification')}
         {open('decline_discount')}
         {open('propose_reschedule')}
         {open('withdraw_offer', 'ghost')}

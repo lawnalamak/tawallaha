@@ -76,7 +76,7 @@ test('phone sign-in stays, and email sign-in opens the list and sends one offer'
   page,
   api,
 }) => {
-  await page.goto(api.url)
+  await page.goto(api.url + '/#/login')
   await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
   await emailSignIn(page, api, A)
   await page.evaluate(() => void (location.hash = '#/requests'))
@@ -178,7 +178,7 @@ test('a request record that cannot be reached shows an error, never zero counts'
 
 test('a new partner registers by email alone, signs out and signs in again', async ({ page, api }) => {
   const email = 'new@demo.example'
-  const notice = page.getByText('طلبات العملاء تصل اليوم عبر واتساب فقط')
+  const notice = page.getByText('فعّل استقبال الفرص من الرئيسية')
   /** Waits for the nth message: an earlier code must not be typed in its place. */
   const code = async (nth: number) => {
     const mails = () => api.mailer.sent.filter((m) => m.to === email)
@@ -205,8 +205,7 @@ test('a new partner registers by email alone, signs out and signs in again', asy
   await page.getByRole('checkbox').check()
   await press(page, 'أنشئ الحساب')
   await expect(heading(page, 'الرئيسية')).toBeVisible()
-  await expect(notice).toBeVisible()
-  await expect(page.getByRole('button', { name: 'أوافق وابدأ الاستقبال' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'أوافق وابدأ الاستقبال' })).toBeVisible()
   await page.evaluate(() => void (location.hash = '#/requests'))
   await expect(notice).toBeVisible()
   expect(api.partners.partners.size).toBe(1)

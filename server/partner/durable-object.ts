@@ -15,7 +15,7 @@ export type ObjectState = { storage: ObjectStorage }
 const INTERNAL_HOST = 'portal.internal'
 const CLEAN_EVERY_MS = 3_600_000
 
-export function partnerPortalObject<Env>(deps: (env: Env) => PortalDeps) {
+export function partnerPortalObject<Env>(deps: (env: Env, storage: ObjectStorage) => PortalDeps) {
   return class PartnerPortal {
     readonly store: PartnerStore
     constructor(
@@ -26,7 +26,7 @@ export function partnerPortalObject<Env>(deps: (env: Env) => PortalDeps) {
     }
 
     async fetch(request: Request): Promise<Response> {
-      const options = deps(this.env)
+      const options = deps(this.env, this.ctx.storage)
       if (!options.secret || !options.origins.length)
         return Response.json({ error: 'unavailable' }, { status: 503 })
       const api = createPartnerApi({ ...options, store: this.store })
@@ -62,7 +62,7 @@ export function partnerPortalObject<Env>(deps: (env: Env) => PortalDeps) {
     }
 
     async alarm() {
-      const now = (deps(this.env).now ?? Date.now)()
+      const now = (deps(this.env, this.ctx.storage).now ?? Date.now)()
       const next = await this.store.purge(now)
       if (next === null) await this.ctx.storage.deleteAlarm()
       else await this.ctx.storage.setAlarm(Math.max(next, now + CLEAN_EVERY_MS))

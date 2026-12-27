@@ -24,6 +24,10 @@ export async function apiServer() {
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+    if (url.pathname === '/partner/v1/availability') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({ email: true }))
+    }
     if (!url.pathname.startsWith('/partner/v1/')) {
       const file = resolve(DIST, '.' + (url.pathname === '/' ? '/index.html' : url.pathname))
       const content = file.startsWith(DIST + sep) ? await readFile(file).catch(() => null) : null

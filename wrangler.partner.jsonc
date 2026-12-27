@@ -43,6 +43,7 @@
       ]
     }
   ],
+  "services": [{"binding":"PERSONAL","service":"tawallaha-personal"}],
   "ratelimits": [
     {
       "name": "AUTH_LIMIT",

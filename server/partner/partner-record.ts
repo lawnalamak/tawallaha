@@ -92,7 +92,7 @@ function record(
     suggestions: [],
     decisions: [],
     notifications: [],
-    notificationPrefs: { whatsapp: true, email: false, muted: [] },
+    notificationPrefs: { whatsapp: Boolean(whatsapp), email: false, muted: [] },
     tickets: [],
     dataDeletionRequestedAt: null,
     loginEmail: null,
