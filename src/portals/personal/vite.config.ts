@@ -27,14 +27,19 @@ function precache(): Plugin {
   }
 }
 
-export default defineConfig({
-  root: fileURLToPath(new URL('.', import.meta.url)),
-  base: './',
-  plugins: [react(), precache()],
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-  },
-  server: { host: '127.0.0.1', port: 4320, strictPort: true },
-  preview: { host: '127.0.0.1', port: 4321, strictPort: true },
+export default defineConfig(({ mode }) => {
+  // `--mode simulator`: بناء اختبار بخادم محاكى، بمخرج مستقل لا يُنشر. ما عداه بيانات حقيقية.
+  const simulator = mode === 'simulator'
+  return {
+    root: fileURLToPath(new URL('.', import.meta.url)),
+    base: './',
+    plugins: [react(), precache()],
+    define: { __SIMULATOR__: JSON.stringify(simulator) },
+    build: {
+      outDir: simulator ? '../../../dist/personal-simulator' : 'dist',
+      emptyOutDir: true,
+    },
+    server: { host: '127.0.0.1', port: 4320, strictPort: true },
+    preview: { host: '127.0.0.1', port: 4321, strictPort: true },
+  }
 })

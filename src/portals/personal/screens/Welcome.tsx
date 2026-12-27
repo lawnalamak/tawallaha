@@ -122,7 +122,7 @@ export function LinkPhone() {
 
   if (account?.verified) return <SignedIn account={account} />
 
-  const demo = gateway.mode === 'demo' ? (gateway as DemoGateway) : null
+  const demo = __SIMULATOR__ && gateway.mode === 'demo' ? (gateway as DemoGateway) : null
   return (
     <Page title={t('linkTitle')} back="/">
       <p>{t('linkWhy')}</p>

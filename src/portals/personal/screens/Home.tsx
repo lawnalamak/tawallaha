@@ -73,7 +73,7 @@ export function Home() {
       {!requests.length && !messages.length && data && (
         <div className="home-empty">
           <p>{t('homeEmpty')}</p>
-          {gateway.mode === 'demo' && (
+          {__SIMULATOR__ && gateway.mode === 'demo' && (
             <button
               className="link"
               onClick={() => void (gateway as DemoGateway).seedExamples().then(apply)}

@@ -3,12 +3,14 @@
 ## التشغيل
 ```bash
 npm ci
-npx vite -c src/portals/personal/vite.config.ts          # http://127.0.0.1:4320
-npx vite build -c src/portals/personal/vite.config.ts    # الناتج: src/portals/personal/dist
+npx vite -c src/portals/personal/vite.config.ts                    # http://127.0.0.1:4320
+npx vite build -c src/portals/personal/vite.config.ts              # الإنتاج: src/portals/personal/dist
+npx vite build -c src/portals/personal/vite.config.ts --mode simulator  # اختبار فقط: dist/personal-simulator
 npx tsx --test e2e/personal/*.unit.ts
 npx playwright test -c e2e/personal/playwright.config.ts # يحتاج Chrome
 ```
-للربط الحقيقي: `VITE_PERSONAL_API=/api/personal` عند البناء.
+كل بناء يتصل بالخادم الحقيقي على `/api/personal` افتراضيًا (`VITE_PERSONAL_API` لتغيير العنوان فقط). المحاكي لا
+يدخل إلا بـ`--mode simulator` (بما فيه `vite` للتطوير دون خادم)، وله قاعدة تخزين منفصلة. لا يُنشر ناتجه.
 
 ## ما الذي تغيّر
 `src/portals/personal/`، `shared/contracts/personal/`، `server/personal/`، `e2e/personal/`، `docs/portals/personal/`،

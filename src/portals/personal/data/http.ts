@@ -10,7 +10,7 @@ import { GatewayError, type Gateway } from './gateway'
 import { idb } from './idb'
 
 /**
- * الربط الحقيقي. لم يُنفَّذ في الخادم بعد؛ المسارات موصوفة في
+ * الربط الحقيقي مع server/personal. المسارات موصوفة في
  * docs/portals/personal/API_REQUIREMENTS.md
  */
 export function httpGateway(base: string, fetcher: typeof fetch = fetch): Gateway {

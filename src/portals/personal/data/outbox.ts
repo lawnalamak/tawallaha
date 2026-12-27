@@ -19,5 +19,13 @@ export const nextToSend = (queue: Queued[], identity: string | null, verified: b
 export const unclaimed = (queue: Queued[], identity: string | null) =>
   identity ? queue.filter((item) => !item.owner) : []
 
-export const visible = (queue: Queued[], identity: string | null, verified: boolean) =>
-  queue.filter((item) => owns(item, identity) || (!item.owner && !verified))
+/**
+ * قبل تأكيد الجلسة (انقطاع أو 401 أو 404 أو 503) لا تظهر رسائل حساب محفوظة على الجهاز،
+ * إلا ما كُتب في هذه الصفحة نفسها (typed)، فكاتبه أمامها.
+ */
+export const visible = (
+  queue: Queued[],
+  identity: string | null,
+  verified: boolean,
+  typed: ReadonlySet<string> = new Set(),
+) => queue.filter((item) => (verified ? owns(item, identity) : !item.owner || typed.has(item.id)))

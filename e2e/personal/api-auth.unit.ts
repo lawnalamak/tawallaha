@@ -141,6 +141,17 @@ describe('بلا مزود بريد', () => {
   })
 })
 
+describe('سر المزودين دون جسر', () => {
+  let srv: Server
+  before(async () => (srv = await server({ ...defaults, PROVIDER_SECRET: 'local-test-only' })))
+  after(() => srv.stop())
+
+  test('لا يعلن جاهزية العروض: الجسر غير منفّذ', async () => {
+    const r = await srv.client().get('/health')
+    assert.equal(r.json.providers, false)
+  })
+})
+
 describe('حساب المراجعة', () => {
   let srv: Server
   before(

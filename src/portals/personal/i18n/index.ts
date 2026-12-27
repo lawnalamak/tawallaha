@@ -1,7 +1,9 @@
+import type { SimulatorKey } from '../simulator/words'
 import ar from './ar'
 
-export type Key = keyof typeof ar
-export type Dict = Record<Key, string>
+/** مفاتيح المحاكي تُضاف قيمها في بناء الاختبار وحده (simulator/index.ts). */
+export type Key = keyof typeof ar | SimulatorKey
+export type Dict = Record<keyof typeof ar, string>
 
 /** لإضافة لغة: ملف بنوع Dict ثم سطر هنا. فحص الأنواع يمنع أي نقص. */
 export const LANGUAGES = {
@@ -47,6 +49,8 @@ export type Translate = (key: Key, params?: Record<string, string | number>) => 
 export const translator =
   (dict: Dict): Translate =>
   (key, params) =>
-    dict[key].replace(/\{(\w+)\}/g, (all, name) => String(params?.[name] ?? all))
+    (dict as Record<Key, string>)[key].replace(/\{(\w+)\}/g, (all, name) =>
+      String(params?.[name] ?? all),
+    )
 
 export { ar }

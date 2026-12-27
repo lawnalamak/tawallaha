@@ -1,0 +1,68 @@
+/** ما يُعرض قبل تأكيد الجلسة، وما يُزال من بقايا المحاكي عند الترقية. */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { visible, type Queued } from '../../src/portals/personal/data/outbox'
+import { simulatorLeftovers } from '../../src/portals/personal/data/upgrade'
+
+const item = (id: string, owner?: string, files: string[] = []): Queued => ({
+  id,
+  type: 'message.send',
+  text: id,
+  at: '2027-01-10T08:00:00Z',
+  owner,
+  attachments: files.map((f) => ({ id: f, kind: 'image' as const, name: f })),
+})
+const ids = (list: Queued[]) => list.map((q) => q.id)
+
+test('قبل تأكيد الجلسة لا تظهر رسائل آخر حساب، إلا ما كُتب في هذه الصفحة', () => {
+  const queue = [item('guest'), item('old', 'a'), item('typed', 'a')]
+  assert.deepEqual(ids(visible(queue, 'a', false)), ['guest'])
+  assert.deepEqual(ids(visible(queue, 'a', false, new Set(['typed']))), ['guest', 'typed'])
+  assert.deepEqual(ids(visible(queue, 'a', true)), ['old', 'typed'])
+  assert.deepEqual(ids(visible(queue, 'b', true, new Set(['typed']))), [])
+})
+
+const REAL = '3f2b8c1e-4d5a-4e6f-9a7b-1c2d3e4f5a6b'
+
+test('الترقية من المحاكي تبقي ما للحساب الحقيقي وحده', () => {
+  const clean = simulatorLeftovers(
+    new Map<string, unknown>([
+      ['demo:state', {}],
+      ['demo:state:demo-email-x', {}],
+      ['demo:session', 'demo-email-x'],
+      ['owner', 'demo-account'],
+      ['outbox', [item('sim', 'demo-account', ['s1']), item('guest'), item('real', REAL, ['r1'])]],
+      ['draft', { text: 'مثال', attachments: [] }],
+      ['draft:demo-account', { text: 'x', attachments: [] }],
+      ['draft:' + REAL, { text: 'y', attachments: [{ id: 'r2' }] }],
+      ['blob:s1', 1],
+      ['blob:r1', 1],
+      ['blob:r2', 1],
+    ]),
+  )
+  assert.deepEqual(clean.remove.sort(), [
+    'blob:s1',
+    'demo:session',
+    'demo:state',
+    'demo:state:demo-email-x',
+    'draft',
+    'draft:demo-account',
+    'owner',
+  ])
+  assert.deepEqual(
+    clean.put.map(([key, value]) => [key, ids(value as Queued[])]),
+    [['outbox', ['real']]],
+  )
+})
+
+test('جهاز لم يشغّل المحاكي لا يُمس', () => {
+  const clean = simulatorLeftovers(
+    new Map<string, unknown>([
+      ['owner', REAL],
+      ['outbox', [item('guest'), item('mine', REAL)]],
+      ['draft', { text: 'مسودتي', attachments: [] }],
+      ['blob:z', 1],
+    ]),
+  )
+  assert.deepEqual(clean, { remove: [], put: [] })
+})

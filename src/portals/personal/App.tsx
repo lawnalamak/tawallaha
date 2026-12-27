@@ -137,6 +137,19 @@ function UnsavedWarning() {
   )
 }
 
+/** دون محتوى ولا عدد: يطمئن صاحبها أنها لم تضع. */
+function Held() {
+  const { t } = usePrefs()
+  const { held } = useStore()
+  if (!held) return null
+  return (
+    <p className="offline held" role="alert">
+      {t('held')}
+      {held === 'unsaved' && ' ' + t('heldUnsaved')}
+    </p>
+  )
+}
+
 export function App() {
   const { t } = usePrefs()
   const { data, gateway, online, loadError, reload } = useStore()
@@ -185,7 +198,7 @@ export function App() {
         })}
       </nav>
       <main id="main" tabIndex={-1}>
-        {gateway.mode === 'demo' && <p className="demo-banner">{t('demoBanner')}</p>}
+        {__SIMULATOR__ && gateway.mode === 'demo' && <p className="demo-banner">{t('demoBanner')}</p>}
         {!online && (
           <p className="offline" role="status">
             <WifiOff size={16} /> {t('offline')}
@@ -202,6 +215,7 @@ export function App() {
             </button>
           </div>
         )}
+        <Held />
         <UnsavedWarning />
         <Unclaimed />
         {loadError === 'network' && !data && (

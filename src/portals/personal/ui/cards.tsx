@@ -225,6 +225,7 @@ export function Simulate({ requestId }: { requestId: string }) {
   const { gateway, apply, data } = useStore()
   const request = data?.requests.find((r) => r.id === requestId)
   if (
+    !__SIMULATOR__ ||
     gateway.mode !== 'demo' ||
     !request ||
     ['completed', 'cancelled', 'paused'].includes(request.status)

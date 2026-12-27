@@ -43,8 +43,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(request).catch(() => caches.match('./', { ignoreSearch: true })))
     return
   }
+  // ملفاتنا الثابتة لا يختلف محتواها برأس Origin، والتخزين المسبق يجلبها دونه.
   event.respondWith(
-    caches.match(request).then(
+    caches.match(request, { ignoreVary: true }).then(
       (hit) =>
         hit ||
         fetch(request).then((response) => {

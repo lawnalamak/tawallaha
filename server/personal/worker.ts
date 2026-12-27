@@ -262,7 +262,8 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
         email: canMail(env),
         ai: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL),
         whatsapp: linkEnabled(env),
-        providers: Boolean(env.PROVIDER_SECRET),
+        // جسر المزودين غير منفّذ: لا عروض مهما ضُبطت الأسرار.
+        providers: false,
       })
     case 'POST /auth/email/start':
       return startEmail(env, request)

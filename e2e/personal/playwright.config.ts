@@ -20,10 +20,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
-  // الثانية نسخة الربط الحقيقي، ويقوم مقام الخادم فيها اعتراض الطلبات داخل server.pw.ts.
+  // الأولى بناء المحاكي الصريح. الثانية بناء الإنتاج كما هو (دون متغيرات)،
+  // ويقوم مقام الخادم فيها اعتراض الطلبات داخل server.pw.ts.
   webServer: [
     {
-      command: `npx vite build -c ${app} && npx vite preview -c ${app}`,
+      command: `npx vite build --mode simulator -c ${app} && npx vite preview --mode simulator -c ${app}`,
       cwd: root,
       url: 'http://127.0.0.1:4321',
       reuseExistingServer: false,
@@ -31,7 +32,7 @@ export default defineConfig({
     {
       command: `npx vite build -c ${app} --outDir "${serverBuild}" && npx vite preview -c ${app} --outDir "${serverBuild}" --port 4322`,
       cwd: root,
-      env: { VITE_PERSONAL_API: '/api/personal' },
+      env: { VITE_PERSONAL_API: '' },
       url: 'http://127.0.0.1:4322',
       reuseExistingServer: false,
     },

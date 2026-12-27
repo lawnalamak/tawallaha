@@ -1,13 +1,27 @@
 /** تخزين محلي على الجهاز: IndexedDB، مع بديل في الذاكرة إذا منعه المتصفح أو امتلأ. */
+import { simulatorLeftovers } from './upgrade'
+
+/** المحاكي (بناء الاختبار) له قاعدته، فلا يختلط ببيانات حقيقية على العنوان نفسه. */
+const SIMULATOR = typeof __SIMULATOR__ !== 'undefined' && __SIMULATOR__
+const DATABASE = SIMULATOR ? 'tawallaha-personal-sim' : 'tawallaha-personal'
+
 const memory = new Map<string, unknown>()
 let opening: Promise<IDBDatabase | null> | undefined
 
 function open() {
   opening ??= new Promise((resolve) => {
     try {
-      const request = indexedDB.open('tawallaha-personal', 1)
+      const request = indexedDB.open(DATABASE, 1)
       request.onupgradeneeded = () => request.result.createObjectStore('kv')
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        const db = request.result
+        if (SIMULATOR) return resolve(db)
+        // لا قراءة قبل إزالة بقايا المحاكي؛ وإن تعذرت فلا يُقرأ القرص أصلًا.
+        dropSimulator(db).then(
+          () => resolve(db),
+          () => resolve(null),
+        )
+      }
       request.onerror = () => resolve(null)
       request.onblocked = () => resolve(null)
     } catch {
@@ -15,6 +29,35 @@ function open() {
     }
   })
   return opening
+}
+
+function dropSimulator(db: IDBDatabase) {
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite')
+    const store = tx.objectStore('kv')
+    tx.oncomplete = () => resolve()
+    tx.onerror = tx.onabort = () => reject(tx.error)
+    const all = store.getAllKeys()
+    all.onsuccess = () => {
+      const entries = new Map<string, unknown>(all.result.map((key) => [String(key), undefined]))
+      const clean = () => {
+        const { remove, put } = simulatorLeftovers(entries)
+        for (const key of remove) store.delete(key)
+        for (const [key, value] of put) store.put(value, key)
+      }
+      // محتوى المرفقات لا يلزم للقرار، فلا يُحمَّل عند كل فتح.
+      const wanted = [...entries.keys()].filter((key) => /^(owner|outbox|draft)/.test(key))
+      let left = wanted.length
+      if (!left) return clean()
+      for (const key of wanted) {
+        const request = store.get(key)
+        request.onsuccess = () => {
+          entries.set(key, request.result)
+          if (!--left) clean()
+        }
+      }
+    }
+  })
 }
 
 async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest) {

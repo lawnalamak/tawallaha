@@ -396,6 +396,21 @@ test.describe('PWA', () => {
     expect(manifest.display).toBe('standalone')
     expect(manifest.icons.length).toBeGreaterThanOrEqual(3)
   })
+
+  // ملفات التخزين المسبق تُجلب دون رأس Origin، وطلبات الخطوط تحمله. خادم يرد بـVary: Origin
+  // يجعل المطابقة تخفق ما لم يتجاهلها عامل الخدمة.
+  test('الملفات المخزنة مسبقًا تخدم دون اتصال من أول زيارة', async ({ page, context }) => {
+    await start(page)
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    await context.setOffline(true)
+    const failed: string[] = []
+    page.on('requestfailed', (r) => failed.push(new URL(r.url()).pathname))
+    await page.reload()
+    await page.waitForLoadState('load')
+    await page.evaluate(() => document.fonts.ready.then(() => true))
+    expect(failed).toEqual([])
+    await expect(box(page)).toBeVisible()
+  })
 })
 
 test('الإبلاغ عن رد المساعد وصفحة حذف الحساب', async ({ page }) => {

@@ -27,6 +27,8 @@ type Store = {
   online: boolean
   /** 'auth': لا توجد جلسة، فيلزم الدخول. */
   loadError: false | 'network' | 'auth'
+  /** رسائل حساب محفوظة على الجهاز ولا تُعرض حتى يؤكد الخادم أنه صاحب الجلسة. */
+  held: false | 'saved' | 'unsaved'
   /** رسائل كُتبت دون جلسة وتنتظر قرار صاحب الحساب الحالي. */
   unclaimed: { id: string; text: string }[]
   claim(): Promise<void>
@@ -63,10 +65,12 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const onDisk = useRef(new Set<string>())
   const writes = useRef(Promise.resolve())
   const flushing = useRef(false)
-  /** هوية آخر تحقق ناجح، وهل الجلسة صالحة الآن. */
+  /** آخر حساب على الجهاز، وهل أكده الخادم في هذه الصفحة وما زال صاحب الجلسة. */
   const identityRef = useRef<string | null>(null)
   const verifiedRef = useRef(false)
-  const authLost = useRef(false)
+  /** ما كُتب في هذه الصفحة منذ فتحها أو منذ آخر فقد للجلسة. */
+  const [typed, setTyped] = useState<ReadonlySet<string>>(new Set<string>())
+  const reloadRef = useRef(async () => {})
   /** يزيد عند الخروج، فتُهمل ردود الحساب السابق المتأخرة. */
   const epoch = useRef(0)
   const loads = useRef(0)
@@ -113,9 +117,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       onDisk.current = new Set(saved.map((q) => q.id))
       queueRef.current = merged
       setQueue(merged)
+      // للنسبة فقط: لا تُعرض رسائله ولا مسودته قبل أن يؤكده الخادم.
       identityRef.current = owner
       setIdentity(owner)
-      await setDraftOwner(owner)
     })
     return hydrated.current
   }, [])
@@ -133,18 +137,24 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     setVerified(valid)
   }, [])
 
-  const loseSession = useCallback(() => {
-    authLost.current = true
+  /** آخر حساب لم يعد صاحب الجلسة (401 أو 409): لا يبقى منه شيء معروضًا، ولا يُنسب له جديد. */
+  const loseIdentity = useCallback(() => {
     setSession(false)
-    setLoadError('auth')
-    // لا تبقى بيانات الحساب معروضة بعد انتهاء جلسته.
     setData(null)
-  }, [setSession])
+    setTyped(new Set())
+    identify(null)
+  }, [setSession, identify])
+
+  const loseSession = useCallback(() => {
+    loseIdentity()
+    setLoadError('auth')
+  }, [loseIdentity])
 
   const apply = useCallback(
     (next: Snapshot) => {
-      identify(next.account?.id ?? null)
-      authLost.current = false
+      const owner = next.account?.id ?? null
+      identify(owner)
+      void setDraftOwner(owner)
       setSession(true)
       setData((old) =>
         old && next.revision < old.revision && next.account?.id === old.account?.id ? old : next,
@@ -158,6 +168,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     if (flushing.current || !navigator.onLine) return
     flushing.current = true
     const started = epoch.current
+    let switched = false
     try {
       for (;;) {
         const item = nextToSend(queueRef.current, identityRef.current, verifiedRef.current)
@@ -172,7 +183,10 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           // انقطاع أو انتهاء جلسة أو تبدل حساب: تبقى في الانتظار. الفشل النهائي للرفض فقط.
           if (error instanceof GatewayError && error.kind !== 'rejected') {
             if (error.kind === 'auth') loseSession()
-            if (error.kind === 'identity') setSession(false)
+            if (error.kind === 'identity') {
+              loseIdentity()
+              switched = true
+            }
             break
           }
           await persist(queueRef.current.map((q) => (q.id === item.id ? { ...q, failed: true } : q)))
@@ -181,7 +195,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     } finally {
       flushing.current = false
     }
-  }, [gateway, apply, persist, loseSession, setSession])
+    // نعرف صاحب الجلسة الجديد حالًا.
+    if (switched) void reloadRef.current()
+  }, [gateway, apply, persist, loseSession, loseIdentity])
 
   /** يتحقق من الجلسة أولًا ثم يرسل المنتظر. */
   const reload = useCallback(async () => {
@@ -203,6 +219,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     // ربما توفرت مساحة منذ آخر محاولة.
     if (unsavedRef.current.size) await persist(queueRef.current)
   }, [gateway, apply, flush, hydrate, loseSession, persist])
+  reloadRef.current = reload
 
   useEffect(() => {
     void reload()
@@ -235,8 +252,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       const command = { ...input, id: crypto.randomUUID() } as Command
       await hydrate()
       if (command.type === 'message.send') {
-        // ما يُكتب بعد انتهاء الجلسة لا يُنسب لأي حساب حتى يؤكده صاحبه.
-        const owner = authLost.current ? undefined : (identityRef.current ?? undefined)
+        // بعد فقد الجلسة لا هوية، فلا يُنسب الجديد لحساب حتى يؤكده صاحبه.
+        const owner = identityRef.current ?? undefined
+        setTyped((ids) => new Set(ids).add(command.id))
         await persist([...queueRef.current, { ...command, owner, at: new Date().toISOString() }])
         onSaved?.()
         await flush()
@@ -254,11 +272,14 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
         return 'ok'
       } catch (error) {
         if (error instanceof GatewayError && error.kind === 'auth') loseSession()
-        if (error instanceof GatewayError && error.kind === 'identity') void reload()
+        if (error instanceof GatewayError && error.kind === 'identity') {
+          loseIdentity()
+          void reload()
+        }
         return error instanceof GatewayError && error.kind === 'network' ? 'network' : 'rejected'
       }
     },
-    [gateway, apply, persist, flush, hydrate, loseSession, reload],
+    [gateway, apply, persist, flush, hydrate, loseSession, loseIdentity, reload],
   )
 
   const messages = useMemo<Message[]>(() => {
@@ -266,7 +287,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     const ids = new Set(sent.map((m) => m.id))
     return [
       ...sent,
-      ...visible(queue, identity, verified)
+      ...visible(queue, identity, verified, typed)
         .filter((q) => !ids.has(q.id))
         .map((q): Message => ({
           id: q.id,
@@ -281,7 +302,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           delivery: q.failed ? 'failed' : 'queued',
         })),
     ]
-  }, [data, queue, identity, verified])
+  }, [data, queue, identity, verified, typed])
 
   async function drop(items: Queued[]) {
     const ids = new Set(items.map((q) => q.id))
@@ -319,7 +340,10 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     return () => removeEventListener('beforeunload', warn)
   }, [atRisk])
 
+  const hidden = !verified && loadError ? queue.filter((q) => q.owner && !typed.has(q.id)) : []
+
   const value: Store = {
+    held: !hidden.length ? false : hidden.some((q) => unsaved.has(q.id)) ? 'unsaved' : 'saved',
     unsaved,
     awaiting,
     gateway,

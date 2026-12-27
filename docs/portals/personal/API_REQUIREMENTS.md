@@ -5,7 +5,7 @@
 التنفيذ: `server/personal/` (انظر «حالة التنفيذ» في آخر الملف). **لم يُنشر بعد.**
 
 ## عام
-- نفس نطاق التطبيق، تحت `/api/personal`، ويُبنى التطبيق بـ `VITE_PERSONAL_API=/api/personal`.
+- نفس نطاق التطبيق، تحت `/api/personal`، وهو العنوان الافتراضي في بناء التطبيق.
 - الجلسة: كوكي `HttpOnly; Secure; SameSite=Lax`. لا رمز في الجسم.
 - كل طلب يحمل `x-tawallaha-client: personal`؛ ارفض ما يغيّر البيانات بدونها، ولا تفعّل CORS لنطاقات أخرى.
 - `401` لا جلسة · `408/429/5xx` يعيد العميل المحاولة · بقية `4xx` رفض نهائي. مهلة العميل ٢٠ ثانية.
@@ -83,3 +83,4 @@
 | `WA_LINK_SECRET`، ومتغير `WA_NUMBER` | بعد تطبيق `wa-link.patch` لدى مالك واتساب |
 
 بعد النشر: `GET https://tawallaha.com/api/personal/health` يبيّن ما تفعّل (`email`، `ai`، `whatsapp`).
+`providers` تبقى `false` حتى يُنفَّذ جسر المزودين، ولو ضُبط `PROVIDER_SECRET`.

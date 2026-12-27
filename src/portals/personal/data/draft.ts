@@ -8,6 +8,8 @@ export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
 const keyFor = (owner: string | null) => (owner ? 'draft:' + owner : 'draft')
 let owner: string | null = null
 let cached: Draft | null = null
+/** كُتب شيء في هذه الصفحة قبل معرفة الحساب (انقطاع أو أول الفتح). */
+let typedAsGuest = false
 const listeners = new Set<(draft: Draft) => void>()
 const publish = () => listeners.forEach((fn) => fn(cached ?? EMPTY_DRAFT))
 const filled = (draft?: Draft | null) => !!draft && !!(draft.text.trim() || draft.attachments.length)
@@ -16,6 +18,7 @@ export const currentDraft = () => cached ?? EMPTY_DRAFT
 
 export function setDraft(update: (draft: Draft) => Draft) {
   cached = update(cached ?? EMPTY_DRAFT)
+  if (owner === null) typedAsGuest = true
   void idb.set(keyFor(owner), cached)
   publish()
 }
@@ -36,8 +39,8 @@ export function subscribeDraft(listener: (draft: Draft) => void) {
 }
 
 /**
- * عند تغير الحساب تظهر مسودته هو. مسودة الضيف وحدها تنتقل إلى الحساب إن لم تكن له مسودة،
- * لأنها لا تُرسل إلا بضغطه. مسودة حساب لا تظهر لغيره أبدًا.
+ * عند تغير الحساب تظهر مسودته هو. مسودة الضيف وحدها تنتقل إلى الحساب، لأنها لا تُرسل إلا بضغطه:
+ * إن لم تكن له مسودة، أو تُضم إليها إن كُتبت في هذه الصفحة. مسودة حساب لا تظهر لغيره أبدًا.
  */
 export async function setDraftOwner(next: string | null) {
   if (next === owner) return
@@ -46,13 +49,21 @@ export async function setDraftOwner(next: string | null) {
   cached = null
   publish()
   let saved = await idb.get<Draft>(keyFor(next))
-  if (previous === null && next && !filled(saved)) {
+  if (previous === null && next) {
     const guest = await idb.get<Draft>(keyFor(null))
-    if (filled(guest)) {
-      saved = guest
-      await idb.set(keyFor(next), guest)
+    if (guest && filled(guest) && (!filled(saved) || typedAsGuest)) {
+      saved =
+        saved && filled(saved)
+          ? {
+              ...saved,
+              text: [saved.text, guest.text].filter(Boolean).join('\n'),
+              attachments: [...saved.attachments, ...guest.attachments].slice(0, 10),
+            }
+          : guest
+      await idb.set(keyFor(next), saved)
       await idb.del(keyFor(null))
     }
+    typedAsGuest = false
   }
   if (owner !== next || cached) return
   cached = saved ?? null

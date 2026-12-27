@@ -50,6 +50,8 @@ async function server(
     received: [] as { account: string; id: string; text: string }[],
     /** الشبكة مقطوعة: لا يصل الخادم شيء. */
     down: false,
+    /** كل مسارات الخادم ترد بهذا الرمز (404 لم يُنشر، 503 معطل). */
+    status: 0,
     switchTo(id: string) {
       account(id, { emailMasked: id + '•••@example.com' })
       this.session = id
@@ -63,6 +65,7 @@ async function server(
     const path = new URL(request.url()).pathname.replace('/api/personal', '')
     expect(request.headers()['x-tawallaha-client']).toBe('personal')
     if (state.down) return route.abort('internetdisconnected')
+    if (state.status) return route.fulfill({ status: state.status, json: {} })
     if (path === '/link' && state.linkStatus)
       return route.fulfill({ status: state.linkStatus, json: { error: 'whatsapp_unavailable' } })
     if (path === '/link')
@@ -279,14 +282,17 @@ test('رسالة الحساب المنتهية جلسته لا تظهر ولا �
 
 test('تبدل الجلسة من تبويب آخر: الخادم يرد 409 فلا تصل الرسالة للحساب الجديد', async ({ page }) => {
   const api = await server(page, { session: 'a' })
-  await page.goto('/#/chat')
-  await expect(box(page)).toBeVisible()
-  await expect(page.locator('.offline')).toHaveCount(0)
+  // ننتظر حتى تعرف الصفحة الحساب الأول، وإلا بُدلت الجلسة قبل أول تحميل.
+  await openSignedIn(page, 'a')
   // الجلسة صارت للحساب الثاني (تبويب آخر) قبل أن يعرف هذا التبويب.
   api.switchTo('b')
   await write(page, 'خاصة بالأول')
-  await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
+  await expect(page.getByText('خاصة بالأول')).toHaveCount(0)
   expect(api.received).toHaveLength(0)
+  // ولا تضيع: تصل صاحبها حين يعود.
+  api.switchTo('a')
+  await page.reload()
+  await expect.poll(() => api.received.map((m) => m.account + ':' + m.text)).toEqual(['a:خاصة بالأول'])
 })
 
 test('الخروج يمسح رسائل الحساب ومسودته من الجهاز', async ({ page }) => {
@@ -644,3 +650,163 @@ for (const [lang, claim] of Object.entries(CLAIMS_SAVED))
     await expect(offlineBanner(page)).toBeVisible()
     await expect(offlineBanner(page)).not.toContainText(claim)
   })
+
+type Api = Awaited<ReturnType<typeof server>>
+const FAILURES: [string, (api: Api) => void, (api: Api) => void][] = [
+  ['انقطاع', (api) => (api.down = true), (api) => (api.down = false)],
+  ['401', (api) => (api.status = 401), (api) => (api.status = 0)],
+  ['404', (api) => (api.status = 404), (api) => (api.status = 0)],
+  ['503', (api) => (api.status = 503), (api) => (api.status = 0)],
+]
+const held = (page: Page) => page.locator('.held')
+
+for (const [name, fail, recover] of FAILURES) {
+  test(`فتح التطبيق مع ${name}: لا رسالة ولا مسودة من الحساب السابق`, async ({ page }) => {
+    const api = await server(page, { session: 'a', fail: 503 })
+    await openSignedIn(page, 'a')
+    await write(page, 'خاصة بالأول')
+    await expect(mine(page, 'خاصة بالأول')).toContainText(SAVED)
+    await box(page).fill('مسودة الأول')
+    fail(api)
+    api.fail = undefined
+    await page.reload()
+    await expect(box(page)).toBeVisible()
+    await expect(held(page)).toContainText('لم تُرسل بعد')
+    await expect(page.getByText('خاصة بالأول')).toHaveCount(0)
+    await expect(box(page)).toHaveValue('')
+    await expect(page.locator('.demo-banner')).toHaveCount(0)
+    expect(api.received).toHaveLength(0)
+    // يعود الخادم والحساب نفسه: تظهر وتُرسل مرة واحدة، وتعود مسودته.
+    recover(api)
+    await page.reload()
+    await expect.poll(() => api.received.map((m) => m.account + ':' + m.text)).toEqual(['a:خاصة بالأول'])
+    await expect(held(page)).toHaveCount(0)
+    await expect(mine(page, 'خاصة بالأول')).toHaveCount(1)
+    await expect(box(page)).toHaveValue('مسودة الأول')
+  })
+}
+
+test('انتهاء الجلسة والصفحة مفتوحة: تختفي رسالة الحساب ومسودته، وغير المحفوظة لا تُنسى', async ({
+  page,
+}) => {
+  await blockedStorage(page)
+  const api = await server(page, { session: 'a', fail: 503 })
+  await openSignedIn(page, 'a')
+  await write(page, 'خاصة بالأول')
+  await expect(mine(page, 'خاصة بالأول')).toContainText(NOT_SAVED)
+  await box(page).fill('مسودة الأول')
+  api.status = 401
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page.getByText('سجّل الدخول لنستلم طلبك')).toBeVisible()
+  await expect(page.getByText('خاصة بالأول')).toHaveCount(0)
+  await expect(box(page)).toHaveValue('')
+  await expect(held(page)).toContainText('لا تغلق الصفحة')
+  expect(await warnsBeforeLeaving(page)).toBe(true)
+})
+
+test('ما يكتب أثناء انقطاع أول الفتح يبقى ظاهرًا لكاتبه ويُرسل مرة واحدة', async ({ page }) => {
+  const api = await server(page, { session: 'a' })
+  await openSignedIn(page, 'a')
+  api.down = true
+  await page.reload()
+  await expect(page.locator('.offline[role="alert"]')).toContainText('لا يوجد اتصال')
+  await write(page, 'أبي نجار')
+  await expect(mine(page, 'أبي نجار')).toContainText(SAVED)
+  api.down = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => api.received.map((m) => m.account + ':' + m.text)).toEqual(['a:أبي نجار'])
+  await expect(mine(page, 'أبي نجار')).toHaveCount(1)
+})
+
+test('تبدل الحساب من تبويب آخر والخادم يتعطل بعده: لا تبقى محادثة السابق', async ({ page }) => {
+  const api = await server(page, { session: 'a' })
+  await openSignedIn(page, 'a')
+  await write(page, 'محادثة الأول')
+  await expect.poll(() => api.received.length).toBe(1)
+  await expect(mine(page, 'محادثة الأول')).toHaveCount(1)
+  // تبويب آخر دخل بحساب ثانٍ: الأمر يُرفض 409، ثم لا يستجيب الخادم للقراءة.
+  api.switchTo('b')
+  await page.route('**/api/personal/snapshot', (route) => route.fulfill({ status: 503, json: {} }))
+  await write(page, 'بعد التبدل')
+  await expect(page.getByText('محادثة الأول')).toHaveCount(0)
+  await expect(page.getByText('بعد التبدل')).toHaveCount(0)
+  expect(api.received).toHaveLength(1)
+})
+
+/** ما تتركه نسخة المحاكي السابقة على نفس العنوان، ورسالة لحساب حقيقي. */
+const REAL = '3f2b8c1e-4d5a-4e6f-9a7b-1c2d3e4f5a6b'
+async function seedSimulator(page: Page) {
+  // صفحة ثابتة على العنوان نفسه لا تشغّل التطبيق.
+  await page.goto('/manifest.webmanifest')
+  await page.evaluate(async (real) => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('tawallaha-personal', 1)
+      request.onupgradeneeded = () => request.result.createObjectStore('kv')
+      request.onsuccess = () => resolve(request.result)
+    })
+    const message = (id: string, text: string, owner?: string) => ({
+      id,
+      type: 'message.send',
+      text,
+      owner,
+      attachments: [],
+      at: new Date().toISOString(),
+    })
+    const tx = db.transaction('kv', 'readwrite')
+    const kv = tx.objectStore('kv')
+    kv.put({ revision: 9, messages: [] }, 'demo:state:demo-email-x')
+    kv.put('demo-email-x', 'demo:session')
+    kv.put('demo-email-x', 'owner')
+    kv.put(
+      [
+        message('11111111-1111-4111-8111-111111111111', 'طلب المحاكي', 'demo-email-x'),
+        message('22222222-2222-4222-8222-222222222222', 'طلب محاكي بلا حساب'),
+        message('33333333-3333-4333-8333-333333333333', 'طلب حقيقي', real),
+      ],
+      'outbox',
+    )
+    kv.put({ text: 'مسودة المحاكي', attachments: [] }, 'draft')
+    await new Promise((resolve) => (tx.oncomplete = resolve))
+    db.close()
+  }, REAL)
+}
+const keys = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const request = indexedDB.open('tawallaha-personal', 1)
+        request.onsuccess = () => {
+          const all = request.result.transaction('kv').objectStore('kv').getAllKeys()
+          all.onsuccess = () => resolve(all.result.map(String))
+        }
+      }),
+  )
+
+for (const [name, fail] of FAILURES) {
+  test(`الترقية من المحاكي مع ${name}: لا يظهر طلب محلي منه ولا يُرسل`, async ({ page }) => {
+    const api = await server(page, { session: null })
+    await seedSimulator(page)
+    fail(api)
+    await page.goto('/#/chat')
+    await expect(box(page)).toBeVisible()
+    await expect(held(page)).toBeVisible()
+    await expect(page.getByText('المحاكي', { exact: false })).toHaveCount(0)
+    await expect(page.getByText('طلب حقيقي')).toHaveCount(0)
+    await expect(box(page)).toHaveValue('')
+    expect(api.received).toHaveLength(0)
+    const left = await keys(page)
+    expect(left.filter((key) => key.startsWith('demo:'))).toEqual([])
+    expect(left).not.toContain('owner')
+    expect(left).not.toContain('draft')
+  })
+}
+
+test('الترقية من المحاكي ثم دخول: لا يُرسل إلا ما للحساب الحقيقي', async ({ page }) => {
+  const api = await server(page, { session: null })
+  await seedSimulator(page)
+  api.switchTo(REAL)
+  await page.goto('/#/chat')
+  await expect.poll(() => api.received.map((m) => m.text)).toEqual(['طلب حقيقي'])
+  await expect(page.locator('.unclaimed')).toHaveCount(0)
+  await expect(page.getByText('المحاكي', { exact: false })).toHaveCount(0)
+})

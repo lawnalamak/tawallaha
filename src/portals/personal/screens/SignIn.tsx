@@ -23,7 +23,7 @@ export function SignIn() {
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now)
   const [demoCode, setDemoCode] = useState<string>()
-  const demo = gateway.mode === 'demo' ? (gateway as DemoGateway) : null
+  const demo = __SIMULATOR__ && gateway.mode === 'demo' ? (gateway as DemoGateway) : null
 
   useEffect(() => {
     if (!sent) return

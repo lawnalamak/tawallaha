@@ -197,7 +197,7 @@ function Memory() {
         />
         {t('memoryEnable')}
       </label>
-      {gateway.mode === 'demo' && <p className="hint">{t('memoryDemo')}</p>}
+      {__SIMULATOR__ && gateway.mode === 'demo' && <p className="hint">{t('memoryDemo')}</p>}
       {enabled && (
         <button
           className="button small"
@@ -467,7 +467,7 @@ function Support() {
           </button>
         </>
       )}
-      {gateway.mode === 'demo' && <p className="hint">{t('rateDemo')}</p>}
+      {__SIMULATOR__ && gateway.mode === 'demo' && <p className="hint">{t('rateDemo')}</p>}
     </>
   )
 }
