@@ -65,7 +65,7 @@ export const en: Dictionary = {
     send_limit: 'Message limit reached for this email. Try again in an hour.',
     identity_expired: 'The email proof expired. Verify it again.',
     possible_duplicate:
-      'This email is on a partner profile. Sign in with WhatsApp, then link it in settings.',
+      'This email is on a WhatsApp partner profile. Continue with your business WhatsApp number.',
     already_registered: 'This email is linked to an account. Sign in with email.',
     email_taken: 'This email is linked to another account and cannot be on two.',
     network: 'Could not connect. Check your internet and try again.',
@@ -125,7 +125,7 @@ export const en: Dictionary = {
     registerEmailButton: 'Create account',
     duplicateTitle: 'This email is on a partner profile',
     duplicateBody:
-      'To avoid a duplicate business, nothing was created or linked. Sign in with the business WhatsApp, then link the email in settings. If the business is not yours, contact support.',
+      'This email is on a WhatsApp partner profile. Accounts are never merged automatically, so nothing was created or linked. Continue with the business WhatsApp number. If the business is not yours, contact support.',
     duplicateButton: 'Sign in with WhatsApp',
     demoEmail: 'Linked demo email:',
     linkTitle: 'Sign-in email',

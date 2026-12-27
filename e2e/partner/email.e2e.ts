@@ -137,6 +137,9 @@ test('an email already on a partner profile creates no second partner', async ({
   await askCode(page, 'demo1@example.com')
   await enter(page, await demoCode(page))
   await expect(page.getByRole('heading', { name: 'هذا البريد مكتوب في ملف شريك' })).toBeVisible()
+  // Linking from settings needs a portal session by phone, which no host opens yet: promise nothing.
+  await expect(page.getByText('لا ندمج الحسابين تلقائيًا')).toBeVisible()
+  await expect(page.getByText('الإعدادات')).toHaveCount(0)
   await expect(page.getByLabel('اسم النشاط')).toHaveCount(0)
   await press(page, 'ادخل برقم واتساب')
   await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
