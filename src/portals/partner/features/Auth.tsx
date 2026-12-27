@@ -18,13 +18,19 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
   useEffect(() => {
     if (!byEmail || simulator) return
     const controller = new AbortController()
+    // A check the person has walked away from has no answer to report.
+    let left = false
     const timeout = setTimeout(() => controller.abort(), 6000)
-    fetch('/partner/v1/availability', {signal: controller.signal, cache: 'no-store'})
-      .then(async response => response.ok && (await response.json()).email === true)
-      .then(setEmailReady)
-      .catch(() => setEmailReady(false))
+    fetch('/partner/v1/availability', { signal: controller.signal, cache: 'no-store' })
+      .then(async (response) => response.ok && (await response.json()).email === true)
+      .then((ready) => !left && setEmailReady(ready))
+      .catch(() => !left && setEmailReady(false))
       .finally(() => clearTimeout(timeout))
-    return () => { clearTimeout(timeout); controller.abort() }
+    return () => {
+      left = true
+      clearTimeout(timeout)
+      controller.abort()
+    }
   }, [byEmail, simulator])
   const tab = register ? 'register' : 'login'
   const method = byEmail ? '/email' : ''
@@ -70,9 +76,15 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
         {byEmail && !simulator && !emailReady ? (
           <section className="panel stack" role="status">
             <h2>{register ? t.auth.register : t.auth.login}</h2>
-            <p>{emailReady === null
-              ? (locale === 'ar' ? 'نتحقق من توفر البريد…' : 'Checking email availability…')
-              : (locale === 'ar' ? 'التحقق بالبريد غير متاح حاليًا. تقدر تتابع برقم واتساب النشاط.' : 'Email verification is currently unavailable. Continue with your business WhatsApp number.')}</p>
+            <p>
+              {emailReady === null
+                ? locale === 'ar'
+                  ? 'نتحقق من توفر البريد…'
+                  : 'Checking email availability…'
+                : locale === 'ar'
+                  ? 'التحقق بالبريد غير متاح حاليًا. تقدر تتابع برقم واتساب النشاط.'
+                  : 'Email verification is currently unavailable. Continue with your business WhatsApp number.'}
+            </p>
             <a href={href(tab)}>{t.auth.byPhone}</a>
           </section>
         ) : byEmail ? (
@@ -103,6 +115,13 @@ function hidden(values: Record<string, string>) {
     input.value = value
     form.append(input)
   }
+  // The verification page accepts a post only from a site it can name. A host that sends
+  // `Referrer-Policy: no-referrer` would make the browser say `Origin: null`, so this one
+  // page change names the site, and nothing beyond it.
+  const referrer = document.createElement('meta')
+  referrer.name = 'referrer'
+  referrer.content = 'strict-origin'
+  document.head.append(referrer)
   document.body.append(form)
   form.submit()
 }

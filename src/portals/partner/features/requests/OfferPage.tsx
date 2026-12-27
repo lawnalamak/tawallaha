@@ -95,6 +95,8 @@ const draftStore = (key: string) => ({
   },
 })
 
+const DEFAULT_MINUTES = 60
+
 const toNumber = (v: string) => Number(toLatinDigits(v).replace('٫', '.').trim() || NaN)
 
 function OfferForm({
@@ -121,7 +123,7 @@ function OfferForm({
         ? Math.max(Date.parse(current.startsAt), Date.now() + 3_600_000)
         : Date.now() + 24 * 3_600_000,
     ),
-    duration: String(current?.durationMinutes ?? 60),
+    duration: String(current?.durationMinutes ?? DEFAULT_MINUTES),
     terms: current?.terms ?? '',
     warranty: current?.warranty ?? '',
     validHours: 24,
@@ -156,7 +158,9 @@ function OfferForm({
       found.price = fill(t.offer.mustLower, { price: f.money(current.price, current.currency) })
     const startsAt = fromLocalInput(values.start)
     if (Date.parse(startsAt) <= Date.now()) found.start = t.error.start_time
-    const duration = toNumber(values.duration)
+    // Only the simulator's customer is told how long it takes. Live, the box is not shown and
+    // the contract's field carries its default, which the record drops.
+    const duration = SIMULATOR ? toNumber(values.duration) : DEFAULT_MINUTES
     if (!offerInput.shape.durationMinutes.safeParse(duration).success) found.duration = t.error.invalid
     const extras = detailed ? values.extras.filter((x) => x.label.trim() || x.amount) : []
     const parsedExtras = extras.map((x) => ({ label: x.label.trim(), amount: toNumber(x.amount) }))
@@ -224,10 +228,14 @@ function OfferForm({
             )}
             <dt>{t.offer.date}</dt>
             <dd>{f.dateTime(preview.startsAt)}</dd>
-            <dt>{t.offer.duration}</dt>
-            <dd>
-              {preview.durationMinutes} {t.common.minutes}
-            </dd>
+            {SIMULATOR && (
+              <>
+                <dt>{t.offer.duration}</dt>
+                <dd>
+                  {preview.durationMinutes} {t.common.minutes}
+                </dd>
+              </>
+            )}
             {preview.warranty && (
               <>
                 <dt>{t.offer.warranty}</dt>
@@ -333,15 +341,17 @@ function OfferForm({
               onChange={(e) => set('start', e.target.value)}
             />
           </Field>
-          <Field label={`${t.offer.duration} (${t.common.minutes})`} error={errors.duration}>
-            <input
-              className="ltr"
-              inputMode="numeric"
-              value={values.duration}
-              maxLength={5}
-              onChange={(e) => set('duration', e.target.value)}
-            />
-          </Field>
+          {SIMULATOR && (
+            <Field label={`${t.offer.duration} (${t.common.minutes})`} error={errors.duration}>
+              <input
+                className="ltr"
+                inputMode="numeric"
+                value={values.duration}
+                maxLength={5}
+                onChange={(e) => set('duration', e.target.value)}
+              />
+            </Field>
+          )}
           <Field label={t.offer.validity}>
             <select
               value={values.validHours}

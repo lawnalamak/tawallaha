@@ -16,6 +16,7 @@ import {
   type PartnerRequest,
 } from '../../shared/contracts/partner'
 import { SimulatorGateway, type CustomerEvent } from '../../src/portals/partner/data/simulator/gateway'
+import { AVAILABILITY, HOST_HEADERS } from './host'
 
 const DIST = fileURLToPath(new URL('../../dist/partner-portal-server', import.meta.url))
 const TYPES: Record<string, string> = {
@@ -45,6 +46,8 @@ export async function localServer() {
   const codes: string[] = []
   /** Cuts offer commands: before they are applied, or after, so the answer is lost. */
   const faults = { cut: null as 'before' | 'after' | null }
+  /** What the host would report about sending codes. */
+  const mail = { ready: true }
 
   /** Runs one step as a given browser. The simulator only awaits resolved promises, so no overlap. */
   async function as<T>(client: Client, step: () => T | Promise<T>) {
@@ -114,12 +117,15 @@ export async function localServer() {
       if (!file.startsWith(DIST + sep)) return send(res, 404)
       try {
         const content = await readFile(file)
-        res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' })
+        const type = TYPES[extname(file)] ?? 'application/octet-stream'
+        res.writeHead(200, { ...HOST_HEADERS, 'Content-Type': type })
         return res.end(content)
       } catch {
         return send(res, 404)
       }
     }
+
+    if (url.pathname === AVAILABILITY) return send(res, 200, { email: mail.ready })
 
     const method = req.method ?? 'GET'
     const origin = req.headers.origin
@@ -166,6 +172,7 @@ export async function localServer() {
     url,
     codes,
     faults,
+    mail,
     /** The address a WhatsApp sign-in message would carry. */
     whatsappLink(businessId: string) {
       const path = `/__test/wa/${randomUUID()}`

@@ -101,6 +101,8 @@ export const ar = {
     byEmail: 'البريد الإلكتروني',
     emailTitle: 'ادخل ببريدك',
     emailBody: 'نرسل رمزًا مؤقتًا إلى بريدك. لا تحتاج رقم جوال.',
+    emailRegisterTitle: 'سجّل نشاطك ببريدك',
+    emailRegisterBody: 'نرسل رمزًا مؤقتًا إلى بريدك، ثم تكمل بيانات نشاطك. لا تحتاج رقم جوال.',
     sendCode: 'أرسل رمز التحقق',
     codeTitle: 'أدخل الرمز',
     codeSent: 'رمز من ستة أرقام إلى',

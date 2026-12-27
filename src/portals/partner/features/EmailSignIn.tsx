@@ -8,7 +8,7 @@ import { useApp } from '../app/context'
 import { Button, Notice } from '../ui/core'
 import { CodeStep, EmailForm, forgetStored, useStep, useStored, type Pending } from './EmailCode'
 import { emptyProfile, PartnerFields, profileErrors, ConsentBox, type Errors } from './PartnerFields'
-import { navigate } from '../app/router'
+import { navigate, useRoute } from '../app/router'
 
 type Flow =
   | ({ stage: 'code' } & Pending)
@@ -22,6 +22,7 @@ export function EmailSignIn({
   onSignedIn: () => void
 }) {
   const { t, gateway } = useApp()
+  const register = useRoute().path[0] === 'register'
   const [flow, setFlow] = useStored<Flow>('email')
   const [notice, setNotice] = useState('')
 
@@ -93,8 +94,8 @@ export function EmailSignIn({
   return (
     <section className="panel stack">
       <div>
-        <h2>{t.auth.emailTitle}</h2>
-        <p className="muted small">{t.auth.emailBody}</p>
+        <h2>{register ? t.auth.emailRegisterTitle : t.auth.emailTitle}</h2>
+        <p className="muted small">{register ? t.auth.emailRegisterBody : t.auth.emailBody}</p>
       </div>
       {notice && <Notice tone="attention">{notice}</Notice>}
       <EmailForm

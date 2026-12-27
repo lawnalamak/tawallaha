@@ -106,6 +106,9 @@ export const en: Dictionary = {
     byEmail: 'Email',
     emailTitle: 'Sign in with your email',
     emailBody: 'We send a temporary code to your email. No phone number needed.',
+    emailRegisterTitle: 'Register your business with your email',
+    emailRegisterBody:
+      'We send a temporary code to your email, then you add your business details. No phone number needed.',
     sendCode: 'Send code',
     codeTitle: 'Enter the code',
     codeSent: 'A six-digit code for',
