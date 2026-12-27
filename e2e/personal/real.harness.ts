@@ -18,6 +18,8 @@ export const holds = new Map<string, Promise<void>>()
 export const held: string[] = []
 /** مجلد بناء يقوم مقام المنشور تحت /app/، لاختبار الترقية من نسخة إلى نسخة على العنوان نفسه. */
 export const deployed: { app: string | null } = { app: null }
+/** يقطع الشبكة عن تحميل صفحة التطبيق من جديد (?v=) بعد ترقية العامل. */
+export const outage = { reload: false, dropped: 0 }
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -51,6 +53,10 @@ export function useRealServer() {
           'cache-control': 'public, max-age=3600',
         })
         return res.end(html ? '<!doctype html><title>blank</title>' : '{"secret":"PARTNER-SECRET"}')
+      }
+      if (outage.reload && path === '/app/' && req.url!.includes('v=')) {
+        outage.dropped++
+        return req.socket.destroy()
       }
       if (deployed.app && path.startsWith('/app/')) {
         const file = join(deployed.app, path.slice('/app/'.length) || 'index.html')
@@ -102,6 +108,8 @@ export function useRealServer() {
   test.beforeEach(() => {
     client++
     deployed.app = null
+    outage.reload = false
+    outage.dropped = 0
     noStore.clear()
     holds.clear()
     held.length = 0

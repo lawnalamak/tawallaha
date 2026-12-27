@@ -110,6 +110,8 @@ const en: Dict = {
   reply: 'Reply',
   queued: 'Saved, waiting for connection',
   notSaved: 'Not saved on this device',
+  unsavedDraft:
+    'An attachment in your draft is not saved on this device. Send it before closing or refreshing the app.',
   unsavedWarn: 'Messages not saved on this device: {n}. Copy them before closing or refreshing the app.',
   held: 'You have messages that are not sent yet. They appear and send once we confirm you are signed in to the account that wrote them.',
   heldUnsaved: 'They are not saved on this device, so do not close or refresh the page.',

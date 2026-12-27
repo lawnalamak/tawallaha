@@ -17,15 +17,49 @@ let cached: Draft | null = null
 /** كُتب شيء في هذه الصفحة قبل معرفة الحساب (انقطاع أو أول الفتح). */
 let typedAsGuest = false
 const listeners = new Set<(draft: Draft) => void>()
+const wipedListeners = new Set<(id: string) => void>()
 const publish = () => listeners.forEach((fn) => fn(cached ?? EMPTY_DRAFT))
 const filled = (draft?: Draft | null) => !!draft && !!(draft.text.trim() || draft.attachments.length)
 
 export const currentDraft = () => cached ?? EMPTY_DRAFT
 
+/** وقت آخر مسح لهذا الحساب (خروج أو حذف) من أي تبويب. ما بدأ قبله لا يُحفظ بعده. */
+const wipedKey = (id: string) => 'wiped:' + id
+/** المسح وإضافة المرفق لا يتداخلان، ولو من تبويبين. */
+const exclusive = <T>(run: () => Promise<T>): Promise<T> =>
+  globalThis.navigator?.locks ? (navigator.locks.request('tawallaha-draft', run) as Promise<T>) : run()
+
+/** مرفقات أُضيفت ولم تُكتب على الجهاز (تخزين ممتلئ أو محظور). */
+const volatileFiles = new Set<string>()
+/** المسودة لم تُكتب في آخر محاولة: مرجع مرفقها يضيع بإغلاق الصفحة. */
+let draftLost = false
+const lostFile = (a: Attachment) => idb.volatile('blob:' + a.id)
+const orphaned = () => draftLost && currentDraft().attachments.length > 0
+/** مرفق في المسودة المعروضة يضيع بإغلاق الصفحة. */
+export const draftUnsaved = () => orphaned() || currentDraft().attachments.some(lostFile)
+/** مرفق مسودة في الذاكرة وحدها، لأي حساب: يُسأل قبل الإغلاق. */
+export const fileAtRisk = () => orphaned() || [...volatileFiles].some((id) => idb.volatile('blob:' + id))
+
+/** يعيد محاولة كتابة ما لم يتسع له القرص. */
+export async function retryFiles() {
+  if (!fileAtRisk()) return
+  for (const id of volatileFiles) await idb.retry('blob:' + id)
+  if (cached) draftLost = !(await idb.set(keyFor(owner), cached))
+  publish()
+}
+
+function save(key: string, value: Draft) {
+  void idb.set(key, value).then((saved) => {
+    if (draftLost === !saved) return
+    draftLost = !saved
+    publish()
+  })
+}
+
 export function setDraft(update: (draft: Draft) => Draft) {
   cached = update(cached ?? EMPTY_DRAFT)
   if (owner === null) typedAsGuest = true
-  void idb.set(keyFor(owner), cached)
+  save(keyFor(owner), cached)
   publish()
   // تبويب آخر قد يكون عرف بانتهاء جلسة حساب ولم تعرف به هذه الصفحة.
   if (owner === null && !after)
@@ -37,13 +71,37 @@ export function setDraft(update: (draft: Draft) => Draft) {
 /** من تُنسب إليه المسودة الآن: الحساب المؤكد، أو آخر حساب لم يخرج. `null`: ضيف. */
 export const draftScope = () => owner ?? after
 
-/** مرفق بدأ لحساب ثم تبدل الحساب قبل اكتماله (تسجيل، موقع): يُضم إلى مسودة من بدأه. */
-export async function addAttachment(scope: string | null, item: Attachment) {
-  if (!scope || scope === draftScope())
-    return setDraft((d) => ({ ...d, attachments: [...d.attachments, item] }))
-  const key = 'draft:' + scope
-  const saved = await idb.get<Draft>(key)
-  await idb.set(key, join(saved, { ...EMPTY_DRAFT, attachments: [item] }))
+/**
+ * مرفق بدأ لحساب ثم تبدل الحساب قبل اكتماله (تسجيل، موقع): يُضم إلى مسودة من بدأه.
+ * وإن مُسح ذلك الحساب بعد بدئه (`since`) فلا يُحفظ منه شيء.
+ */
+export function addAttachment(scope: string | null, item: Attachment, since = Date.now()) {
+  return exclusive(async () => {
+    if (scope && ((await idb.get<number>(wipedKey(scope))) ?? 0) >= since)
+      return idb.del('blob:' + item.id)
+    if (idb.volatile('blob:' + item.id)) volatileFiles.add(item.id)
+    if (!scope || scope === draftScope())
+      return setDraft((d) => ({ ...d, attachments: [...d.attachments, item] }))
+    const key = 'draft:' + scope
+    const saved = await idb.get<Draft>(key)
+    await idb.set(key, join(saved, { ...EMPTY_DRAFT, attachments: [item] }))
+  })
+}
+
+/** خرج هذا الحساب أو حُذف في تبويب آخر: لا يبقى منه في هذه الصفحة ما يُكتب من جديد. */
+export function dropDraft(id: string) {
+  wipedListeners.forEach((fn) => fn(id))
+  if (after === id) after = null
+  if (owner !== id) return
+  owner = null
+  cached = null
+  typedAsGuest = false
+  publish()
+}
+
+export function onWiped(listener: (id: string) => void) {
+  wipedListeners.add(listener)
+  return () => void wipedListeners.delete(listener)
 }
 
 export function subscribeDraft(listener: (draft: Draft) => void) {
@@ -124,19 +182,23 @@ export async function setDraftOwner(next: string | null) {
 }
 
 /** يمسح مسودة هذا الحساب ومرفقاتها وحدها، ولو صار المعروض حسابًا آخر. */
-export async function forgetDraft(of = owner) {
-  const key = keyFor(of)
-  const shown = of === owner
-  const draft = (shown && cached) || (await idb.get<Draft>(key))
-  if (shown) {
-    cached = null
-    publish()
-  }
-  for (const item of draft?.attachments ?? []) await idb.del('blob:' + item.id)
-  await idb.del(key)
-  if (!of) return
-  for (const [left, saved] of await leftAfter(of)) {
-    for (const item of saved.attachments) await idb.del('blob:' + item.id)
-    await idb.del(left)
-  }
+export function forgetDraft(of = owner) {
+  return exclusive(async () => {
+    // أولًا: تسجيل ينتهي في تبويب آخر بعد المسح لا يعيد شيئًا.
+    if (of) await idb.set(wipedKey(of), Date.now())
+    const key = keyFor(of)
+    const shown = of === owner
+    const draft = (shown && cached) || (await idb.get<Draft>(key))
+    if (shown) {
+      cached = null
+      publish()
+    }
+    for (const item of draft?.attachments ?? []) await idb.del('blob:' + item.id)
+    await idb.del(key)
+    if (!of) return
+    for (const [left, saved] of await leftAfter(of)) {
+      for (const item of saved.attachments) await idb.del('blob:' + item.id)
+      await idb.del(left)
+    }
+  })
 }

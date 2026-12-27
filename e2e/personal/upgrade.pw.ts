@@ -3,11 +3,11 @@
  * الحقيقي محليًا: حسابان وتبويبان وبيانات كتبتها النسخة القديمة. ما لا يُعرف صاحبه لا يظهر ولا يُرسل.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { box, built, deployed, send, signIn, site, srv, useRealServer } from './real.harness'
+import { box, built, deployed, outage, send, signIn, site, srv, useRealServer } from './real.harness'
 
 const RELEASE = '0fabbcd'
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -105,15 +105,21 @@ async function upgrade(context: BrowserContext) {
   deployed.app = built
   const second = await context.newPage()
   await second.goto(site + '/app/')
+  // التفعيل يبقى مفتوحًا حتى يحفظ التبويب القديم ما عنده، وطلبات الصفحات تنتظر انتهاءه.
+  // العائد نص (البناء المطلوب ثم المخابئ الموجودة وحالة العامل) حتى يقول الفشل أين وقف.
+  const fresh = readFileSync(join(built, 'precache.js'), 'utf8')
+  const wanted = 'tw-personal-' + /__BUILD__="(\w+)"/.exec(fresh)![1]
   await expect
-    .poll(() =>
-      second.evaluate(async () => {
-        const fresh = await (await fetch('./precache.js', { cache: 'no-store' })).text()
-        const build = /__BUILD__="(\w+)"/.exec(fresh)![1]
-        return (await caches.keys()).join() === 'tw-personal-' + build
-      }),
+    .poll(
+      () =>
+        second.evaluate(async () => {
+          const worker = await navigator.serviceWorker.getRegistration()
+          const names = (await caches.keys()).join()
+          return `${names} | ${worker?.active?.state} ${worker?.installing?.state || worker?.waiting?.state || ''}`
+        }),
+      { timeout: 15_000 },
     )
-    .toBe(true)
+    .toMatch(new RegExp('^' + wanted + ' \\| '))
   return second
 }
 /** يعود المستخدم إلى تبويب كان مفتوحًا قبل الترقية. */
@@ -309,4 +315,264 @@ test('رابط كتبه الأول ولم يضفه لا يبقى أمام من �
   await signIn(second, 'bb-link@example.com')
   await comeBack(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+const RECORD = 'تسجيل صوتي'
+const STOP = 'إنهاء التسجيل'
+const record = async (page: Page) => {
+  await page.getByRole('button', { name: RECORD }).first().click()
+  await expect(page.getByRole('button', { name: STOP })).toBeVisible()
+  await page.waitForTimeout(1200)
+}
+const recordings = async (page: Page) =>
+  Object.entries(await disk(page)).flatMap(([key, value]) =>
+    ((value as { attachments?: { kind: string }[] })?.attachments ?? [])
+      .filter((a) => a.kind === 'audio')
+      .map(() => key.replace(/acc_\w+|[0-9a-f-]{36}/g, '*')),
+  )
+/** اسم ملف شيفرة التطبيق المحمّلة في الصفحة، واسمه في هذه النسخة. */
+const script = (page: Page) =>
+  page.evaluate(() => document.querySelector('script[type=module]')!.getAttribute('src'))
+const builtScript = () =>
+  /<script type="module"[^>]*src="([^"]+)"/.exec(readFileSync(join(built, 'index.html'), 'utf8'))![1]
+const reloaded = (page: Page) =>
+  expect(page).toHaveURL(/\/app\/\?v=\w+#\/(welcome)?$/, { timeout: 15_000 })
+
+test('الترقية أثناء تسجيل في النسخة القديمة لا تضيّعه: يُحفظ لصاحبه ثم يُعاد تحميل تبويبه', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['microphone'])
+  deployed.app = old
+  await signIn(page, 'aa-recup@example.com')
+  await page.goto(site + '/app/#/chat')
+  await record(page)
+
+  const second = await upgrade(context)
+  await reloaded(page)
+  await expect(page.locator('.draft-attachments audio')).toHaveCount(1)
+  expect(await recordings(second)).toEqual(['draft:*'])
+  expect(await blobs(second)).toBe(1)
+})
+
+test('انتهت جلسة صاحب التسجيل قبل الترقية ودخل غيره: التسجيل لا يصل للتالي ويبقى لصاحبه', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['microphone'])
+  deployed.app = old
+  await signIn(page, 'aa-recend@example.com')
+  const first = await context.cookies()
+  await page.goto(site + '/app/#/chat')
+  await record(page)
+  await context.clearCookies()
+
+  const second = await upgrade(context)
+  await signIn(second, 'bb-recend@example.com')
+  await nothingOfOthers(second)
+  await reloaded(page)
+  await nothingOfOthers(page)
+
+  await context.addCookies(first)
+  await second.reload()
+  await expect(second.locator('.draft-attachments audio')).toHaveCount(1)
+})
+
+test('تنقطع الشبكة عند إعادة تحميل التبويب القديم: يفتح النسخة الجديدة من المخبأ والتسجيل محفوظ', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['microphone'])
+  deployed.app = old
+  await signIn(page, 'aa-recnet@example.com')
+  await page.goto(site + '/app/#/chat')
+  await record(page)
+
+  outage.reload = true
+  await upgrade(context)
+  await reloaded(page)
+  expect(outage.dropped).toBeGreaterThan(0)
+  await expect(page.locator('.draft-attachments audio')).toHaveCount(1)
+})
+
+test('لاحظ التبويب القديم انتهاء الجلسة أثناء التسجيل: يبقى التسجيل على الجهاز معزولًا ولا يُنسب لأحد', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['microphone'])
+  deployed.app = old
+  await signIn(page, 'aa-recgone@example.com')
+  await page.goto(site + '/app/#/chat')
+  await record(page)
+  await context.clearCookies()
+  await comeBack(page)
+  await expect(page.getByText('سجّل الدخول لنستلم طلبك')).toBeVisible()
+  await expect(page.getByRole('button', { name: STOP })).toBeVisible()
+
+  const second = await upgrade(context)
+  await reloaded(page)
+  await signIn(second, 'bb-recgone@example.com')
+  await nothingOfOthers(second)
+  await nothingOfOthers(page)
+  expect(await recordings(second)).toEqual(['unknown:draft:*'])
+  expect(await blobs(second)).toBe(1)
+})
+
+test('تبويب قديم عند إدخال رمز الدخول: يُعاد تحميله ولا يُخزن الرمز، وإعادة فتحه تعطي النسخة الجديدة', async ({
+  page,
+  context,
+}) => {
+  deployed.app = old
+  await page.goto(site + '/app/#/signin')
+  await page.getByRole('textbox', { name: 'البريد الإلكتروني' }).fill('aa-code@example.com')
+  await page.getByRole('button', { name: 'أرسل الرمز' }).click()
+  await page.getByRole('textbox', { name: 'رمز الدخول' }).fill('731946')
+
+  const second = await upgrade(context)
+  await reloaded(page)
+  await expect(page.getByRole('textbox', { name: 'رمز الدخول' })).toHaveCount(0)
+  const traces = (on: Page) =>
+    on.evaluate(() =>
+      JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }]),
+    )
+  for (const tab of [page, second]) {
+    expect(await traces(tab)).not.toContain('731946')
+    expect(await onDisk(tab)).not.toContain('731946')
+  }
+
+  // يُغلق ثم يُفتح دون اتصال: النسخة الجديدة من المخبأ، ولا رمز.
+  await page.close()
+  await context.setOffline(true)
+  const again = await context.newPage()
+  await again.goto(site + '/app/#/signin')
+  await expect(again.getByRole('button', { name: 'أرسل الرمز' })).toBeVisible()
+  expect(await script(again)).toBe(builtScript())
+  expect(await traces(again)).not.toContain('731946')
+  await context.setOffline(false)
+})
+
+for (const offline of [false, true])
+  test(`خروج من تبويب أثناء تسجيل في آخر${offline ? ' دون اتصال' : ''}: لا يبقى للحساب تسجيل ولا مسودة`, async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['microphone'])
+    const tag = offline ? 'off' : 'on'
+    await signIn(page, `aa-out-${tag}@example.com`)
+    await page.goto(site + '/app/#/chat')
+    await draft(page, 'مسودة ألف', 'ألف-مسودة.png')
+    await record(page)
+
+    const second = await context.newPage()
+    await second.goto(site + '/app/#/account')
+    await expect(second.getByRole('button', { name: LOGOUT })).toBeVisible()
+    await context.setOffline(offline)
+    await second.getByRole('button', { name: LOGOUT }).click()
+    await second.getByRole('dialog').getByRole('button', { name: LOGOUT }).click()
+    await expect(second).toHaveURL(/#\/welcome/)
+
+    // يعود إلى تبويب التسجيل فينهيه إن بقي، ثم يكتب فيه.
+    await page.bringToFront()
+    await page.waitForTimeout(500)
+    const stop = page.getByRole('button', { name: STOP })
+    if (await stop.isVisible()) await stop.click()
+    await page.waitForTimeout(500)
+    await expect(page.locator('.draft-attachments')).toHaveCount(0)
+    await expect(box(page)).toHaveValue('')
+    await box(page).fill('بعد الخروج')
+    await page.waitForTimeout(500)
+    expect(await blobs(page)).toBe(0)
+    expect(Object.keys(await disk(page)).filter((key) => /^draft:acc/.test(key))).toEqual([])
+    await context.setOffline(false)
+  })
+
+test('تبويب قديم غادره صاحبه ثم رجع إليه بعد الترقية ودخول غيره: نسخة جديدة دون أثر له', async ({
+  page,
+  context,
+}) => {
+  deployed.app = old
+  await signIn(page, 'aa-back@example.com')
+  await page.goto(site + '/app/#/chat')
+  await draft(page, 'مسودة ألف', 'ألف-مسودة.png')
+  await page.goto(site + '/partner/v1/blank')
+
+  const second = await upgrade(context)
+  await second.goto(site + '/app/#/account')
+  await second.getByRole('button', { name: LOGOUT }).click()
+  await second.getByRole('dialog').getByRole('button', { name: LOGOUT }).click()
+  await expect(second).toHaveURL(/#\/welcome/)
+  await signIn(second, 'bb-back@example.com')
+
+  await page.goBack()
+  await expect(box(page)).toBeVisible()
+  expect(await script(page)).toBe(builtScript())
+  await page.waitForTimeout(700)
+  await expect(box(page)).toHaveValue('')
+  await expect(page.locator('.draft-attachments')).toHaveCount(0)
+  await expect(page.locator('.message.mine')).toHaveCount(0)
+})
+
+test('تبويب لا يصله خبر الخروج: ما يُنهيه من تسجيل بعده لا يُحفظ', async ({ page, context }) => {
+  await context.grantPermissions(['microphone'])
+  await page.addInitScript(() => delete (window as { BroadcastChannel?: unknown }).BroadcastChannel)
+  await signIn(page, 'aa-deaf@example.com')
+  await page.goto(site + '/app/#/chat')
+  await record(page)
+
+  const second = await context.newPage()
+  await second.goto(site + '/app/#/account')
+  await second.getByRole('button', { name: LOGOUT }).click()
+  await second.getByRole('dialog').getByRole('button', { name: LOGOUT }).click()
+  await expect(second).toHaveURL(/#\/welcome/)
+
+  await page.bringToFront()
+  await page.getByRole('button', { name: STOP }).click()
+  await page.waitForTimeout(800)
+  expect(await recordings(second)).toEqual([])
+  expect(await blobs(second)).toBe(0)
+})
+
+test('امتلاء التخزين عند حفظ المسودة نفسها: يُقال إن مرفقها لم يُحفظ', async ({ page }) => {
+  await signIn(page, 'aa-fulldraft@example.com')
+  await page.goto(site + '/app/#/chat')
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, value, key) {
+      if (String(key).startsWith('draft')) throw new DOMException('full', 'QuotaExceededError')
+      return put.call(this, value, key)
+    }
+  })
+  await attach(page, 'ألف-صورة.png')
+  await expect(page.getByText('لم يُحفظ على هذا الجهاز')).toBeVisible()
+  expect(
+    await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))),
+  ).toBe(true)
+})
+
+test('امتلاء التخزين عند حفظ التسجيل: يُقال إنه لم يُحفظ ويُسأل قبل الإغلاق', async ({ page, context }) => {
+  await context.grantPermissions(['microphone'])
+  await signIn(page, 'aa-full@example.com')
+  await page.goto(site + '/app/#/chat')
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, value, key) {
+      if (value instanceof Blob) throw new DOMException('full', 'QuotaExceededError')
+      return put.call(this, value, key)
+    }
+  })
+  const asks = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  expect(await asks()).toBe(false)
+  await record(page)
+  await page.getByRole('button', { name: STOP }).click()
+  await expect(page.locator('.draft-attachments audio')).toHaveCount(1)
+  await expect(page.getByText('لم يُحفظ على هذا الجهاز')).toBeVisible()
+  expect(await asks()).toBe(true)
+  // حذفه يرفع التحذير.
+  await page
+    .getByRole('button', { name: /^حذف|^إزالة/ })
+    .first()
+    .click()
+  await expect(page.getByText('لم يُحفظ على هذا الجهاز')).toHaveCount(0)
+  expect(await asks()).toBe(false)
 })

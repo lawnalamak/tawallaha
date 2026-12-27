@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Command, CommandInput, Message, Snapshot } from '../../../../shared/contracts/personal'
-import { forgetDraft, setDraftAfter, setDraftOwner } from './draft'
+import { dropDraft, forgetDraft, retryFiles, setDraftAfter, setDraftOwner } from './draft'
 import { GatewayError, type Gateway } from './gateway'
 import { idb } from './idb'
 import { outboxBox } from './box'
@@ -111,10 +111,26 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     return hydrated.current
   }, [commit])
 
+  /** خرج هذا الحساب أو حُذف في تبويب آخر: لا يبقى هنا معروضًا، ولا يُكتب باسمه بعد المسح. */
+  const forgetShown = useCallback((owner: string) => {
+    dropDraft(owner)
+    if (identityRef.current !== owner) return
+    epoch.current++
+    // دون identify: التبويب الذي خرج هو من يكتب على الجهاز، وهذا خروج لا انتهاء جلسة.
+    identityRef.current = null
+    setIdentity(null)
+    verifiedRef.current = false
+    setVerified(false)
+    setData(null)
+    setTyped(new Set())
+    setLoadError('auth')
+  }, [])
+
   useEffect(() => {
     if (!('BroadcastChannel' in window)) return
     const channel = new BroadcastChannel('tawallaha-outbox')
     channel.onmessage = ({ data: said }) => {
+      if (said?.wiped) forgetShown(said.wiped)
       void commit()
       // رسالة أُرسلت من تبويب آخر خرجت من الصندوق: لقطتنا أقدم منها، فنحدّثها وإلا اختفت.
       if (said === 'sent' && navigator.onLine) void reloadRef.current()
@@ -124,7 +140,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       peers.current = null
       channel.close()
     }
-  }, [commit])
+  }, [commit, forgetShown])
 
   const identify = useCallback((owner: string | null) => {
     if (owner === identityRef.current) return
@@ -235,6 +251,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     await flush()
     // ربما توفرت مساحة منذ آخر محاولة.
     if (unsavedRef.current.size) await commit()
+    await retryFiles()
   }, [gateway, apply, flush, hydrate, loseSession, commit])
   reloadRef.current = reload
 
@@ -399,6 +416,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     /** يمسح من الجهاز ما يخص هذا الحساب وحده؛ رسائل غيره ومسودته تبقى له. */
     async wipe(owner) {
       epoch.current++
+      // قبل أي مسح: التبويبات الأخرى تترك الحساب فلا تعيد كتابة شيء له.
+      if (owner) peers.current?.postMessage({ wiped: owner })
       // يشمل ما كتبه تبويب آخر لهذا الحساب.
       await commit()
       await drop(queueRef.current.filter((q) => owns(q, owner) || (!!owner && q.after === owner)))

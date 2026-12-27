@@ -16,6 +16,7 @@ import { SignIn } from './screens/SignIn'
 import { LinkPhone, Welcome } from './screens/Welcome'
 import { Empty, Friend, Page } from './ui/common'
 import { usePrefs } from './ui/prefs'
+import { UnsavedDraft } from './ui/UnsavedDraft'
 
 const NAV: [string, Key, typeof House][] = [
   ['/', 'navHome', House],
@@ -217,6 +218,7 @@ export function App() {
         )}
         <Held />
         <UnsavedWarning />
+        <UnsavedDraft />
         <Unclaimed />
         {loadError === 'network' && !data && (
           <div className="offline" role="alert">

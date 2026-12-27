@@ -6,6 +6,7 @@ import {
   currentDraft,
   draftScope,
   EMPTY_DRAFT,
+  onWiped,
   setDraft,
   subscribeDraft,
   type Draft,
@@ -38,8 +39,8 @@ export function Composer({ onSent }: { onSent?: () => void }) {
   const sending = useRef(false)
   const box = useRef<HTMLTextAreaElement>(null)
 
-  /** صاحب التسجيل الجاري: من بدأه، لا من يظهر حين ينتهي. */
-  const recording = useRef<string | null>(null)
+  /** صاحب التسجيل الجاري ووقت بدئه: من بدأه، لا من يظهر حين ينتهي. */
+  const recording = useRef<{ owner: string | null; since: number }>({ owner: null, since: 0 })
   // تبدل الحساب من تبويب آخر: لا يبقى أمام التالي رابط كتبه غيره ولا طلبه المشابه.
   const account = data?.account?.id
   const shown = useRef(account)
@@ -62,16 +63,17 @@ export function Composer({ onSent }: { onSent?: () => void }) {
     blob: Blob,
     meta: Omit<Attachment, 'id' | 'mime' | 'size'>,
     scope = draftScope(),
+    since = Date.now(),
   ) {
     if (blob.size > MAX_BYTES) return toast('tooBig')
     if (currentDraft().attachments.length >= 10) return toast('tooMany')
     const id = crypto.randomUUID()
     await idb.set('blob:' + id, blob)
-    add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size }, scope)
+    add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size }, scope, since)
   }
-  function add(item: Attachment, scope = draftScope()) {
+  function add(item: Attachment, scope = draftScope(), since = Date.now()) {
     if (scope === draftScope() && currentDraft().attachments.length >= 10) return toast('tooMany')
-    void addAttachment(scope, item)
+    void addAttachment(scope, item, since)
   }
   function removeAttachment(id: string) {
     void idb.del('blob:' + id)
@@ -79,6 +81,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
   }
   async function pick(files: FileList | null) {
     const scope = draftScope()
+    const since = Date.now()
     for (const file of Array.from(files ?? []))
       await attach(
         file,
@@ -87,22 +90,35 @@ export function Composer({ onSent }: { onSent?: () => void }) {
           name: file.name.slice(0, 180),
         },
         scope,
+        since,
       )
   }
 
   const recorder = useRecorder((blob, seconds) => {
-    void attach(blob, { kind: 'audio', name: t('voiceNote'), durationSec: seconds }, recording.current)
+    const { owner, since } = recording.current
+    void attach(blob, { kind: 'audio', name: t('voiceNote'), durationSec: seconds }, owner, since)
   })
   function record() {
-    recording.current = draftScope()
+    recording.current = { owner: draftScope(), since: Date.now() }
     void recorder.start().catch(() => toast('micDenied'))
   }
+  // خرج صاحب التسجيل من تبويب آخر: يقف الميكروفون ولا يُحفظ ما سُجّل له.
+  const finish = useRef(recorder.finish)
+  finish.current = recorder.finish
+  useEffect(
+    () =>
+      onWiped((id) => {
+        if (recording.current.owner === id) finish.current(false)
+      }),
+    [],
+  )
 
   async function addLocation() {
     const scope = draftScope()
+    const since = Date.now()
     try {
       const { lat, lng } = await locate()
-      add({ id: crypto.randomUUID(), kind: 'location', name: t('myLocation'), lat, lng }, scope)
+      add({ id: crypto.randomUUID(), kind: 'location', name: t('myLocation'), lat, lng }, scope, since)
     } catch {
       toast('locationDenied')
     }
