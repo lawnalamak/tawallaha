@@ -34,6 +34,12 @@ export type Identity = {
   done?: { print: string; member: Member }
 }
 
+/** Where the live code of one mailbox, asker and browser is found. */
+export type Asked = { id: string; expiresAt: string }
+
+export const askedKey = (email: string, owner: string, browser: string) =>
+  JSON.stringify([email, owner, browser])
+
 /** Fingerprint of the write an idempotency key was used for. `done` once the record took it. */
 export type Receipt = { print: string; done: boolean; expiresAt: string }
 /** Marks a request a write is on its way to, so a second one is not passed on beside it. */
@@ -54,12 +60,16 @@ export type Tx = {
   deleteSession(hash: string): Promise<void>
 
   challenge(id: string): Promise<Challenge | undefined>
-  challengesFor(email: string, owner: string): Promise<[string, Challenge][]>
+  /** The code held for this mailbox, asker and browser, found by its index entry. */
+  challengeOf(email: string, owner: string, browser: string): Promise<[string, Challenge] | undefined>
   putChallenge(id: string, challenge: Challenge): Promise<void>
   deleteChallenge(id: string): Promise<void>
   /** Times at which codes were sent to this address. */
   sends(email: string): Promise<number[]>
   putSends(email: string, times: number[]): Promise<void>
+  /** Times one source did something; `key` is the action and the keyed hash of the source. */
+  sourceHits(key: string): Promise<number[]>
+  putSourceHits(key: string, times: number[]): Promise<void>
 
   identity(hash: string): Promise<Identity | undefined>
   putIdentity(hash: string, identity: Identity): Promise<void>

@@ -9,7 +9,7 @@ import {
 import { applyCommand } from '../../src/portals/partner/domain/commands'
 import { can } from '../../src/portals/partner/domain/machine'
 import { seed } from '../../src/portals/partner/data/simulator/seed'
-import { createPartnerApi } from './api'
+import { createPartnerApi, type PartnerApiOptions } from './api'
 import { memoryStore, type PartnerData } from './memory-store'
 import type { PartnerRegistry, RegistryPartner } from './registry'
 import type { RequestSource } from './source'
@@ -30,6 +30,8 @@ export function fakeData(now: number): PartnerData {
     },
     sessions: {},
     challenges: {},
+    asked: {},
+    sources: {},
     sends: {},
     identities: {},
     receipts: {},
@@ -152,7 +154,10 @@ export function fakeMailer() {
   return mailer
 }
 
-export function fakeServer(origin = ORIGIN, { withRegistry = true } = {}) {
+export function fakeServer(
+  origin = ORIGIN,
+  { withRegistry = true, source }: { withRegistry?: boolean; source?: PartnerApiOptions['source'] } = {},
+) {
   const clock = { ahead: 0 }
   const now = () => Date.now() + clock.ahead
   const store = memoryStore(fakeData(Date.now()))
@@ -167,6 +172,7 @@ export function fakeServer(origin = ORIGIN, { withRegistry = true } = {}) {
     now,
     origins: [origin],
     secret: 'test-only-secret',
+    source,
   })
   return { api, store, registry, partners, mailer, clock, now }
 }
@@ -187,8 +193,11 @@ export function keep(jar: { cookie: string; flow: string }, set: string) {
   else jar.cookie = value
 }
 
-/** One browser: it keeps the cookie and, like the portal, names who its screen was drawn for. */
-export function browser(server: FakeServer) {
+/**
+ * One browser: it keeps the cookie and, like the portal, names who its screen was drawn for.
+ * `address` is what the platform would put in CF-Connecting-IP; without it there is none.
+ */
+export function browser(server: FakeServer, address?: string) {
   const self = {
     /** The session cookie. */
     cookie: '',
@@ -197,6 +206,7 @@ export function browser(server: FakeServer) {
     identity: null as string | null,
     async call(method: 'GET' | 'POST', path: string, options: Call = {}) {
       const headers = new Headers()
+      if (address) headers.set('CF-Connecting-IP', address)
       const jar = [self.cookie, self.flow].filter(Boolean).join('; ')
       if (jar) headers.set('Cookie', jar)
       const origin = options.origin === undefined ? ORIGIN : options.origin
