@@ -3,7 +3,7 @@ import { CalendarDays, House, ListChecks, UserRound, WifiOff } from 'lucide-reac
 import { useStore } from './data/store'
 import type { Key } from './i18n'
 import { copyText } from './lib/device'
-import { go, match, useRoute } from './lib/router'
+import { go, goToSignIn, match, useRoute } from './lib/router'
 import { Account, ACCOUNT_PAGES, AccountSub, DeleteAccount, type AccountPage } from './screens/Account'
 import { Calendar } from './screens/Calendar'
 import { Chat } from './screens/Chat'
@@ -204,19 +204,17 @@ export function App() {
             <WifiOff size={16} /> {t('offline')}
           </p>
         )}
-        {/* هذه الصفحات فيها أزرار الدخول نفسها. */}
-        {loadError === 'auth' &&
-          !['/link', '/signin', '/delete-account'].includes(route.split('?')[0]) && (
-            <div className="offline" role="alert">
-              {t('needSignIn')}{' '}
-              <button className="link" onClick={() => go('/signin')}>
-                {t('emailSignIn')}
-              </button>{' '}
-              <button className="link" onClick={() => go('/link')}>
-                {t('linkTitle')}
-              </button>
-            </div>
-          )}
+        {loadError === 'auth' && route !== '/link' && route !== '/signin' && (
+          <div className="offline" role="alert">
+            {t('needSignIn')}{' '}
+            <button className="link" onClick={() => goToSignIn('/signin', route)}>
+              {t('emailSignIn')}
+            </button>{' '}
+            <button className="link" onClick={() => goToSignIn('/link', route)}>
+              {t('linkTitle')}
+            </button>
+          </div>
+        )}
         <Held />
         <UnsavedWarning />
         <Unclaimed />

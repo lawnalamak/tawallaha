@@ -11,6 +11,12 @@ export const go = (path: string, replace = false) => {
   if (replace) location.replace('#' + path)
   else location.hash = path
 }
+/** صفحة دخول تتذكر في سجل التصفح أن صاحبها جاء ليحذف حسابه، دون تغيير الرابط. */
+export function goToSignIn(page: '/signin' | '/link', from: string) {
+  go(page)
+  if (from === '/delete-account') history.replaceState({ returnTo: from }, '')
+}
+export const returnTo = (): string | undefined => history.state?.returnTo
 export function match(pattern: string, path: string): Record<string, string> | null {
   const expected = pattern.split('/')
   const actual = path.split('?')[0].split('/')

@@ -192,7 +192,12 @@ test('من أيقونة التطبيق ثم رابط الحذف المعلن: ز
     const link = deletionUrl()
     await page.goto(site + link.pathname + link.hash)
     await noPhoneLinks(page)
-    await page.getByRole('button', { name: 'الدخول بالبريد' }).click()
+    // زرّا الدخول (الشريط العلوي وزر الصفحة) كلاهما يحفظ العودة.
+    const signIn = { name: 'الدخول بالبريد' }
+    await page.locator('main .stack').getByRole('button', signIn).click()
+    await expect(page).toHaveURL(/#\/signin$/)
+    await page.goBack()
+    await page.getByRole('alert').getByRole('button', signIn).click()
     await page.getByRole('textbox', { name: 'البريد الإلكتروني' }).fill(email)
     await page.getByRole('button', { name: 'أرسل الرمز' }).click()
     const box = page.getByRole('textbox', { name: 'رمز الدخول' })

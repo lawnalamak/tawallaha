@@ -5,7 +5,7 @@ import { GatewayError } from '../data/gateway'
 import { useStore } from '../data/store'
 import { LANGUAGES, type Lang } from '../i18n'
 import { normalizePhone } from '../lib/format'
-import { go, useRoute } from '../lib/router'
+import { go, returnTo } from '../lib/router'
 import { Friend, Page } from '../ui/common'
 import { usePrefs } from '../ui/prefs'
 
@@ -209,12 +209,12 @@ export function LinkPhone() {
 export function SignedIn({ account }: { account: Account }) {
   const { t } = usePrefs()
   // من جاء من صفحة حذف الحساب يعود إليها؛ الحذف نفسه يبقى بتأكيده هناك.
-  const deleting = useRoute().endsWith('?next=delete-account')
   useEffect(() => {
-    if (!deleting) return
+    const back = returnTo()
+    if (!back) return
     markWelcomed()
-    go('/delete-account', true)
-  }, [deleting])
+    go(back, true)
+  }, [])
   return (
     <Page title={t(account.phoneMasked ? 'linked' : 'signedInTitle')} back="/">
       <div className="linked">

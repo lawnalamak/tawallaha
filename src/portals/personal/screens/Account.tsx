@@ -10,7 +10,7 @@ import { useStore } from '../data/store'
 import { download, permissionState, shareText, type PermissionKind } from '../lib/device'
 import { looksSensitive } from '../lib/format'
 import { useInstall } from '../lib/install'
-import { go } from '../lib/router'
+import { go, goToSignIn } from '../lib/router'
 import { useAct } from '../ui/actions'
 import { Confirm, Empty, Page, Segmented, Sheet } from '../ui/common'
 import { usePrefs, type Theme } from '../ui/prefs'
@@ -569,10 +569,10 @@ export function DeleteAccount() {
         <>
           <p>{t('deleteSignIn')}</p>
           <div className="stack">
-            <button className="button" onClick={() => go('/signin?next=delete-account')}>
+            <button className="button" onClick={() => goToSignIn('/signin', '/delete-account')}>
               {t('emailSignIn')}
             </button>
-            <button className="button quiet" onClick={() => go('/link?next=delete-account')}>
+            <button className="button quiet" onClick={() => goToSignIn('/link', '/delete-account')}>
               {t('linkTitle')}
             </button>
           </div>
