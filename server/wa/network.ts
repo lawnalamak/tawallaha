@@ -434,6 +434,7 @@ export function prepareInvites(s: Tasks, now: number, from: string, only?: numbe
     summary: p.summary,
     language: p.language,
     budget: p.budget,
+    budgetSince: p.budgetSince,
     token: token(),
     expires: now + 360 * minute,
     offers: [],

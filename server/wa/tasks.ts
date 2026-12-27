@@ -45,6 +45,8 @@ export interface Collection {
   language: string
   /** Meta's time, in seconds, of the message that opened the link. */
   since?: number
+  /** Meta's second of the budget now held, when a budget command set it. */
+  budgetSince?: number
 }
 export const draftTtl = 15 * minute
 export const linkTtl = 360 * minute
@@ -74,6 +76,7 @@ export interface Tasks {
     /** Meta's second of the message that made this text, and a label for this version of it. */
     since?: number
     rev?: string
+    budgetSince?: number
   }
   /** Meta's second of the last close command: an earlier request must not reopen after it. */
   closedThrough?: number

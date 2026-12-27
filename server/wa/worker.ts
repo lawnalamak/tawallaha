@@ -38,6 +38,7 @@ import { cancelTalk, confirmsClose, sameNeed, staleClose } from './cancel-intent
 import {
   addOffer,
   closesRequest,
+  commandLanguage,
   compare,
   lateNotice,
   page,
@@ -286,6 +287,13 @@ const key = 'thread'
 const clear =
   /^(امسح المحادثة|احذف المحادثة|طلب جديد|ابدأ من جديد|clear chat|new request|start over|نئی درخواست|چیٹ صاف کریں|नई शुरुआत|नई रिक्वेस्ट|चैट साफ़ करें|নতুন অনুরোধ|চ্যাট মুছুন)[! .،۔।]*$/iu
 const newRequest = /^(?:طلب جديد|new request|نئی درخواست|नई रिक्वेस्ट|নতুন অনুরোধ)(?:[\s:،-]+)(.+)$/isu
+/**
+ * «طلب جديد» drops what the chat holds, so one not known to be newer than the open draft or link
+ * must not. A chat wipe and a stop are honoured whenever sent.
+ */
+const lateNewRequest = (t: Thread, m: { text: string; timestamp: number }) =>
+  /^(?:طلب جديد|new request|نئی درخواست|नई रिक्वेस्ट|নতুন অনুরোধ)/iu.test(m.text.trim()) &&
+  predates(t, m.timestamp)
 export class PilotChat {
   private db: StoragePort
   private id: string
@@ -680,7 +688,7 @@ export class PilotChat {
         : 'ما أرسلت الطلب لأحد، التواصل مع المزوّدين عبر واتساب متوقف حاليًا. تقدر تشاركه بنفسك: اكتب «اعتمد الرابط».'
     }
     if (!c && s.proposal && unapprovable(s, item.timestamp))
-      return lateNotice('approve', s.proposal.language)
+      return lateNotice('approve', commandLanguage(s, item.text))
     let batch: net.Invitation[]
     if (discount !== undefined) {
       const offer = c?.offers[discount - 1]
@@ -1402,7 +1410,10 @@ export class PilotChat {
     } else if (
       !moot(saved) &&
       !saved.pending.some(
-        (m) => stopAlerts.test(m.text) || clear.test(m.text) || net.leave.test(m.text),
+        (m) =>
+          stopAlerts.test(m.text) ||
+          (clear.test(m.text) && !lateNewRequest(saved, m)) ||
+          net.leave.test(m.text),
       ) &&
       delivery.backoff(saved.outgoing, result.rejected ?? 0, Date.now(), expires)
     ) {
@@ -1460,12 +1471,7 @@ export class PilotChat {
     }
     let text = item.text.trim()
     let reply = ''
-    // «طلب جديد» drops the draft, so a late one must not. A chat wipe is honoured whenever sent.
-    const stale =
-      item.type === 'text' &&
-      !thread.collection &&
-      /^(?:طلب جديد|new request|نئی درخواست|नई रिक्वेस्ट|নতুন অনুরোধ)/iu.test(text) &&
-      predates(thread, item.timestamp)
+    const stale = item.type === 'text' && lateNewRequest(thread, item)
     const next = item.type === 'text' && !stale ? text.match(newRequest)?.[1]?.trim() : undefined
     const reset = item.type === 'text' && !stale && clear.test(text)
     if (next && !reset) text = next
@@ -1490,7 +1496,8 @@ export class PilotChat {
             language === 'ar',
           )
         } else if (stale) {
-          reply = lateNotice('change', language)
+          // A bare command says nothing about the language; words the customer added do
+          reply = lateNotice('change', clear.test(text) ? commandLanguage(thread, text) : language)
         } else if (item.type === 'text' && accounts.privateCommand.test(item.text)) {
           reply = tasks && network ? await this.openAccount(item, text) : 'الدخول غير متاح الآن.'
         } else if (
@@ -1568,7 +1575,7 @@ export class PilotChat {
                 ''
               if (!reply) {
                 if (provider) reply = await this.respondToRequest(current, provider)
-                else if (choice && early) reply = lateNotice('pick', language)
+                else if (choice && early) reply = lateNotice('pick', commandLanguage(current, text))
                 else if (choice) {
                   await this.save(current)
                   reply = choice.text

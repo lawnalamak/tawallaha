@@ -217,16 +217,16 @@ export async function world(
   /**
    * A signed WhatsApp text, exactly as Meta delivers it. `when` is when Meta says it was sent. Left
    * out, it waits until a later second than the sender's last message, as typed messages are, and
-   * never claims a time that has not come yet.
+   * never claims a time that has not come yet. `id` repeats one delivery.
    */
-  const say = async (from: string, text: string, when?: number) => {
+  const say = async (from: string, text: string, when?: number, id?: string) => {
     const next = (Math.floor((clocks.get(from) ?? 0) / 1000) + 1) * 1000
     if (when === undefined && next > Date.now()) await sleep(next - Date.now())
     const at = when ?? Math.max(Date.now(), next)
     clocks.set(from, Math.max(clocks.get(from) ?? 0, at))
     const message = {
       from,
-      id: 'in.' + ++messages,
+      id: id ?? 'in.' + ++messages,
       type: 'text',
       timestamp: String(Math.floor(at / 1000)),
       text: { body: text },

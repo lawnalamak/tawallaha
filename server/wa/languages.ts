@@ -16,6 +16,17 @@ const ar = {
   sources: 'هذي مصادر بحثت فيها، لكن ما قدرت أتأكد من التفاصيل المطلوبة.',
   verify: 'بحسب المصادر المنشورة، والتوفر يحتاج تأكيد',
   unavailable: 'ما قدرت أنفّذ هالخطوة. وش أهم شيء تبيني أساعدك فيه الآن؟',
+  lateClose:
+    'ما أقدر أتأكد إن رسالة الإلغاء أرسلتها بعد طلبك الحالي، فما أغلقته. إذا تبي إغلاقه اكتب «إلغاء الطلب» مرة ثانية.',
+  lateApprove:
+    'ما أقدر أتأكد إن رسالة الاعتماد أرسلتها بعد طلبك الحالي، فما اعتمدت شي. راجع النص واكتب «اعتمد الرابط» من جديد.',
+  lateChange:
+    'ما أقدر أتأكد إن رسالتك أرسلتها بعد طلبك الحالي، فما غيّرت فيه شي. إذا تبي تغيّره أرسلها مرة ثانية.',
+  latePick:
+    'ما أقدر أتأكد إن اختيارك أرسلته بعد طلبك الحالي، فما اعتمدت شي. اكتب «عروضي» واختر من جديد.',
+  lateVoided: 'هذا الطلب أقدم من إلغائك، فما فتحته. إذا تبيه أرسله مرة ثانية.',
+  lateBudget:
+    'ما أقدر أتأكد إن رسالة الميزانية أرسلتها بعد آخر تغيير، فما غيّرت ميزانيتك. إذا تبي تغيّرها أرسلها مرة ثانية.',
 }
 const messages: Record<string, typeof ar> = {
   ar,
@@ -36,6 +47,18 @@ const messages: Record<string, typeof ar> = {
     sources: 'I checked these sources but couldn’t confirm the details.',
     verify: 'From public sources. Please confirm availability.',
     unavailable: 'I couldn’t complete that step. What would you like help with?',
+    lateClose:
+      'I cannot tell that this was sent after your current request, so nothing was cancelled. Send “Cancel request” again.',
+    lateApprove:
+      'I cannot tell that this was sent after your current request, so nothing was approved. Check the text and send “Approve link” again.',
+    lateChange:
+      'I cannot tell that this was sent after your current request, so nothing was changed. Send it again.',
+    latePick:
+      'I cannot tell that this was sent after your current request, so nothing was picked. Type “My quotes” and choose again.',
+    lateVoided:
+      'This request is older than your cancellation, so it was not opened. Send it again if you still want it.',
+    lateBudget:
+      'I cannot tell that this was sent after your latest change, so your budget was not changed. Send it again.',
   },
   ur: {
     hello: 'خوش آمدید',
@@ -54,6 +77,18 @@ const messages: Record<string, typeof ar> = {
     sources: 'یہ ذرائع دیکھے، مگر تفصیلات کی تصدیق نہیں ہو سکی۔',
     verify: 'یہ معلومات عوامی ذرائع سے ہیں۔ دستیابی کی تصدیق کر لیں۔',
     unavailable: 'یہ کام مکمل نہیں ہو سکا۔ آپ کو کس چیز میں مدد چاہیے؟',
+    lateClose:
+      'یقین نہیں کہ یہ پیغام آپ کی موجودہ درخواست کے بعد بھیجا گیا، اس لیے کچھ منسوخ نہیں کیا۔ دوبارہ “Cancel request” بھیجیں۔',
+    lateApprove:
+      'یقین نہیں کہ یہ منظوری آپ کی موجودہ درخواست کے بعد بھیجی گئی، اس لیے کچھ منظور نہیں کیا۔ متن دیکھ کر دوبارہ “Approve link” بھیجیں۔',
+    lateChange:
+      'یقین نہیں کہ یہ پیغام آپ کی موجودہ درخواست کے بعد بھیجا گیا، اس لیے کچھ تبدیل نہیں کیا۔ دوبارہ بھیجیں۔',
+    latePick:
+      'یقین نہیں کہ یہ انتخاب آپ کی موجودہ درخواست کے بعد بھیجا گیا، اس لیے کچھ منتخب نہیں کیا۔ “My quotes” لکھ کر دوبارہ چنیں۔',
+    lateVoided:
+      'یہ درخواست آپ کی منسوخی سے پرانی ہے، اس لیے نہیں کھولی۔ اگر اب بھی چاہیے تو دوبارہ بھیجیں۔',
+    lateBudget:
+      'یقین نہیں کہ یہ پیغام آخری تبدیلی کے بعد بھیجا گیا، اس لیے بجٹ تبدیل نہیں کیا۔ دوبارہ بھیجیں۔',
   },
   hi: {
     hello: 'नमस्ते',
@@ -72,6 +107,15 @@ const messages: Record<string, typeof ar> = {
     sources: 'इन स्रोतों में देखा, लेकिन जानकारी की पुष्टि नहीं हो पाई।',
     verify: 'सार्वजनिक स्रोतों से मिली जानकारी। उपलब्धता की पुष्टि कर लें।',
     unavailable: 'यह काम पूरा नहीं हो पाया। आपको किस चीज़ में मदद चाहिए?',
+    lateClose:
+      'पक्का नहीं कि यह संदेश आपके मौजूदा अनुरोध के बाद भेजा गया, इसलिए कुछ रद्द नहीं किया। “Cancel request” दोबारा भेजें।',
+    lateApprove:
+      'पक्का नहीं कि यह मंज़ूरी आपके मौजूदा अनुरोध के बाद भेजी गई, इसलिए कुछ मंज़ूर नहीं किया। लिखा हुआ जाँचकर “Approve link” दोबारा भेजें।',
+    lateChange: 'पक्का नहीं कि यह संदेश आपके मौजूदा अनुरोध के बाद भेजा गया, इसलिए कुछ नहीं बदला। इसे दोबारा भेजें।',
+    latePick:
+      'पक्का नहीं कि यह चुनाव आपके मौजूदा अनुरोध के बाद भेजा गया, इसलिए कुछ नहीं चुना। “My quotes” लिखकर फिर चुनें।',
+    lateVoided: 'यह अनुरोध आपके रद्द करने से पुराना है, इसलिए नहीं खोला। अब भी चाहिए तो दोबारा भेजें।',
+    lateBudget: 'पक्का नहीं कि यह संदेश आख़िरी बदलाव के बाद भेजा गया, इसलिए बजट नहीं बदला। इसे दोबारा भेजें।',
   },
   bn: {
     hello: 'স্বাগতম',
@@ -90,6 +134,16 @@ const messages: Record<string, typeof ar> = {
     sources: 'এই সূত্রগুলো দেখেছি, তবে তথ্য নিশ্চিত করতে পারিনি।',
     verify: 'প্রকাশ্য সূত্র থেকে পাওয়া তথ্য। প্রাপ্যতা নিশ্চিত করে নিন।',
     unavailable: 'কাজটি সম্পন্ন করতে পারিনি। কী সাহায্য দরকার?',
+    lateClose:
+      'এই বার্তাটি আপনার বর্তমান অনুরোধের পরে পাঠানো কি না নিশ্চিত নই, তাই কিছু বাতিল করিনি। আবার “Cancel request” পাঠান।',
+    lateApprove:
+      'এই অনুমোদন আপনার বর্তমান অনুরোধের পরে পাঠানো কি না নিশ্চিত নই, তাই কিছু অনুমোদন করিনি। লেখাটি দেখে আবার “Approve link” পাঠান।',
+    lateChange:
+      'এই বার্তাটি আপনার বর্তমান অনুরোধের পরে পাঠানো কি না নিশ্চিত নই, তাই কিছু বদলাইনি। আবার পাঠান।',
+    latePick:
+      'এই পছন্দ আপনার বর্তমান অনুরোধের পরে পাঠানো কি না নিশ্চিত নই, তাই কিছু বাছাই করিনি। “My quotes” লিখে আবার বাছুন।',
+    lateVoided: 'এই অনুরোধটি আপনার বাতিলের চেয়ে পুরোনো, তাই খুলিনি। এখনও চাইলে আবার পাঠান।',
+    lateBudget: 'এই বার্তাটি শেষ পরিবর্তনের পরে পাঠানো কি না নিশ্চিত নই, তাই বাজেট বদলাইনি। আবার পাঠান।',
   },
 }
 // Roman Urdu and conversational Hindi share everyday phrasing in Latin script.
@@ -110,6 +164,18 @@ const romanHindustani: typeof ar = {
   sources: 'Yeh links dekhe, lekin details confirm nahi ho sakin.',
   verify: 'Public sources ke mutabiq. Availability confirm kar lein.',
   unavailable: 'Yeh kaam nahi ho saka. Aur kya madad chahiye?',
+  lateClose:
+    'Yeh pakka nahi ke message aap ki maujooda request ke baad bheja gaya, is liye kuch cancel nahi kiya. Dobara “Cancel request” bhejein.',
+  lateApprove:
+    'Yeh pakka nahi ke manzoori aap ki maujooda request ke baad bheji gayi, is liye kuch approve nahi kiya. Text dekh kar dobara “Approve link” bhejein.',
+  lateChange:
+    'Yeh pakka nahi ke message aap ki maujooda request ke baad bheja gaya, is liye kuch nahi badla. Dobara bhejein.',
+  latePick:
+    'Yeh pakka nahi ke choice aap ki maujooda request ke baad bheji gayi, is liye kuch select nahi kiya. “My quotes” likh kar dobara chunein.',
+  lateVoided:
+    'Yeh request aap ke cancel se purani hai, is liye nahi kholi. Ab bhi chahiye to dobara bhejein.',
+  lateBudget:
+    'Yeh pakka nahi ke message aakhri tabdeeli ke baad bheja gaya, is liye budget nahi badla. Dobara bhejein.',
 }
 const romanBangla: typeof ar = {
   hello: 'Shagotom',
@@ -128,6 +194,17 @@ const romanBangla: typeof ar = {
   sources: 'Ei linkgulo dekhechi, kintu tothyo nishchit korte parini.',
   verify: 'Prokashito tothyo onujayi. Pawa jabe ki na nishchit kore nin.',
   unavailable: 'Kajti holo na. Ar ki shahajjo korte pari?',
+  lateClose:
+    'Eta apnar bortoman request-er pore pathano kina nishchit noi, tai kichu cancel korini. Abar “Cancel request” pathan.',
+  lateApprove:
+    'Ei onumodon apnar bortoman request-er pore pathano kina nishchit noi, tai kichu approve korini. Lekha dekhe abar “Approve link” pathan.',
+  lateChange:
+    'Eta apnar bortoman request-er pore pathano kina nishchit noi, tai kichu bodlaini. Abar pathan.',
+  latePick:
+    'Ei bachai apnar bortoman request-er pore pathano kina nishchit noi, tai kichu select korini. “My quotes” likhe abar bachun.',
+  lateVoided: 'Ei request apnar cancel-er cheye purono, tai khulini. Ekhono chaile abar pathan.',
+  lateBudget:
+    'Eta shesh poriborton-er pore pathano kina nishchit noi, tai budget bodlaini. Abar pathan.',
 }
 export function copyFor(language: string) {
   const [base, script] = language.toLowerCase().split('-')

@@ -13,7 +13,7 @@ import {
   type Collection,
   type Offer,
 } from './tasks.js'
-import { languageHint } from './languages.js'
+import { copyFor, languageHint } from './languages.js'
 
 import { budgetIn, currencies, difference, type Budget } from './prices.js'
 const unsafe =
@@ -127,30 +127,23 @@ const command = (text: string) => text.trim().replace(/[.!؟?]+$/u, '')
 export const closesRequest = (text: string) => closing.test(command(text))
 
 const late = {
-  close: [
-    'ما أقدر أتأكد إن رسالة الإلغاء أرسلتها بعد طلبك الحالي، فما أغلقته. إذا تبي إغلاقه اكتب «إلغاء الطلب» مرة ثانية.',
-    'I cannot tell that this was sent after your current request, so nothing was cancelled. Send “Cancel request” again.',
-  ],
-  approve: [
-    'ما أقدر أتأكد إن رسالة الاعتماد أرسلتها بعد طلبك الحالي، فما اعتمدت شي. راجع النص واكتب «اعتمد الرابط» من جديد.',
-    'I cannot tell that this was sent after your current request, so nothing was approved. Check the text and send “Approve link” again.',
-  ],
-  change: [
-    'ما أقدر أتأكد إن رسالتك أرسلتها بعد طلبك الحالي، فما غيّرت فيه شي. إذا تبي تغيّره أرسلها مرة ثانية.',
-    'I cannot tell that this was sent after your current request, so nothing was changed. Send it again.',
-  ],
-  pick: [
-    'ما أقدر أتأكد إن اختيارك أرسلته بعد طلبك الحالي، فما اعتمدت شي. اكتب «عروضي» واختر من جديد.',
-    'I cannot tell that this was sent after your current request, so nothing was picked. Type “My quotes” and choose again.',
-  ],
-  voided: [
-    'هذا الطلب أقدم من إلغائك، فما فتحته. إذا تبيه أرسله مرة ثانية.',
-    'This request is older than your cancellation, so it was not opened. Send it again if you still want it.',
-  ],
-}
+  close: 'lateClose',
+  approve: 'lateApprove',
+  change: 'lateChange',
+  pick: 'latePick',
+  voided: 'lateVoided',
+  budget: 'lateBudget',
+} as const
 /** The reply to a message that is not known to be newer than what it would act on. */
-export const lateNotice = (kind: keyof typeof late, language: string) =>
-  late[kind][language === 'ar' ? 0 : 1]
+export const lateNotice = (kind: keyof typeof late, language: string) => copyFor(language)[late[kind]]
+/**
+ * The language to answer a command in. Commands are Arabic and English words only, so an English
+ * one does not say what the customer speaks: the request's own language does.
+ */
+export function commandLanguage(s: Tasks, text: string) {
+  const hint = languageHint(text)
+  return hint === 'en' ? ((s.collection ?? s.proposal)?.language ?? hint) : hint
+}
 
 /** `stamp` is Meta's time of the message, in seconds. */
 export function quoteCommand(s: Tasks, text: string, now: number, base: string, stamp?: number) {
@@ -167,8 +160,13 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string, 
       return ar
         ? 'كم ميزانيتك وبأي عملة؟ مثل «ميزانيتي ٥٠٠ ريال سعودي».'
         : 'Include the currency, e.g. “Budget 500 SAR”.'
-    if (c) c.budget = b
-    else if (s.proposal) s.proposal.budget = b
+    const record = (c ?? s.proposal)!
+    if (stamp !== undefined) {
+      if (predates(s, stamp) || stamp <= (record.budgetSince ?? 0))
+        return lateNotice('budget', commandLanguage(s, text))
+      record.budgetSince = stamp
+    }
+    record.budget = b
     const line = privateLimit(b, ar)
     return line + '\n' + (c ? compare(c) : m.review + '\n«' + s.proposal!.summary + '»\n' + m.consent)
   }
@@ -226,7 +224,7 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string, 
   }
   if (closing.test(raw)) {
     if (stamp !== undefined) {
-      if (predates(s, stamp)) return lateNotice('close', language)
+      if (predates(s, stamp)) return lateNotice('close', commandLanguage(s, text))
       s.closedThrough = Math.max(s.closedThrough ?? 0, stamp)
     }
     if (!c && !s.proposal) return m.none
@@ -260,7 +258,7 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string, 
     const p = s.proposal
     if (!p || p.until <= now) return m.none
     if (stamp !== undefined && unapprovable(s, stamp))
-      return lateNotice('approve', language) + '\n«' + p.summary + '»'
+      return lateNotice('approve', commandLanguage(s, text)) + '\n«' + p.summary + '»'
     const token = makeToken()
     s.collection = {
       token,
@@ -268,6 +266,7 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string, 
       matches: p.matches,
       summary: p.summary,
       budget: p.budget,
+      budgetSince: p.budgetSince,
       expires: now + linkTtl,
       offers: [],
       language: p.language,
@@ -313,6 +312,8 @@ export function previewQuote(
     if (stamp < (s.closedThrough ?? 0)) return lateNotice('voided', language)
     if (predates(s, stamp)) return lateNotice('change', language)
   }
+  // A budget sent after this message stays, whatever the older message carried
+  const newer = stamp !== undefined && stamp <= (s.proposal?.budgetSince ?? -1) ? s.proposal : undefined
   delete s.proposal
   if (
     !valid(summary, 180) ||
@@ -326,7 +327,8 @@ export function previewQuote(
     summary,
     language,
     until: now + draftTtl,
-    budget,
+    budget: newer ? newer.budget : budget,
+    budgetSince: newer?.budgetSince,
     since: stamp,
     rev: makeToken(),
   }

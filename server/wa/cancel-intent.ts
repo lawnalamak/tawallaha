@@ -4,7 +4,7 @@
  * customer is asked, and only the yes that follows closes the request the question named.
  */
 import { fold } from '../intelligence/quality/target.js'
-import { closesRequest, lateNotice } from './quotes.js'
+import { closesRequest, commandLanguage, lateNotice } from './quotes.js'
 import { minute, openedAt, predates, type CloseAsk, type Tasks } from './tasks.js'
 
 export type Refusal = { kind: 'close' | 'keep' | 'offer' | 'change'; about: string[] }
@@ -174,7 +174,7 @@ export function cancelTalk(
   if (closesRequest(text)) return
   const id = requestId(s)
   if (asked && !asked.done && asked.until > now && !live(asked, stamp, now) && isYes(text))
-    return { answer: lateNotice('close', 'ar') }
+    return { answer: lateNotice('close', commandLanguage(s, text)) }
   if (asked && live(asked, stamp, now)) {
     if (isYes(text)) {
       if (asked.done) return id ? undefined : { answer: copy.closedBefore }
@@ -191,7 +191,7 @@ export function cancelTalk(
   // A word the open request does not use points at something else
   if (!refusal.about.every((w) => head(summary).includes(w))) return
   if (refusal.kind === 'keep') return { answer: copy.kept }
-  if (predates(s, stamp)) return { answer: lateNotice('close', 'ar') }
+  if (predates(s, stamp)) return { answer: lateNotice('close', commandLanguage(s, text)) }
   const stage = s.collection?.appointment?.stage
   if (stage === 'review') return { answer: copy.step }
   s.closeAsk = { request: id, at: now, stamp, until: now + 10 * minute }
