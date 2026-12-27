@@ -76,8 +76,11 @@ export interface InviteDelivery {
   send(message: { email: string; name: string; link: string; expiresAt: number }): Promise<void>
 }
 
-/** What one source holds. `since`: records are complete from this time on (0 for all history). */
-export interface SourceData<T> { rows: T[]; asOf: number; since: number }
+/**
+ * What one source holds. `since`: records are complete from this time on (0 for all history). `partial`: the source
+ * can see only some of its records, so they are listed as that and never counted.
+ */
+export interface SourceData<T> { rows: T[]; asOf: number; since: number; partial?: boolean }
 
 /**
  * Where records come from: the overview counts them, and the record screens list them. Each source is optional and

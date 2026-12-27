@@ -166,3 +166,18 @@ test('a source with few fields: the rest reads as unknown, and what cannot be fi
   await expect(total(page)).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test('a partial reading is listed as that, and never given as a total', async ({ page }) => {
+  await sources(page, { partners: 'partial' })
+  await signIn(page, 'part')
+  const card = page.locator('.kpi').filter({ has: page.getByText('عدد الشركاء', { exact: true }) })
+  await expect(card.locator('strong')).toHaveText('قراءة جزئية: لا إجمالي')
+  // What was read can still be opened and listed.
+  await page.locator('a.kpi').filter({ has: page.getByText('عدد الشركاء', { exact: true }) }).click()
+  await expect(rows(page)).toHaveCount(5)
+  await expect(page.getByTestId('partial')).toBeVisible()
+  await expect(total(page)).toHaveText('5 معروضة من قراءة جزئية')
+  await expect(page.getByTestId('covered-since')).toHaveCount(0)
+  await page.setViewportSize({ width: 412, height: 915 })
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
+})

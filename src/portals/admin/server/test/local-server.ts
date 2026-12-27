@@ -30,7 +30,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -56,6 +56,8 @@ const many: OverviewSources = {
     asOf: Date.now(), since: Date.now() - 86_400_000,
   }),
 }
+/** A source that can read only some of its records, as the partner directory does. */
+const partial: OverviewSources = { partners: async () => ({ ...(await good.partners!()), partial: true }) }
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
@@ -103,7 +105,7 @@ async function control(path: string, body: Record<string, string>) {
     sources = { ...good }
     for (const [name, mode] of Object.entries(body) as [keyof OverviewSources, string][]) {
       if (mode === 'absent') delete sources[name]
-      else sources[name] = ({ empty, sparse, many, broken: undefined }[mode as 'empty']?.[name] ?? broken) as never
+      else sources[name] = ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name] ?? broken) as never
     }
   }
   if (path === '/__test__/expire')

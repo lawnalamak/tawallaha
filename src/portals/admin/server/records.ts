@@ -128,6 +128,12 @@ export function publishRows(resource: RecordList, records: readonly unknown[], p
   return rows
 }
 
+/** Whether the source says it read only a part. Anything but a yes or no would leave that unknown. */
+export function isPartial(data: SourceData<unknown>) {
+  if (data.partial !== undefined && typeof data.partial !== 'boolean') bad()
+  return data.partial === true
+}
+
 /** `not_connected` without a source; `unavailable` when it fails, is late or sends something else than agreed. */
 async function read(options: AdminServerOptions, resource: RecordList, permissions: readonly Permission[]) {
   const source = options.sources?.[resource] as (() => Promise<SourceData<unknown>>) | undefined
@@ -135,7 +141,7 @@ async function read(options: AdminServerOptions, resource: RecordList, permissio
   try {
     const data = await within(source, options.sourceTimeoutMs)
     if (!Array.isArray(data?.rows) || !Number.isFinite(data.asOf) || !Number.isFinite(data.since)) bad()
-    return { rows: publishRows(resource, data.rows, permissions), asOf: data.asOf, since: data.since }
+    return { rows: publishRows(resource, data.rows, permissions), asOf: data.asOf, since: data.since, partial: isPartial(data) }
   } catch (error) {
     options.onError?.(error)
     throw new ApiError('unavailable')
@@ -146,13 +152,16 @@ export async function listRecords(
   options: AdminServerOptions, permissions: readonly Permission[], resource: RecordList, body: Record<string, unknown>,
 ): Promise<Page<object>> {
   const query = readQuery(body)
-  const { rows, asOf, since } = await read(options, resource, permissions)
+  const { rows, asOf, since, partial } = await read(options, resource, permissions)
   const shown = rows.map((row) => derive(resource, row as Record<string, unknown>))
   answerable(resource, shown, query, permissions)
   const fields = [...new Set(shown.flatMap((row) => Object.keys(row)))]
   const timeField = query.from === undefined && query.to === undefined ? query.timeField : (query.timeField ?? 'createdAt')
-  const counts = resource === 'requests' ? statusCounts(shown) : undefined
-  return { ...runQuery<object>(shown, { ...query, timeField }, ROWS[resource].search), asOf, since, fields, ...(counts && { counts }) }
+  const counts = resource === 'requests' && !partial ? statusCounts(shown) : undefined
+  return {
+    ...runQuery<object>(shown, { ...query, timeField }, ROWS[resource].search), asOf, since, fields,
+    ...(counts && { counts }), ...(partial && { partial }),
+  }
 }
 
 const EXTRAS: { [K in keyof Required<RequestExtras>]: Record<string, Field> } = {

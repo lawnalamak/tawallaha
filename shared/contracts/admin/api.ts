@@ -33,6 +33,8 @@ export interface Page<T> {
   rows: T[]; total: number; page: number; pageSize: number
   /** Set for records read from a source: when it was right, and from when it is complete (0: all history). */
   asOf?: number; since?: number
+  /** The source can see only some of its records: `total` counts what it saw, not what there is. */
+  partial?: boolean
   /** The fields at least one record has, so a screen never offers to filter on what nothing provides. */
   fields?: string[]
   /** Requests only: records in each status, whatever is filtered or paged. */

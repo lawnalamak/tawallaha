@@ -30,14 +30,17 @@ export interface SourceRows {
 export const OVERVIEW_SOURCES = ['requests', 'users', 'partners', 'ratings', 'costs'] as const
 export type OverviewSource = (typeof OVERVIEW_SOURCES)[number]
 
-/** `since`: records are complete from this time (0 = all); still-open ones are included however old. */
+/**
+ * `since`: records are complete from this time (0 = all); still-open ones are included however old. `partial`: only
+ * some of the records could be read, so nothing is counted from them.
+ */
 export type SourceState<T> =
-  | { state: 'ok'; rows: readonly T[]; asOf: number; since: number }
+  | { state: 'ok'; rows: readonly T[]; asOf: number; since: number; partial?: boolean }
   | { state: 'forbidden' | 'not_connected' | 'failed' }
 export type OverviewInput = { [K in OverviewSource]: SourceState<SourceRows[K]> }
 
 /** Why there is no figure. None of these is a zero. `not_provided`: the source lacks a field the figure needs. */
-export type Gap = 'forbidden' | 'not_connected' | 'failed' | 'uncovered' | 'empty' | 'not_provided'
+export type Gap = 'forbidden' | 'not_connected' | 'failed' | 'partial' | 'uncovered' | 'empty' | 'not_provided'
 /** `value: null` = nothing to average. `previous: null` = nothing to compare with. */
 export type Figure = { state: 'ok'; value: number | null; previous: number | null } | { state: Gap }
 export type FigureKey =
@@ -113,6 +116,7 @@ const mean = (values: number[]) => (values.length ? sum(values) / values.length 
 
 function gap(source: SourceState<unknown>, from = Infinity): Gap | undefined {
   if (source.state !== 'ok') return source.state
+  if (source.partial) return 'partial'
   if (source.since > from) return 'uncovered'
   return source.rows.length ? undefined : 'empty'
 }
@@ -205,7 +209,7 @@ export function buildOverview(
 
 /** Short periods are drawn over the last 14 days. Days before the source starts are left out, not drawn as empty. */
 function daily(source: SourceState<SourceRows['requests']>, period: Range, now: number, offset: number): Overview['daily'] {
-  if (source.state !== 'ok' || !source.rows.length) return { state: gap(source)! }
+  if (source.state !== 'ok' || source.partial || !source.rows.length) return { state: gap(source)! }
   if (!source.rows.every((r) => has(r.createdAt))) return { state: 'not_provided' }
   const wanted = period.to - period.from < 14 * DAY ? { from: startOfDay(now, offset) - 13 * DAY, to: now + 1 } : period
   // The first day the source holds from its very beginning.

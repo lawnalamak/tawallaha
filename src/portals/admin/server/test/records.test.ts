@@ -275,3 +275,19 @@ test('a person\'s name never leaves, and a partner\'s only when the source says 
   // A hidden name is not there to be searched or guessed at.
   for (const resource of ['users', 'partners']) assert.equal((await owner.post(`/list/${resource}`, { q: 'Fixture' })).body.total, 0, resource)
 })
+
+test('a source that reads only part of its records says so on the list, and gives no count by status', async () => {
+  const part = <T>(rows: T[]) => async () => ({ rows, asOf: NOW, since: NOW, partial: true })
+  const h = await setup({ requests: part([{ id: 'rq_1', status: 'new' as const }]), partners: part([{ id: 'pt_1' }]), users: answer([{ id: 'us_1' }]) })
+  const owner = await h.as('owner')
+  const partners = (await owner.post('/list/partners')).body
+  assert.deepEqual([partners.partial, partners.total], [true, 1])
+  const requests = (await owner.post('/list/requests')).body
+  assert.deepEqual([requests.partial, requests.counts], [true, undefined])
+  assert.equal((await owner.post('/list/users')).body.partial, undefined)
+})
+
+test('a partial mark that is not a yes or no rejects the source', async () => {
+  const h = await setup({ partners: async () => ({ rows: [{ id: 'pt_1' }], asOf: NOW, since: 0, partial: 'no' as never }) })
+  assert.equal((await (await h.as('owner')).post('/list/partners')).status, 503)
+})

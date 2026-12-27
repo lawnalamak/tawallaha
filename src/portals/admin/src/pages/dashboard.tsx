@@ -38,6 +38,7 @@ function OverviewDashboard() {
     failed: L('المصدر غير متاح', 'Source unavailable'),
     uncovered: L('خارج تغطية المصدر', 'Before source coverage'),
     not_provided: L('المصدر لا يوفر هذا الحقل', 'The source lacks this field'),
+    partial: L('قراءة جزئية: لا إجمالي', 'Partial reading: no total'),
     empty: L('لا توجد بيانات', 'No data'),
   }
   const names: Record<OverviewSource, string> = { requests: L('الطلبات', 'Requests'), users: L('المستخدمون', 'Users'), partners: L('الشركاء', 'Partners'), ratings: L('التقييمات', 'Ratings'), costs: L('التكاليف', 'Costs') }
@@ -134,7 +135,9 @@ function OverviewDashboard() {
                       const figure = o.figures[k.figure]
                       const delta = figure.state === 'ok' ? growth(figure.value, figure.previous) : null
                       const blocked = o.links[k.target] === 'open' ? undefined : closed[o.links[k.target] as keyof typeof closed]
-                      const link = figure.state === 'ok' ? allowed(k.target, k.link) : undefined
+                      // A part of the partners can still be listed, only not counted; the card's filtered view cannot.
+                      const listable = figure.state === 'ok' || (figure.state === 'partial' && k.figure === 'partners')
+                      const link = listable ? allowed(k.target, k.link) : undefined
                       const Box = link ? 'a' : 'div'
                       return (
                         <Box className="kpi" key={k.label} href={link}>

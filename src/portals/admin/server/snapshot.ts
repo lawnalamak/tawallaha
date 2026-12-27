@@ -7,7 +7,7 @@ import {
   type Overview, type OverviewInput, type OverviewQuery, type OverviewSource, type Permission, type SourceState,
 } from '../../../../shared/contracts/admin/index.js'
 import type { AdminServerOptions, OverviewSources, SourceData } from './ports.js'
-import { publishRows, RECORD_LISTS, type RecordList } from './records.js'
+import { isPartial, publishRows, RECORD_LISTS, type RecordList } from './records.js'
 import { within } from './source.js'
 
 /** Absent is allowed, and reported by the figure that needed it. Present and of the wrong type is a failure. */
@@ -62,7 +62,7 @@ export async function overview(
     try {
       const data = await within(source, options.sourceTimeoutMs)
       const { rows, asOf, since } = checked(data, plan, options.basis)
-      return { state: 'ok', rows, asOf, since }
+      return { state: 'ok', rows, asOf, since, partial: isPartial(data) }
     } catch (error) {
       options.onError?.(error)
       return { state: 'failed' }

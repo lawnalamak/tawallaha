@@ -246,3 +246,20 @@ test('the demo console and the server count the same records the same way', asyn
     assert.equal(value(server, 'newUsers').value, (await demo.list('users', shown.period)).total, preset)
   }
 })
+
+test('a source that reads only part of its records gives no figure: a count of the part is not the count', async () => {
+  const part = <T>(rows: T[]) => async () => ({ rows, asOf: utc(1, 1, 8), since: 0, partial: true })
+  for (const partners of [fakeRecords(0).partners, []]) {
+    const o = await (await setup({ ...dated(), partners: part(partners) })).read('owner')
+    for (const key of ['partners', 'availablePartners'] as const) assert.deepEqual(o.figures[key], { state: 'partial' }, `${key} of ${partners.length}`)
+    assert.equal(o.figures.open.state, 'ok')
+    assert.deepEqual(o.down, [])
+  }
+  const o = await (await setup({ requests: part(fakeRecords(utc(1, 1, 8)).requests) })).read('owner')
+  assert.deepEqual([o.figures.requests, o.daily, o.statusMix], [{ state: 'partial' }, { state: 'partial' }, { state: 'partial' }])
+})
+
+test('a partial mark that is not a yes or no fails the source', async () => {
+  const h = await setup({ partners: async () => ({ rows: [], asOf: 1, since: 0, partial: 1 as never }) })
+  assert.deepEqual((await h.read('owner')).figures.partners, { state: 'failed' })
+})

@@ -103,7 +103,12 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
           {L('الفترة', 'Period')}: {when(Number(params.from))} — {when(Number(params.to))}
         </p>
       )}
-      {!!since && (query.from === undefined || query.from < since) && (
+      {state.data?.partial && (
+        <p className="callout" data-testid="partial">
+          {L('قراءة جزئية: المعروض ما أمكن المصدر قراءته فقط، وليس كل السجلات.', 'Partial reading: these are only the records the source could read, not all of them.')}
+        </p>
+      )}
+      {!!since && !state.data?.partial && (query.from === undefined || query.from < since) && (
         <p className="muted small" data-testid="covered-since">
           {L('سجل المصدر يبدأ من', 'The source\'s records begin')} {when(since)}؛ {L('ما قبله غير متاح هنا.', 'nothing earlier is here.')}
         </p>
@@ -144,7 +149,7 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
             {page.total === 0 && <div className="empty">{L('لا توجد سجلات مطابقة', 'No matching records')}</div>}
             <div className="row between pager">
               <span className="muted" data-testid="total">
-                {num(page.total)} {L('سجل', 'records')}
+                {num(page.total)} {page.partial ? L('معروضة من قراءة جزئية', 'shown from a partial reading') : L('سجل', 'records')}
               </span>
               <div className="row">
                 <button disabled={page.page <= 1} onClick={() => go({ page: String(page.page - 1) })}>{L('السابق', 'Previous')}</button>
