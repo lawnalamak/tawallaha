@@ -1,14 +1,27 @@
 /**
- * The reader Worker of the partner directory, deployed from ../wrangler.admin-read.jsonc. It is apart from the
- * console's Worker on purpose: its binding reaches every chat object of the WhatsApp Worker, so it is held by code
- * that answers one question, and by nothing that faces the internet.
+ * The console's private reader Worker, deployed from ../wrangler.admin-read.jsonc. It is apart from the console's
+ * Worker on purpose: its binding reaches every chat object of the WhatsApp Worker, so it is held by code that asks
+ * one question of one of them, and by nothing that faces the internet.
+ *
+ * It also holds the summary index of requests and people (record-index.ts). `AdminRead` only reads, `AdminEvents`
+ * only takes a producer's events, and neither has an address.
  */
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { directoryReader, type ReadDirectory } from './directory-read.js'
+import { recordIndex, type IndexStorage } from './record-index.js'
 
+interface Fetcher {
+  fetch(request: Request): Promise<Response>
+}
+interface Namespace {
+  idFromName(name: string): unknown
+  get(id: unknown): Fetcher
+}
 interface Env {
   /** `PilotChat` of the WhatsApp Worker, bound across scripts. */
-  CHATS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } }
+  CHATS: Namespace
+  /** `AdminIndex` below. */
+  ADMIN_INDEX: Namespace
   WABA_ID: string
   PHONE_ID: string
 }
@@ -27,10 +40,40 @@ const read: ReadDirectory<Env> = async (env, command) => {
 
 const reader = directoryReader(read)
 
+/** One object holds the whole index, so a list is one consistent reading. */
+export class AdminIndex {
+  private readonly index: ReturnType<typeof recordIndex>
+  constructor(state: { storage: IndexStorage }) {
+    this.index = recordIndex(state.storage)
+  }
+  fetch(request: Request) {
+    return request.method === 'POST' ? this.index.events(request) : this.index.read(request)
+  }
+}
+
+const none = () => new Response(null, { status: 404 })
+
+async function indexed(env: Env, request: Request) {
+  try {
+    return await env.ADMIN_INDEX.get(env.ADMIN_INDEX.idFromName('summaries/v1')).fetch(request)
+  } catch {
+    return new Response(null, { status: 503 })
+  }
+}
+
 export class AdminRead extends WorkerEntrypoint<Env> {
   fetch(request: Request) {
+    const path = new URL(request.url).pathname
+    // Nothing but a GET goes on to the index, so this door cannot write to it.
+    if (request.method === 'GET' && (path === '/v1/requests' || path === '/v1/users')) return indexed(this.env, request)
     return reader.fetch(request, this.env)
   }
 }
 
-export default { fetch: () => new Response(null, { status: 404 }) }
+export class AdminEvents extends WorkerEntrypoint<Env> {
+  async fetch(request: Request) {
+    return request.method === 'POST' ? indexed(this.env, request) : none()
+  }
+}
+
+export default { fetch: none }

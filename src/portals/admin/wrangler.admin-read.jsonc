@@ -1,7 +1,8 @@
-// The private reader of the partner directory. It has no address of its own: only a Worker bound to its
-// `AdminRead` entrypoint reaches it. Deploy it in the Cloudflare account that runs the WhatsApp Worker, then see
-// docs/portals/admin/READ_BINDING.md for the lines the console needs. WABA_ID and PHONE_ID must equal that
-// Worker's: they name the directory.
+// The console's private reader: the partner directory, and the summary index of requests and people. It has no
+// address of its own: only a Worker bound to its `AdminRead` (read) or `AdminEvents` (write) entrypoint reaches it.
+// Deploy it in the Cloudflare account that runs the WhatsApp Worker, then see docs/portals/admin/READ_BINDING.md and
+// EVENTS.md. WABA_ID and PHONE_ID must equal that Worker's: they name the directory.
+// The first deployment creates the storage of the index (`AdminIndex`).
 {
   "name": "tawallaha-admin-read",
   "main": "server/directory-worker.ts",
@@ -10,6 +11,12 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": false },
-  "durable_objects": { "bindings": [{ "name": "CHATS", "class_name": "PilotChat", "script_name": "tawallaha-wa-pilot" }] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHATS", "class_name": "PilotChat", "script_name": "tawallaha-wa-pilot" },
+      { "name": "ADMIN_INDEX", "class_name": "AdminIndex" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AdminIndex"] }],
   "vars": { "WABA_ID": "1192964773235934", "PHONE_ID": "1593082493881201" }
 }

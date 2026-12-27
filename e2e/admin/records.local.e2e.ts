@@ -181,3 +181,14 @@ test('a partial reading is listed as that, and never given as a total', async ({
   await page.setViewportSize({ width: 412, height: 915 })
   expect(await overflow(page)).toBeLessThanOrEqual(1)
 })
+
+test('a source nothing has fed yet is shown as not connected, never as an empty list or a zero', async ({ page }) => {
+  await sources(page, { requests: 'silent' })
+  await signIn(page, 'silent')
+  await page.goto('/admin/#/requests')
+  await expect(alert(page)).toContainText('مصدرها غير مربوط')
+  await expect(rows(page)).toHaveCount(0)
+  await expect(page.getByTestId('total')).toHaveCount(0)
+  await page.goto('/admin/#/')
+  await expect(page.locator('.content')).toContainText('المصدر غير مربوط')
+})

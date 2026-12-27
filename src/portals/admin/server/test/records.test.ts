@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Overview, Role, Session } from '../../../../../shared/contracts/admin/index.js'
+import { ApiError, type Overview, type Role, type Session } from '../../../../../shared/contracts/admin/index.js'
 import type { Sources } from '../ports.js'
 import { PRIVATE_TEXT } from './fake-data.js'
 import { harness, MINUTE } from './harness.js'
@@ -290,4 +290,18 @@ test('a source that reads only part of its records says so on the list, and give
 test('a partial mark that is not a yes or no rejects the source', async () => {
   const h = await setup({ partners: async () => ({ rows: [{ id: 'pt_1' }], asOf: NOW, since: 0, partial: 'no' as never }) })
   assert.equal((await (await h.as('owner')).post('/list/partners')).status, 503)
+})
+
+test('a source with no producer yet reads as not connected on the list, the request and the overview', async () => {
+  const silent = async () => { throw new ApiError('not_connected') }
+  const h = await setup({ requests: silent, users: answer([{ id: 'us_1' }]) })
+  const owner = await h.as('owner')
+  for (const [path, body] of [['/list/requests', {}], ['/requests/rq_1', undefined]] as const) {
+    const reply = body ? await owner.post(path, body) : await owner.get(path)
+    assert.deepEqual([reply.status, reply.body], [503, { error: 'not_connected' }], path)
+  }
+  const overview = (await owner.get('/snapshot')).body as Overview
+  assert.deepEqual(overview.figures.requests, { state: 'not_connected' })
+  assert.ok(overview.down.some((d) => d.source === 'requests' && d.reason === 'not_connected'))
+  assert.ok(!overview.down.some((d) => d.source === 'users'))
 })

@@ -79,3 +79,9 @@
 - `partial` في عقد المصدر: قائمة موسومة، ولا أعداد في الرئيسية.
 - `ops/admin/verify-directory.mjs`: من البوابة حتى كود الدليل، ويقرأ فرع `intelligence-engine` دون تعديله.
 - لم يُعدَّل واتساب ولا `wrangler.admin.jsonc`، ولم يُنشر شيء ولم ينشأ مفتاح.
+
+### TA-ADMIN-14
+- فهرس ملخّصات (`server/record-index.ts`) في Durable Object داخل `tawallaha-admin-read`، بمدخلين منفصلين للقراءة والأحداث (`server/directory-worker.ts`).
+- عقد الأحداث (`shared/contracts/admin/events.ts`، `EVENTS.md`).
+- `501` من المصدر = «غير مربوط» لا «متعطل» ولا صفر.
+- لم يُعدَّل واتساب ولا ملفات خارج مجلدات الإدارة الأربعة، ولم يُنشر شيء ولم ينشأ مفتاح ولا تخزين.

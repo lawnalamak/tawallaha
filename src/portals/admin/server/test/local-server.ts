@@ -13,6 +13,7 @@ import type { Role } from '../../../../../shared/contracts/admin/index.js'
 import { createAdminHandler } from '../handler.js'
 import host from '../host.js'
 import { createOwnerInvite } from '../invites.js'
+import { ApiError } from '../../../../../shared/contracts/admin/index.js'
 import { createMemoryStore } from '../memory-store.js'
 import type { AdminServerOptions, OverviewSources } from '../ports.js'
 import { createNodeVerifier } from '../verifier.js'
@@ -30,7 +31,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -43,6 +44,8 @@ await store.transaction(async (tx) => {
 const good = fakeSources(Date.now)
 const empty = fakeSources(Date.now, { empty: true })
 const broken = async () => { throw new Error('fixture failure') }
+/** A source nothing has fed yet, as the summary index is before its producer starts. */
+const silent = async () => { throw new ApiError('not_connected') }
 const answer = <T>(rows: T[]) => async () => ({ rows, asOf: Date.now(), since: 0 })
 /** Records with nothing but what a row cannot exist without, as a thin source would send them. */
 const sparse: OverviewSources = {
@@ -105,7 +108,7 @@ async function control(path: string, body: Record<string, string>) {
     sources = { ...good }
     for (const [name, mode] of Object.entries(body) as [keyof OverviewSources, string][]) {
       if (mode === 'absent') delete sources[name]
-      else sources[name] = ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name] ?? broken) as never
+      else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name] ?? broken)) as never
     }
   }
   if (path === '/__test__/expire')

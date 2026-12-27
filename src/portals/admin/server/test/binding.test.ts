@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { ApiError } from '../../../../../shared/contracts/admin/index.js'
 import { bindingSources } from '../binding.js'
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -84,4 +85,10 @@ test('a silent source is given up on and its call aborted', async () => {
   await assert.rejects(bindingSources(silent, ALL, { timeoutMs: 20 }).requests!())
   clearTimeout(hold)
   assert.equal(signal?.aborted, true)
+})
+
+test('a source that answers 501 has no producer yet: not connected, rather than failed', async () => {
+  const sources = bindingSources(binding(() => json({}, { status: 501 })), ALL)
+  await assert.rejects(sources.requests!(), (error: unknown) => error instanceof ApiError && error.code === 'not_connected')
+  await assert.rejects(bindingSources(binding(() => json({}, { status: 503 })), ALL).requests!(), (error: unknown) => !(error instanceof ApiError))
 })

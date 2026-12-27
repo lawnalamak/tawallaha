@@ -4,6 +4,7 @@
  * Read only: a bare GET of four fixed paths, carrying nothing of the person who asked. This file only checks that
  * the answer is a JSON document of a bearable size; records.ts and snapshot.ts check every record in it.
  */
+import { ApiError } from '../../../../shared/contracts/admin/index.js'
 import type { Sources } from './ports.js'
 
 export const SERVED = ['requests', 'users', 'partners', 'requestDetail'] as const
@@ -38,7 +39,8 @@ async function bounded(response: Response, maxBytes: number): Promise<string> {
 
 /**
  * The sources this deployment has: those named in `served` (comma separated), and none without a binding.
- * A source that is not named stays `not_connected`; one that is named and cannot answer is `unavailable`.
+ * A source that is not named stays `not_connected`, as does a named one that answers 501; one that is named and
+ * cannot answer is `unavailable`.
  */
 export function bindingSources(
   binding: ReadBinding | undefined, served = '', { maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS } = {},
@@ -48,6 +50,11 @@ export function bindingSources(
     const response = await binding!.fetch(new Request(BASE + path, {
       headers: { accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
     }))
+    // The reader answers this while nothing has ever fed what was asked for.
+    if (response.status === 501) {
+      await response.body?.cancel()
+      throw new ApiError('not_connected')
+    }
     if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('application/json')) {
       await response.body?.cancel()
       throw new Error('read source refused')

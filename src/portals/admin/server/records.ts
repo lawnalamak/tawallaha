@@ -12,7 +12,7 @@ import { runQuery, statusCounts } from '../src/api/query.js'
 import { readQuery } from './lists.js'
 import type { AdminServerOptions, SourceData } from './ports.js'
 import { maskPhone, opaque, scrub } from './redact.js'
-import { within } from './source.js'
+import { isNotConnected, within } from './source.js'
 
 export const RECORD_LISTS = ['requests', 'users', 'partners'] as const
 export type RecordList = (typeof RECORD_LISTS)[number]
@@ -143,6 +143,7 @@ async function read(options: AdminServerOptions, resource: RecordList, permissio
     if (!Array.isArray(data?.rows) || !Number.isFinite(data.asOf) || !Number.isFinite(data.since)) bad()
     return { rows: publishRows(resource, data.rows, permissions), asOf: data.asOf, since: data.since, partial: isPartial(data) }
   } catch (error) {
+    if (isNotConnected(error)) throw error
     options.onError?.(error)
     throw new ApiError('unavailable')
   }

@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/contracts/admin/index.js'
 import type { AdminServerOptions, OverviewSources, SourceData } from './ports.js'
 import { isPartial, publishRows, RECORD_LISTS, type RecordList } from './records.js'
-import { within } from './source.js'
+import { isNotConnected, within } from './source.js'
 
 /** Absent is allowed, and reported by the figure that needed it. Present and of the wrong type is a failure. */
 const maybe = (check: (value: unknown) => boolean) => (value: unknown) => value === undefined || value === null || check(value)
@@ -64,6 +64,7 @@ export async function overview(
       const { rows, asOf, since } = checked(data, plan, options.basis)
       return { state: 'ok', rows, asOf, since, partial: isPartial(data) }
     } catch (error) {
+      if (isNotConnected(error)) return { state: 'not_connected' }
       options.onError?.(error)
       return { state: 'failed' }
     }
