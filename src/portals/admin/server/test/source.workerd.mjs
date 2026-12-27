@@ -4,14 +4,18 @@
 // and Meta are faked; the customer, the partner and the messages are invented and nothing leaves.
 //
 //   node src/portals/admin/server/test/source.workerd.mjs <intelligence-engine checkout>
-//        [--tools <folder>] [--console <the console's wrangler file>] [--stand-in]
+//        [--tools <folder>] [--reader <the reader's wrangler file>] [--stand-in]
+//
+// The settings the three Workers are deployed with are judged apart, by staging-check.mjs, which also runs this.
 //
 // Exit 0: the checkout's own producer reached the console. 2: it cannot yet (the reason is printed). 1: a fault.
 // `--stand-in` puts a producer of this file's around the real `PilotChat`, to run the rest before theirs exists; it
 // is no substitute for theirs, and the run says so.
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   assertNothingShown, consoleWorkers, jsonc, noNetwork, numbers, QUEUE, server, signedIn, toolsIn,
@@ -19,37 +23,42 @@ import {
 
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
-  options: { tools: { type: 'string' }, console: { type: 'string' }, 'stand-in': { type: 'boolean' } },
+  options: { tools: { type: 'string' }, reader: { type: 'string' }, 'stand-in': { type: 'boolean' } },
 })
-assert.ok(positionals[0], 'usage: source.workerd.mjs <intelligence-engine checkout> [--tools …] [--console …] [--stand-in]')
+assert.ok(positionals[0], 'usage: source.workerd.mjs <intelligence-engine checkout> [--tools …] [--reader …] [--stand-in]')
 const whatsapp = resolve(positionals[0])
 const tools = toolsIn(options.tools)
 const theirs = await jsonc(whatsapp + '/wrangler.tawallaha.jsonc')
-const mine = await jsonc(server + '../wrangler.admin-read.jsonc')
+const mine = await jsonc(options.reader ? resolve(options.reader) : server + '../wrangler.admin-read.events.jsonc')
 const chats = mine.durable_objects.bindings.find((b) => b.name === 'CHATS')
 const blocked = []
 
-// What the two sides must agree on before anything else is worth running.
-assert.equal(chats.script_name, theirs.name, 'the reader binds another Worker')
-assert.deepEqual(mine.vars, { WABA_ID: theirs.vars.WABA_ID, PHONE_ID: theirs.vars.PHONE_ID })
-
-if (options.console) {
-  // Workers on this machine have no accounts, so this can only be read from the files that deploy them.
-  const site = await jsonc(resolve(options.console))
-  if (site.account_id && theirs.account_id && site.account_id !== theirs.account_id)
-    blocked.push(
-      `the console deploys to account ${site.account_id} and the WhatsApp Worker to ${theirs.account_id}: ` +
-      'private bindings do not cross accounts',
-    )
-  if (!site.services?.some((s) => s.binding === 'ADMIN_SOURCE' && s.service === mine.name && s.entrypoint === 'AdminRead'))
-    blocked.push(`${options.console} has no ADMIN_SOURCE binding to ${mine.name} (AdminRead)`)
+// A reader of the partner directory must name the same Worker and number; the event source's own reader names neither.
+if (chats) {
+  assert.equal(chats.script_name, theirs.name, 'the reader binds another Worker')
+  assert.deepEqual(mine.vars, { WABA_ID: theirs.vars.WABA_ID, PHONE_ID: theirs.vars.PHONE_ID })
 }
 
-const declared = theirs.services?.find((s) => s.binding === 'ADMIN_EVENTS')
-if (declared) assert.deepEqual([declared.service, declared.entrypoint], [mine.name, 'AdminEvents'], 'ADMIN_EVENTS leads elsewhere')
-else blocked.push('NOT BUILT: the checkout declares no ADMIN_EVENTS binding, so it has no event producer')
+/** A producer is code that uses the binding, not a mention of it in a comment or a test. */
+async function uses(folder) {
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name)
+    if (entry.isDirectory() ? await uses(path)
+      : /(?<!\.test)\.[cm]?[jt]s$/.test(entry.name) &&
+        /\bADMIN_EVENTS\b/.test((await readFile(path, 'utf8')).replace(/\/\*[\s\S]*?\*\/|(?<![:'"`])\/\/.*$/gm, '')))
+      return true
+  }
+  return false
+}
+const built = await uses(whatsapp + '/server')
+const staging = existsSync(whatsapp + '/wrangler.tawallaha-stage.jsonc') ? await jsonc(whatsapp + '/wrangler.tawallaha-stage.jsonc') : {}
+const declared = [theirs, staging].flatMap((file) => file.services ?? []).filter((s) => s.binding === 'ADMIN_EVENTS')
+for (const { service, entrypoint } of declared)
+  assert.deepEqual([service, entrypoint], [mine.name, 'AdminEvents'], 'ADMIN_EVENTS leads elsewhere')
+if (!built) blocked.push('NOT BUILT: no code of the checkout uses ADMIN_EVENTS, so it has no event producer')
+else if (!declared.length) blocked.push('no wrangler file of theirs declares ADMIN_EVENTS: the binding in this run is the test\'s')
 const standIn = options['stand-in']
-if (standIn) assert.ok(!declared, 'the checkout has its own producer: run without --stand-in')
+if (standIn) assert.ok(!built, 'the checkout has its own producer: run without --stand-in')
 
 /**
  * The stand-in. It reads what the real object stored and says it in the contract's words: one person per
@@ -164,7 +173,7 @@ async function outside(request) {
   return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] })
 }
 
-const { workers, owner } = await consoleWorkers(tools, { reader: mine.name, serves: 'requests,users,requestDetail' })
+const { workers, owner } = await consoleWorkers(tools, { reader: mine.name, serves: SERVED.join() })
 const mf = new tools.Miniflare({
   workers: [
     ...workers,
@@ -172,16 +181,16 @@ const mf = new tools.Miniflare({
       name: mine.name, modules: true, script: readerScript, compatibilityDate: mine.compatibility_date,
       compatibilityFlags: mine.compatibility_flags, outboundService: noNetwork,
       durableObjects: {
-        [chats.name]: { className: chats.class_name, scriptName: chats.script_name, useSQLite: true },
+        ...(chats && { [chats.name]: { className: chats.class_name, scriptName: chats.script_name, useSQLite: true } }),
         ADMIN_INDEX: { className: 'AdminIndex', useSQLite: true },
       },
-      bindings: mine.vars,
+      bindings: mine.vars ?? {},
     },
     {
       name: theirs.name, modules: true, script: whatsappScript, compatibilityDate: theirs.compatibility_date,
-      outboundService: outside, durableObjects: { [chats.name]: { className: chats.class_name, useSQLite: true } },
-      // Their own declaration when they have one; the contract's, for the stand-in.
-      serviceBindings: declared || standIn ? { ADMIN_EVENTS: { name: mine.name, entrypoint: 'AdminEvents' } } : {},
+      outboundService: outside, durableObjects: { CHATS: { className: 'PilotChat', useSQLite: true } },
+      // As the contract declares it, for their producer or for the stand-in.
+      serviceBindings: built || standIn ? { ADMIN_EVENTS: { name: mine.name, entrypoint: 'AdminEvents' } } : {},
       bindings: settings,
     },
   ],
@@ -227,7 +236,7 @@ try {
   console.log('PASS a customer asked and approved through the signed webhook: WhatsApp now holds a real request')
   secrets.push(stored.id, stored.thread.collection.token, ...stored.thread.collection.invites.flatMap((i) => [i.id, i.key, i.provider]))
 
-  if (!declared && !standIn) {
+  if (!built && !standIn) {
     await assertNothingShown(api, 'not_connected', 'rq_' + 'a'.repeat(24), SERVED)
     console.log('PASS with that request there and no producer, the console says not connected and shows no number')
   } else {
@@ -266,4 +275,6 @@ try {
 
 if (standIn) console.log('STAND-IN: the producer above is this file\'s, not intelligence-engine\'s')
 for (const reason of blocked) console.log('BLOCKED', reason)
+// One line for staging-check.mjs: a stand-in's success is never recorded as the producer's.
+console.log(`RESULT producer=${built ? 'passed' : 'not_built'} stand-in=${standIn ? 'passed' : 'not_run'}`)
 process.exitCode = blocked.length ? 2 : 0

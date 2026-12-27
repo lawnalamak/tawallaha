@@ -7,11 +7,11 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseJsonc } from './staging-rules.mjs'
 
 export const server = fileURLToPath(new URL('..', import.meta.url))
 export const origin = 'https://tawallaha.com'
-/** Comments here are whole lines, so that is all there is to take out. */
-export const jsonc = async (path) => JSON.parse((await readFile(path, 'utf8')).replace(/^\s*\/\/.*$/gm, ''))
+export const jsonc = async (path) => parseJsonc(await readFile(path, 'utf8'))
 
 export function toolsIn(folder = server + '../../../../ops/admin') {
   const tools = resolve(folder)

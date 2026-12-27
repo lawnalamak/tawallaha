@@ -6,7 +6,7 @@
 
 | العائق | الدليل | من يزيله |
 |---|---|---|
-| **حسابان مختلفان.** اللوحة المنشورة (`wrangler.admin.routes.jsonc` على `release/admin-web`) في الحساب `15df…4436`، وواتساب الإنتاجي `tawallaha-wa-pilot` في `66e0…0f73`. ربط الخدمة الخاص لا يعبر الحسابات ([وثائق Cloudflare](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)). | الملفان، وفحص `source.workerd.mjs --console` | المالك: إتمام نقل واتساب إلى حساب اللوحة (`docs/partner-portal-launch.md` على `intelligence-engine`)، ثم ينشر القارئ فيه. |
+| **حسابان مختلفان.** اللوحة المنشورة (`wrangler.admin.routes.jsonc` على `release/admin-web`) في الحساب `15df…4436`، وواتساب الإنتاجي `tawallaha-wa-pilot` في `66e0…0f73`. ربط الخدمة الخاص لا يعبر الحسابات ([وثائق Cloudflare](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)). | ملفا النشر، وفحص `staging-check.mjs` | المالك: إتمام نقل واتساب إلى حساب اللوحة (`docs/partner-portal-launch.md` على `intelligence-engine`)، ثم ينشر القارئ فيه. |
 | **لا منتج.** لا شيء في `intelligence-engine` يرسل إلى `AdminEvents`. | `source.workerd.mjs` يخرج بالرمز 2 | الوكيل الرئيسي (`EVENTS.md`، الأقسام ١ إلى ٦). |
 | **المنشور أقدم.** `release/admin-web` عند TA-14، وعقد القراءة تغير في TA-15. | الفرعان | تُرقّى اللوحة والقارئ **معًا**. |
 
@@ -62,10 +62,47 @@ tawallaha-admin    ──ADMIN_SOURCE──▶ tawallaha-admin-read / AdminRead 
 
 ```sh
 node src/portals/admin/server/test/outage.workerd.mjs
-git fetch origin intelligence-engine && wa="$(mktemp -d)" && git archive FETCH_HEAD server wrangler.tawallaha.jsonc shared/contracts/partner | tar -x -C "$wa"
-node src/portals/admin/server/test/source.workerd.mjs "$wa" [--console <ملف نشر اللوحة>]
+git fetch origin intelligence-engine && wa="$(mktemp -d)" && git archive FETCH_HEAD server wrangler.tawallaha.jsonc wrangler.tawallaha-stage.jsonc shared/contracts/partner | tar -x -C "$wa"
+node src/portals/admin/server/test/source.workerd.mjs "$wa"
 ```
 
 - `outage.workerd.mjs`: تظهر الأرقام أولًا، ثم يُقطع الربط بكل طريقة، فلا يبقى رقم ولا صف ولا صفر.
-- `source.workerd.mjs`: رسالتا عميل موقّعتان عبر مدخل واتساب **الحقيقي** حتى يصير عنده طلب، ثم ما يصل منه إلى اللوحة. الرمز `0`: منتج واتساب نفسه وصل. الرمز `2`: غير مبني أو محجوب، والسبب مطبوع. الرمز `1`: خلل. النموذج وMeta وحدهما مقلّدان.
+- `source.workerd.mjs`: رسالتا عميل موقّعتان عبر مدخل واتساب **الحقيقي** حتى يصير عنده طلب، ثم ما يصل منه إلى اللوحة. الرمز `0`: منتج واتساب نفسه وصل. الرمز `2`: غير مبني أو غير معلن، والسبب مطبوع. الرمز `1`: خلل. النموذج وMeta وحدهما مقلّدان.
 - `--stand-in`: منتج من ملف الاختبار حول `PilotChat` الحقيقي، لتشغيل بقية المسار قبل وجود منتجهم. **ليس دليلًا على منتج واتساب**، ويبقى الرمز `2`.
+
+## فحص الحساب المرحلي (TA-ADMIN-17)
+
+حساب تولاها المرحلي `15df3367034fd88059caf04758714436`، ومصدر واتساب فيه `tawallaha-wa-stage`. أمر واحد يقرأ الإعدادات من الفروع ولا يغيّر شيئًا:
+
+```sh
+git fetch origin release/admin-web intelligence-engine
+node src/portals/admin/server/test/staging-check.mjs
+```
+
+افتراضيًا: ملف اللوحة والقارئ من `release/admin-web` (ملف القارئ لمصدر الأحداث إن كان على الفرع)، وملف `wrangler.tawallaha-stage.jsonc` وكود `intelligence-engine`. يمكن تبديل أي ملف: `--console` و`--reader` و`--source` (مسار أو `فرع:مسار`)، و`--source-ref` أو `--checkout` للكود، و`--account`.
+
+| يرفض (`REJECT`) | يعدّه ناقصًا (`MISSING`) |
+|---|---|
+| حساب غير المرحلي في أي من الثلاثة | ملف بلا `account_id` |
+| ربط من اللوحة أو القارئ بتخزين أو كود عامل آخر (ومنه `CHATS`)، أو أي مفتاح خارج العقد (`kv` و`r2` و`queues` و`env` و`tail_consumers`…) | غياب `ADMIN_SOURCE` أو `ADMIN_EVENTS` أو `ADMIN_INDEX` أو هجرته أو `nodejs_compat` |
+| عنوان عام للوحة أو القارئ، أو سجلات مفعّلة، أو متغير غير `ADMIN_SOURCE_SERVES` (الأسرار في مخزنها) | `ADMIN_SOURCE_SERVES` لا يذكر `requests` و`users` |
+| مدخل خاطئ، أو طلب `partners` أو `requestDetail` في هذه المرحلة | كود اللوحة على فرع النشر يختلف عن الكود المفحوص |
+| | مصدر لا يقبل رسالة موقّعة بإعداداته (فلا يخرج منه حدث) |
+
+ثم يشغّل مسار الحدث ويطبع نتيجتين منفصلتين:
+
+- **PRODUCER:** منتج `intelligence-engine` نفسه. يُعدّ موجودًا حين **يستعمل الكود** `ADMIN_EVENTS`، لا حين يُعلن الربط فقط. `NOT BUILT` أو `PASSED` أو `FAILED`.
+- **STAND-IN:** منتج هذا المستودع، ولا يُشغّل إلا حين لا منتج لهم. نجاحه **لا يغيّر** نتيجة المنتج ولا يجعل الحكم «جاهز».
+
+الرمز `0`: لا رفض ولا نقص، ومنتجهم وصل إلى اللوحة. `2`: الربط غير مكتمل. `1`: إعداد مرفوض أو فحص فشل.
+
+مسار الحدث يعمل بإعدادات تجريبية على `server/wa/worker.ts` وكود هذا الفرع، ومحاكي Workers لا يعرف الحسابات.
+
+### ما ينقص المرحلي اليوم (`release/admin-web` عند `7362f22`، `intelligence-engine` عند `920d892`)
+
+1. **مرفوض:** ملف القارئ على فرع النشر هو قارئ دليل الشركاء (`CHATS` إلى `tawallaha-wa-pilot` في الحساب الآخر). يُستبدل بـ`wrangler.admin-read.events.jsonc`.
+2. سطرا `ADMIN_SOURCE` و`ADMIN_SOURCE_SERVES` في ملف اللوحة، و`ADMIN_EVENTS` في ملف المرحلي.
+3. `account_id` في ملف القارئ (يضيفه من يقرر النشر).
+4. ترقية كود `release/admin-web` إلى TA-15 وما بعده.
+5. **المصدر المرحلي نفسه:** `server/wa/stage.ts` معزول عمدًا ويجيب 503، فلن يخرج منه حدث مهما رُبط. يلزم من الوكيل الرئيسي مدخل تجريبي يشغّل المنتج على رقم مخصص، دون إضعاف عزل النقل.
+6. المنتج (`EVENTS.md`).
