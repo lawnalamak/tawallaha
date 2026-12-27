@@ -66,7 +66,7 @@
 ## الدخول والتسجيل
 
 - الدخول بالبريد برمز مؤقت: العقد الكامل في `AUTH_CONTRACT.md`.
-- **مطلوب من الوكيل الرئيسي:** تنفيذ `/v1/partner/find` و`/v1/partner/register` على سجل الشركاء الأصلي (`SERVER.md`)، واختيار موصل البريد (`send_email` مع `PARTNER_MAIL_FROM`، أو Resend مع `RESEND_API_KEY` و`MAIL_FROM`)، وتمرير الطلب الأصلي بترويساته ليصل `CF-Connecting-IP` لحد المصدر.
+- **مطلوب من الوكيل الرئيسي:** دمج ونشر `/v1/partner/find` و`register` (منفذان عند `920d892`، `SERVER.md`)، واختيار موصل البريد (`send_email` مع `PARTNER_MAIL_FROM`، أو Resend مع `RESEND_API_KEY` و`MAIL_FROM`)، وتمرير الطلب الأصلي بترويساته ليصل `CF-Connecting-IP` لحد المصدر.
 - النموذج الحي يرسل إلى `/partners/access` الحالي. يقبل فقط `Origin` من `tawallaha.com` أو عنوان workers، فلن يعمل من رابط معاينة آخر.
 - بعد التحقق يرسل الخادم رابط `/partner/…` القديم. المطلوب: أن ينشئ جلسة للبوابة ويحوّل إليها.
 - مسار الجوال الحالي يتجاهل «نوع الحساب»، ولا يتحقق من ملكية البريد.

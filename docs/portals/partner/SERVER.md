@@ -31,7 +31,7 @@
 | باقي الأوامر و`workspace/actions`                | 422 `not_available` دون أي تغيير         |
 | `invites/open`                                   | 404 `no_route`، والبوابة تعرض «غير متاح» |
 
-التسجيل ينشئ شريكًا في سجل الشركاء الأصلي لا في البوابة. السجل لا ينفذ العقد بعد، فلا يعمل التسجيل في الإنتاج.
+التسجيل ينشئ شريكًا في سجل الشركاء الأصلي لا في البوابة. طرف واتساب نفذه الوكيل الرئيسي على `intelligence-engine` عند `920d892` (TA-15)، ولم يُدمج في هذا الفرع ولم يُنشر. `register` هناك يرد 503 حتى يضبط صاحب المشروع `PARTNER_REGISTRATION=on`، وتوثيقه (`docs/whatsapp-partner-requests.md` هناك) يوصي بالانتظار ٩٠ يومًا من نشره، ويشترط تحديث نص الخصوصية قبل تشغيله. على دمج مؤقت محلي مع هذا الفرع: لا تعارض، واختبارات البوابة والسجل والطلبات 157 من 157.
 
 ## لا بيانات افتراضية
 
@@ -61,7 +61,7 @@
 
 طرف البوابة منفذ: `server/partner/binding.ts` (`bindingSource(env.WHATSAPP)`) فوق العقد `shared/contracts/partner/whatsapp.ts`. لا تخزن البوابة أي طلب. **طرف واتساب** للمسارات الثلاثة نفذه الوكيل الرئيسي على `intelligence-engine` عند `16a578b` (مدخل `partnerRequests`، `docs/whatsapp-partner-requests.md` هناك)، ولم يُدمج في هذا الفرع ولم يُنشر. اختباره `wa-partner-requests.test.ts` على دمج مؤقت محلي مع هذا الفرع: 11 من 11.
 
-**لا تمرر `registry` للمضيف قبل تنفيذ `/v1/partner/*`:** المدخل الحالي لا يعرفها، فيصير كل تحقق لبريد غير مربوط 503.
+**لا تمرر `registry` للمضيف إلا مع عامل واتساب من `920d892` أو بعده:** المدخل الأقدم لا يعرف `/v1/partner/*`، فيصير كل تحقق لبريد غير مربوط 503.
 
 | النداء           | الإرسال                                               | الرد                          |
 | ---------------- | ----------------------------------------------------- | ----------------------------- |
@@ -169,7 +169,7 @@
 
 ## ما يلزم لتركيبها
 
-1. تصدير صنف من `partnerPortalObject((env) => ({ mailer: resendMailer(env.RESEND_API_KEY, env.MAIL_FROM), origins, secret, requests: bindingSource(env.WHATSAPP), registry: bindingRegistry(env.WHATSAPP) }))` (`registry` بعد تنفيذ طرفه فقط)، وإضافة ربط Durable Object بـ`new_sqlite_classes` في إعداد wrangler.
+1. تصدير صنف من `partnerPortalObject((env) => ({ mailer: resendMailer(env.RESEND_API_KEY, env.MAIL_FROM), origins, secret, requests: bindingSource(env.WHATSAPP), registry: bindingRegistry(env.WHATSAPP) }))` (`registry` مع عامل من `920d892` أو بعده فقط)، وإضافة ربط Durable Object بـ`new_sqlite_classes` في إعداد wrangler.
 2. توجيه `/partner/v1/*` إليه **قبل** شرط `/partner/` في `server/wa/worker.ts`.
 3. تمرير `Set-Cookie` كما هي: `tw_partner` للجلسة و`tw_partner_flow` لخطوات البريد. لا يصدر الرد أكثر من واحدة.
 4. `secret` من أسرار الاستضافة. لم يُنشأ أي مفتاح. دون `secret` أو `origins` يرد الصنف 503.
