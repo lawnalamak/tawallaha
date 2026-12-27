@@ -20,6 +20,8 @@ export let srv: Server
 export let site: string
 let assets: string
 let proxy: ReturnType<typeof createServer>
+// كل اختبار عميل مستقل: الخادم يحدّ طلبات رمز الدخول لكل عنوان.
+let client = 0
 
 export function useRealServer() {
   test.beforeAll(async () => {
@@ -46,6 +48,7 @@ export function useRealServer() {
         if (!['host', 'connection', 'content-length', 'accept-encoding'].includes(name))
           headers.set(name, String(value))
       if (req.headers.origin) headers.set('origin', upstream)
+      headers.set('cf-connecting-ip', '10.0.' + (client >> 8) + '.' + (client & 255))
       const found = await fetch(upstream + req.url, {
         method: req.method,
         headers,
@@ -77,6 +80,7 @@ export function useRealServer() {
     rmSync(assets, { recursive: true, force: true })
   })
   test.beforeEach(() => {
+    client++
     noStore.clear()
     holds.clear()
     held.length = 0
