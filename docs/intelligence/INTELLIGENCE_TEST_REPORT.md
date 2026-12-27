@@ -282,10 +282,54 @@ Limits:
 - There is no list of all districts. A name is recognised after «حي»، «منطقة»، «شارع», beside
   "district" or "area" (and the Urdu, Hindi and Bengali words), after a city, beside a city as a part
   of its own, after a compass word or compound name, after «من/إلى» in a move, or from a short list of
-  common ones. An unlisted name after «في» alone («صيانة مكيف في المعادي بجدة») is not caught.
+  common ones. An unlisted name after «في» alone («صيانة مكيف في المعادي بجدة») was not caught
+  here; TA-12 below covers it.
 - A district written in one script and returned by the model in another is asked about.
 - Two services joined by «و» or a comma with nothing of their own still share the city.
 - The provider names are a short list. In a change to a saved request, only they cut a stretch.
-- A quote text with «لا يبرد» or «من موقع العميل» before the city still asks for the city, as on
-  f679d60.
+- Correction (TA-12): this line first said that «لا يبرد» or «من موقع العميل» in a quote text made
+  the bot ask for the city again. That was wrong. The repeated question came from the customer's own
+  message («المكيف ما يبرد بجدة» was read as turning جدة down); fixed in TA-12.
 - The test messages are written, not collected from customers.
+
+## TA-12: an unlisted place after «في», and a confirmed city asked again (2026-12-27)
+
+Reproduced on ed7e296 with failing tests (7 red). «صيانة مكيف في المعادي بجدة» went into a quote
+text although the customer wrote only جدة, and «المكيف ما يبرد بجدة» made the bot ask for the city
+it had just been given.
+
+Now:
+
+- **Places** (`quality/places.ts`): a place phrase after «في، داخل، عند، قرب، جنب» or
+  "in, at, near, inside" (and Urdu/Hindi "… میں / में" after a city, or an attached «بال/فال»
+  beside a city) is kept only if its first word is ordinary service vocabulary or the customer wrote
+  it. Otherwise the phrase is left out of the quote text and of a new request's name. No list of
+  district names is involved. Marked or listed districts are still asked about, as in TA-11.
+- **Denials** (`quality/values.ts`): a «ما/لا/not» turns a city down only when what follows it is
+  about the place (a preposition, «ساكن», «ترسل», "want" and the like), not a fault («ما يبرد»).
+- **Later change** (`quality/created.ts`): after the city changes, earlier turns about that request
+  no longer support the old city or its places.
+
+Simulation (mocked model, fixed clock, `server/wa-update.test.ts`): a written district, made-up
+ones (Arabic, English, Urdu, Hindi), no city at all, a fault phrased with «ما/لا» before the city,
+denied cities, a city changed in a later message, and two requests kept apart.
+
+Run in an isolated cloud container: project tests 270/270 with `CHECK_TIMER=1`, intelligence tests
+18/18, both typechecks, Prettier on `server/wa`, `server/intelligence` and the tests, and
+`wrangler deploy --dry-run` passed. No paid model run, customer data, external message, merge or
+deploy.
+
+Limits:
+
+- A bare name with no such word before it («صيانة مكيف المعادي جدة»), or after «وسط» or «لدى», can
+  still pass.
+- Only the first word of a phrase is judged: a made-up name that starts with an ordinary word passes
+  whole, and an ordinary detail missing from the vocabulary that the customer did not write is left
+  out too.
+- A place the customer did write is left out if the model returns it in another script or wording.
+  It is left out without a question; the customer sees the text before approving it.
+- Denials are read from a word list. A denial built on a verb that is not on it is not recognised.
+- Attached Bengali forms are not handled.
+- An unwritten span such as «في حدود يومين» is not caught by the time check, as before.
+- The test messages are written, not collected from customers. Mocked results say nothing about how
+  often the real model adds a place.

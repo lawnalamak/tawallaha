@@ -1825,3 +1825,130 @@ test('quote texts in five languages: written areas pass, others do not', async (
     await held(message, bad, /الصفا|Safa|सफा|সাফা/, { language })
   }
 })
+
+// ---- TA-12: a place after «في» that nobody wrote, and a city said beside a fault ----
+
+const AC = 'أبي فني مكيف بجدة'
+/** The quote goes out, with exactly these words, and nothing is asked. */
+async function goesAs(text: string, publicQuery: string, expected: string, options: Options = {}) {
+  const wa = await quoted(text, publicQuery, options)
+  assert.deepEqual(wa.quotes, [expected], `${text} → ${publicQuery}: ${wa.reply}`)
+}
+const turns = (...texts: string[]): Turn[] =>
+  texts.flatMap((content) => [
+    { role: 'user' as const, content },
+    { role: 'assistant' as const, content: 'تمام' },
+  ])
+
+test('a place nobody wrote is left out of the quote, whatever it is called', async () => {
+  // Made-up names: nothing here is in any list
+  for (const [publicQuery, expected] of [
+    ['صيانة مكيف في المعادي بجدة', 'صيانة مكيف بجدة'],
+    ['صيانة مكيف في الزرقطون بجدة', 'صيانة مكيف بجدة'],
+    ['صيانة مكيف في زرقطون الجديدة، جدة', 'صيانة مكيف في جدة'],
+    ['صيانة مكيف بالزرقطون في جدة', 'صيانة مكيف في جدة'],
+    ['صيانة مكيف في جدة داخل الزرقطون', 'صيانة مكيف في جدة'],
+    ['صيانة مكيف عند دوار الزرقطون في جدة', 'صيانة مكيف في جدة'],
+    ['صيانة مكيف في الزرقطون وتغيير الفلتر بجدة', 'صيانة مكيف وتغيير الفلتر بجدة'],
+    ['صيانة مكيف في جدة بالقرب من مول الزرقطون', 'صيانة مكيف في جدة'],
+    ['صيانة مكيف قريب من دوار الزرقطون بجدة', 'صيانة مكيف بجدة'],
+    ['صيانة مكيف في الزرقطون قرب المدرسة بجدة', 'صيانة مكيف قرب المدرسة بجدة'],
+    ['صيانة مكيف قرب مول الزرقطون، جدة', 'صيانة مكيف، جدة'],
+  ] as const)
+    await goesAs(AC, publicQuery, expected)
+  await goesAs('I need AC repair in Jeddah', 'AC repair in Zarqatoon, Jeddah', 'AC repair in Jeddah')
+  await goesAs(
+    'I need AC repair in Jeddah',
+    'AC repair in the Zarqatoon quarter in Jeddah',
+    'AC repair in Jeddah',
+  )
+  await goesAs('مجھے جدہ میں پلمبر چاہیے', 'پلمبر جدہ کے زرقطون میں', 'پلمبر جدہ')
+  await goesAs('मुझे जेद्दा में प्लंबर चाहिए', 'प्लंबर जेद्दा के ज़रकटून में', 'प्लंबर जेद्दा')
+})
+
+test('a place the customer wrote stays in the quote', async () => {
+  for (const [message, publicQuery] of [
+    ['أبي فني مكيف في المعادي بجدة', 'صيانة مكيف في المعادي بجدة'],
+    ['أبي فني مكيف بالزرقطون جدة', 'صيانة مكيف في الزرقطون بجدة'],
+    ['I need AC repair in Zarqatoon, Jeddah', 'AC repair in Zarqatoon, Jeddah'],
+    [AC, 'صيانة مكيف في المنزل بجدة'],
+    [AC, 'صيانة مكيف في أقرب وقت بجدة'],
+    [AC, 'إصلاح تسريب في أنبوب المغسلة بجدة'],
+    [AC, 'تنظيف مكيفات في جميع الغرف بجدة'],
+  ] as const)
+    await goesAs(message, publicQuery, publicQuery)
+})
+
+test('with no city written, a quote with a made-up place asks for the city only', async () => {
+  await held('أبي فني مكيف', 'صيانة مكيف في الزرقطون', /الزرقطون/, {}, /أي مدينة/)
+})
+
+test('a fault said before the city does not unsay it', async () => {
+  for (const [message, publicQuery] of [
+    ['المكيف ما يبرد بجدة', 'صيانة مكيف في جدة'],
+    ['المكيف ما يبرد بجدة', 'صيانة مكيف لا يبرد في جدة'],
+    ['السيارة ما تشتغل وأنا بجدة', 'سطحة لنقل سيارة من موقع العميل في جدة'],
+    ['المغسلة ما تصرف في جدة', 'سباك في جدة'],
+    ['المكيف مو بارد بجدة', 'صيانة مكيف في جدة'],
+    ['the AC is not cooling in Jeddah', 'AC repair in Jeddah'],
+  ] as const)
+    await goesAs(message, publicQuery, publicQuery)
+  await goesAs('ارسل طلب العرض', 'صيانة مكيف في جدة', 'صيانة مكيف في جدة', {
+    history: turns('المكيف ما يبرد بجدة'),
+  })
+  await made('المكيف ما يبرد بجدة', [tech({ city: 'جدة' })], [{ city: 'جدة' }])
+})
+
+test('a city that was turned down is still not used', async () => {
+  for (const message of [
+    'أبي فني مكيف مو في جدة',
+    'ما أبيها في جدة، أبي فني مكيف',
+    'أبي فني مكيف لا تخليها في جدة',
+    'أبي فني مكيف، ما أنا ساكن في جدة',
+    'لا ترسل فني مكيف لجدة',
+    'I need AC repair, not in Jeddah',
+    "I need AC repair but I don't want it in Jeddah",
+    'أبي فني مكيف ماهو في جدة',
+    'أبي فني مكيف ماني في جدة',
+    'أبي فني مكيف، ما راح يكون في جدة',
+    'أبي فني مكيف، مو أبغاه في جدة',
+    'I need AC repair, I am no longer in Jeddah',
+  ])
+    await held(message, 'صيانة مكيف في جدة', /في جدة/, {}, /مدينة|Which city/)
+})
+
+test('after the city changes in a later message, nothing of the old one is carried', async () => {
+  const before = turns('أبي فني مكيف في المعادي بجدة')
+  await goesAs('لا، خلها في الدمام', 'صيانة مكيف في المعادي بالدمام', 'صيانة مكيف بالدمام', {
+    history: before,
+  })
+  await goesAs('ارسل طلب العرض', 'صيانة مكيف في المعادي بالدمام', 'صيانة مكيف بالدمام', {
+    history: [...before, ...turns('لا، خلها في الدمام')],
+  })
+  await held('لا، خلها في الدمام', 'صيانة مكيف في جدة', /جدة/, { history: before }, /أي مدينة/)
+  await held('لا، خلها في الدمام', 'صيانة مكيف في حي الروضة بالدمام', /الروضة/, {
+    history: turns('أبي فني مكيف بحي الروضة في جدة'),
+  })
+  // The same city again keeps what was said
+  await goesAs('ايه بجدة', 'صيانة مكيف في المعادي بجدة', 'صيانة مكيف في المعادي بجدة', {
+    history: before,
+  })
+})
+
+test('one request never lends its place to the other', async () => {
+  const tasks: Task[] = [
+    { ...arabic()[0]!, goal: 'فني مكيف', constraints: { city: 'جدة', district: 'المعادي' } },
+    { ...arabic()[1]!, goal: 'سباك', constraints: { city: 'الدمام' } },
+  ]
+  await goesAs('ارسل طلب السباك', 'سباك في المعادي بالدمام', 'سباك بالدمام', { tasks })
+  await goesAs('ارسل طلب المكيف', 'صيانة مكيف في المعادي بجدة', 'صيانة مكيف في المعادي بجدة', {
+    tasks,
+  })
+  await goesAs('أبي فني مكيف في المعادي بجدة سباك بالدمام', 'سباك في المعادي بالدمام', 'سباك بالدمام')
+})
+
+test('a new request is not named with a place nobody wrote after «في»', async () => {
+  const op = tech({ city: 'جدة' }, 'صيانة مكيف في الزرقطون')
+  const wa = await made(AC, [op], [{ city: 'جدة' }])
+  assert.equal(wa.after.at(-1)?.goal, 'صيانة مكيف')
+})

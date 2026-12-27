@@ -141,11 +141,14 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
     if ((unclear && op.op === 'cancel') || (misaimed && changedBy(op).length)) return []
     const at = op.op === 'create' ? creates.indexOf(op) : -1
     const checked = created.results[at]
-    if (op.op !== 'create' || !checked?.kinds.length) return [op]
-    gapped.add(op.ref)
-    missing.push({ goal: checked.goal, kinds: checked.kinds })
+    if (op.op !== 'create' || !checked) return [op]
     // Without its wrong words the goal may name an open request; merging would change that one
-    if (checked.goal !== op.goal && sameOpenTask(open, checked.goal)) return []
+    const merges = checked.goal !== op.goal && sameOpenTask(open, checked.goal)
+    // A place left out of the name needs no question of its own
+    if (!checked.kinds.length && !merges) return [{ ...op, goal: checked.goal }]
+    gapped.add(op.ref)
+    missing.push({ goal: checked.goal, kinds: checked.kinds.length ? checked.kinds : ['place'] })
+    if (merges) return []
     return [{ ...op, goal: checked.goal, constraints: checked.constraints }]
   })
   const state = applyTaskOps(input.tasks, taskOps, input.userId, input.now, newId)

@@ -26,7 +26,7 @@ import {
   type Placed,
   type Role,
 } from './direction.js'
-import { endAt, spots, wordsOf, written } from './places.js'
+import { endAt, spots, unfounded, wordsOf, written } from './places.js'
 import { isMoment, moments, todayIn, type Moment } from './moments.js'
 import { fold, isProvider, services, servicesIn, subjects, withTopics } from './target.js'
 import { amounts, known, phone, standing, type Request, type Said } from './values.js'
@@ -79,7 +79,7 @@ function read(text: string, today: string): Read {
 const stated = ({ tokens, mentions }: Read) =>
   mentions.filter((m) => {
     if (m.kind === 'city' && m.role === 'old') return false
-    const was = standing(tokens, m)
+    const was = standing(tokens, m, m.kind === 'city')
     const back = [m.start, m.start - 1, m.start - 2]
     return !was || (was === 'old' && back.some((i) => startsThere(tokens, i)))
   })
@@ -208,6 +208,29 @@ function invented(text: string, said: readonly string[], today: string) {
       const kind: Missing = end === 'from' ? 'pickup' : end === 'to' ? 'dropoff' : 'place'
       return { start: at, end: at, kind }
     })
+}
+
+/** A model-written text without the places after «في» that the customer did not write. */
+function founded(text: string, said: readonly string[], today: string) {
+  const words = text.split(/\s+/).filter(Boolean)
+  const owner: number[] = []
+  words.forEach((word, i) => tokenize(word).forEach(() => owner.push(i)))
+  const { tokens, mentions } = read(text, today)
+  const towns = mentions.filter((m) => m.kind === 'city')
+  const own = wordsOf(said.flatMap((t) => tokenize(t)))
+  const dropped = new Set(unfounded(tokens, mentions, towns, own))
+  const gone = new Set([...dropped].map((i) => owner[i]))
+  if (!gone.size) return text
+  // a comma on a word that is left out still separates what stays, unless it goes too
+  const comma = (word: string, i: number) =>
+    /[،,]$/.test(word) && !dropped.has(owner.lastIndexOf(i))
+  const kept = words.flatMap((word, i) =>
+    !gone.has(i) ? [word] : comma(word, i) ? [word.slice(-1)] : [],
+  )
+  return kept
+    .join(' ')
+    .replace(/ ([،,])/g, '$1')
+    .replace(/(^[،,]+ *)|( *[،,]+$)/g, '')
 }
 
 /** The goal without the cities, districts, days and amounts that were not written. */
@@ -461,7 +484,7 @@ export function checkCreated(
       else if (checked.keep) constraints[name] = checked.keep
       kinds.push(...checked.kinds)
     }
-    const goal = cleaned(op.goal, allowed, own)
+    const goal = founded(cleaned(op.goal, allowed, own), said, today)
     kinds.push(...wrong(op.goal, allowed, own, false).map((m) => m.kind))
     kinds.push(...turned(op.goal, allowed, today))
     kinds.push(...invented(op.goal, said, today).map((m) => m.kind))
@@ -478,14 +501,46 @@ const asksOnce = (kinds: readonly Missing[]) => {
   return all.filter((k) => !(ends && k === 'city') && !(spots && k === 'place'))
 }
 
-/** What a text built for a provider says that the customer never wrote. */
-export function unwritten(
+/** The one city each turn names, to see where the customer changed it. */
+const townsIn = (text: string, today: string) => [
+  ...new Set(stated(read(text, today)).flatMap((m) => (m.kind === 'city' ? [m.city] : []))),
+]
+
+/**
+ * The earlier turns whose words still say where, for a text about `kinds` of work: a later turn that
+ * moves the request to another city leaves the places of the old one behind.
+ */
+function stillSaid(message: string, history: readonly Said[], kinds: unknown[], today: string) {
+  const turns = [
+    ...history.map((t, i) => ({ text: t.role === 'user' ? t.text : '', i })),
+    { text: message, i: history.length },
+  ]
+  let last: number | undefined
+  let from = 0
+  for (const { text, i } of turns) {
+    const its = servicesIn(text)
+    // Another kind of work has its own city
+    if (kinds.length && its.length && !its.some((s) => kinds.includes(s))) continue
+    const towns = townsIn(text, today)
+    if (!towns.length) continue
+    if (towns.length === 1 && last !== undefined && towns[0] !== last) from = i
+    last = towns.length === 1 ? towns[0] : undefined
+  }
+  return history.slice(from)
+}
+
+/**
+ * A text built for a provider, held to what the customer wrote. A place after «في» that nobody wrote
+ * is left out; whatever else it says beyond the customer's words is asked about.
+ */
+export function checkQuote(
   message: string,
   history: readonly Said[],
   open: readonly Request[],
-  texts: readonly string[],
+  publicQuery: string,
+  summary: string,
   now: string,
-): Missing[] {
+): { text: string; gaps: Missing[] } {
   const context = contextOf(message, history, now)
   const { today } = context
   const current = read(message, today)
@@ -500,41 +555,61 @@ export function unwritten(
       }),
     ),
   ]
-  return asksOnce(
-    texts.flatMap((text) => {
-      const own = { id: 'text', goal: nameIn(text), constraints: {} }
-      const mine = perRequest(current, history, [], [own], today)[0]!
-      // What a saved request says counts only for a text about the same kind of work
-      const kinds = servicesIn(text)
-      const saved = open.flatMap((r) => {
-        const its = servicesIn(r.goal)
-        return !kinds.length || !its.length || its.some((s) => kinds.includes(s))
-          ? [r.goal, ...Object.values(r.constraints).map(String)]
-          : []
-      })
-      const written = stated(current)
-      // Words that name no service cannot be told apart from the only one the message is about
-      const whole = servicesIn(message).length < 2 && !servicesIn(text).length
-      const allowed: Allowed = (kind) => {
-        const now = written.filter((m) => m.kind === kind)
-        if (!now.length) return earlier.filter((m) => m.kind === kind)
-        return whole ? now : mine.allowed(kind)
-      }
-      const marks = markedWords(tokenize(message))
-      const swapped = markedWords(tokenize(text)).flatMap(({ word, role }) => {
-        const mine = marks.filter((m) => nameOf(m.word).join() === nameOf(word).join())
-        const other = mine.length > 0 && !mine.some((m) => m.role === role)
-        const missing: Missing = role === 'from' ? 'pickup' : 'dropoff'
-        return other && cityOf(word) === undefined ? [missing] : []
-      })
-      return [
-        ...wrong(text, allowed, context, false).map((m) => m.kind),
-        ...turned(text, allowed, today),
-        ...swapped,
-        ...invented(text, [...mine.said, ...saved], today).map((m) => m.kind),
-      ]
-    }),
-  )
+
+  /** The words the customer wrote that a place in `text` may come from. */
+  const saidFor = (text: string) => {
+    const own = { id: 'text', goal: nameIn(text), constraints: {} }
+    const kinds = servicesIn(text)
+    const towns = townsIn(text, today)
+    // What a saved request says counts for a text about the same work in the same city
+    const saved = open.flatMap((r) => {
+      const its = servicesIn(r.goal)
+      const city = cityOf(String(r.constraints.city ?? ''))
+      const moved = city !== undefined && towns.length > 0 && !towns.includes(city)
+      return !moved && (!kinds.length || !its.length || its.some((s) => kinds.includes(s)))
+        ? [r.goal, ...Object.values(r.constraints).map(String)]
+        : []
+    })
+    const since = stillSaid(message, history, kinds, today)
+    return [...perRequest(current, since, [], [own], today)[0]!.said, ...saved]
+  }
+
+  const gapsIn = (text: string) => {
+    const own = { id: 'text', goal: nameIn(text), constraints: {} }
+    const mine = perRequest(current, history, [], [own], today)[0]!
+    const written = stated(current)
+    // Words that name no service cannot be told apart from the only one the message is about
+    const whole = servicesIn(message).length < 2 && !servicesIn(text).length
+    const allowed: Allowed = (kind) => {
+      const now = written.filter((m) => m.kind === kind)
+      if (!now.length) return earlier.filter((m) => m.kind === kind)
+      return whole ? now : mine.allowed(kind)
+    }
+    const marks = markedWords(tokenize(message))
+    const swapped = markedWords(tokenize(text)).flatMap(({ word, role }) => {
+      const mine = marks.filter((m) => nameOf(m.word).join() === nameOf(word).join())
+      const other = mine.length > 0 && !mine.some((m) => m.role === role)
+      const missing: Missing = role === 'from' ? 'pickup' : 'dropoff'
+      return other && cityOf(word) === undefined ? [missing] : []
+    })
+    return [
+      ...wrong(text, allowed, context, false).map((m) => m.kind),
+      ...turned(text, allowed, today),
+      ...swapped,
+      ...invented(text, saidFor(text), today).map((m) => m.kind),
+    ]
+  }
+
+  const query = founded(publicQuery, saidFor(publicQuery), today)
+  const text = founded(summary, saidFor(summary), today)
+  const gaps = asksOnce([query, text].flatMap(gapsIn))
+  // What was left out was the only word on where, and the customer never named a city
+  const nowhere =
+    text !== summary &&
+    !townsIn(text, today).length &&
+    !townsIn(message, today).length &&
+    !earlier.some((m) => m.kind === 'city')
+  return { text, gaps: !gaps.length && nowhere ? ['city'] : gaps }
 }
 
 const copy = {

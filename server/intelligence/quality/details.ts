@@ -271,7 +271,7 @@ export function misstatedDetail(
     for (const [start, role] of ends)
       if (!role || role === 'at' || role === 'loc') ends.set(start, wanted)
   const stated = sorted.filter((m) => {
-    const was = standing(tokens, m)
+    const was = standing(tokens, m, 'city' in m)
     if (ends.get(m.start) === 'old') return false
     return !was || (was === 'old' && directed && 'city' in m && startsThere(tokens, m.start))
   })
@@ -349,7 +349,7 @@ export function misstatedDetail(
         } else {
           const spots = occurrences(tokens, nameOf(value)).filter(
             (spot) =>
-              !standing(tokens, spot) &&
+              !standing(tokens, spot, true) &&
               (owners(spot.start).includes(taskId) || beside(spot.start)),
           )
           if (!unchanged && !spots.length) return true

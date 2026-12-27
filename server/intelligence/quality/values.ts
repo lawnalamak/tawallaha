@@ -63,7 +63,9 @@ const part = words([
   [0.5, 'نص نصف half'],
   [0.25, 'ربع quarter'],
 ])
-const negators = new Set(fold('لا مو مب مش ما ليس not no never dont').split(' '))
+const negators = new Set(
+  fold('لا مو مب مش ما ليس ماهو ماهي مهو موب مهوب ماني not no never dont').split(' '),
+)
 const replaced = new Set(fold('من from بدل بدال عن instead was كان كانت').split(' '))
 const after = new Set(fold('نہیں مت नहीं मत না নয়').split(' '))
 const afterReplaced = new Set(fold('جگہ بجائے जगह बजाय বদলে').split(' '))
@@ -81,6 +83,17 @@ const yes = new Set(
 )
 
 const negatedChange = /^(?:ت(?:خل|حط|سو|غير|عدل)|change$|set$|make$|update$|move$)/
+// What a negation can say of a city: that it is not wanted there, not sent there, not lived in.
+// «ما يبرد بجدة» and «مو بارد بجدة» negate something else, and the city stands.
+const ofPlace = new Set(
+  fold(
+    'في ب ل من الي مدينه حي منطقه انا احنا حنا نحن هو هي ابي ابغي ابغا ابيه ابيها ابغاها اريد اريده اريدها ' +
+      'ودي نبي تبي تبيها نبيها احتاج محتاج لازم عندي عندنا ساكن ساكنين موجود متواجد يوجد عاد صرت صار كان ' +
+      'يكون تكون يصير تصير ينفع يصلح ترسل ارسل ترسلون نرسل توديه توديها تنقل انقل تنقله ينقل تروح نروح ' +
+      'in at to for the within inside it me my us do want need going live living based located send serve ' +
+      'deliver move use be راح بيكون ابغاه ابغيها اشتغل اخدم نخدم longer anymore',
+  ).split(' '),
+)
 /** A number word, allowing «و» «ب» «ل» «ال» in front of it. */
 export function known(token: string) {
   const tries = [token, token.replace(/^و/, '')]
@@ -178,13 +191,19 @@ export function amounts(tokens: string[]) {
 export function standing(
   tokens: string[],
   { start, end }: { start: number; end: number },
+  place = false,
 ): 'old' | 'no' | undefined {
   let next = end + 1
   while (currency.has(tokens[next] ?? '')) next++
   if (after.has(tokens[next] ?? '')) return 'no'
   if (tokens.slice(next, next + 3).some((t) => afterReplaced.has(t))) return 'old'
-  for (let i = start - 1; i >= 0 && i >= start - 3; i--) {
+  // For a city the word right after the negation says what is negated
+  const denies = (i: number) =>
+    !place || i + 1 === start || ofPlace.has(tokens[i + 1]!) || negatedChange.test(tokens[i + 1]!)
+  for (let i = start - 1; i >= 0 && i >= start - (place ? 4 : 3); i--) {
     const token = tokens[i]!
+    // «ما انا ساكن في جده» is one word longer; only its negation is looked for that far
+    if (i === start - 4) return negators.has(token) && denies(i) ? 'no' : undefined
     if (currency.has(token)) continue
     if (/^[^\p{L}\d]/u.test(token)) return
     // «مو الفني الي ٣٠» sets the technician aside, not the amount; «لا تغيرها الي ٣٠» does
@@ -192,7 +211,7 @@ export function standing(
       if (!tokens.slice(Math.max(0, i - 3), i).some((t) => negatedChange.test(t))) return
     }
     if (limit.has(token)) return
-    if (negators.has(token)) return 'no'
+    if (negators.has(token)) return denies(i) ? 'no' : undefined
     // In «اقل من» and «لا تزيد عن» the «من» belongs to the limit
     if (replaced.has(token)) return limit.has(tokens[i - 1] ?? '') ? undefined : 'old'
     // «خلها ٢٠» asks for it; «لا تخليها ٣٠» does not

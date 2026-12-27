@@ -69,6 +69,9 @@ const ordinary = set(
     'خارج car furniture fridge washer oven bed sofa table door window device devices part unit units worker ' +
     'workers people person rent sale buy service services fix repair install installation move moving clean ' +
     'cleaning maintenance replace check leak leaking broken problem work need needs needed request required ' +
+    // parts of a room and what is put in it
+    'سقف جدار حائط ارضيه مدخل ممر درج حديقه بلكونه ورود living bedroom dining garden balcony entrance ' +
+    'ceiling wall walls انبوب ملحق ديوانيه جميع حدود guest master all good condition timely manner ' +
     // ends of a move that are not names
     'ورشه مخزن مكتبه جديد قديم ثاني اول ارضي علوي workshop garage new old first second ground upper ' +
     // «to take», "to be moved": "to" before a verb leads nowhere
@@ -179,6 +182,86 @@ export function spots(tokens: readonly string[], known: readonly Span[], cities:
   })
 
   return [...found].sort((a, b) => a - b)
+}
+
+// «في المعادي», "in Zarqatoon", «زرقطون میں»: a room, a thing or a place nobody can name in advance
+const locatives = set('في داخل عند قرب جنب in at near inside')
+const postpositions = set('میں में')
+// «بالقرب من X», "close to X": the place comes after the second word
+const nearness = set('قرب القرب بالقرب قريب close near')
+// Words that only lead to the name
+const generic = set('مدينه حي منطقه حاره دوار the a an of city area district quarter')
+const works = set(
+  'صيانه تصليح اصلاح تركيب فك نقل تنظيف غسيل كشف صب دهان تغيير تعبئه فحص تعقيم repair cleaning clean ' +
+    'installation install replace replacement check inspect inspection painting moving refill fix maintenance',
+)
+
+/**
+ * The positions of the phrases that put something somewhere the customer never wrote: the words
+ * after «في» (before «میں», after «ب» beside a city) whose first word is neither the customer's nor
+ * a word of the trade. No list of districts is needed: the phrase is left out, whatever it names.
+ */
+export function unfounded(
+  tokens: readonly string[],
+  known: readonly Span[],
+  cities: readonly Span[],
+  said: ReadonlySet<string>,
+) {
+  const taken = new Set(
+    known.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, i) => start + i)),
+  )
+  // Places that are clear enough to be asked about are not dropped without a word
+  const asked = new Set(spots(tokens, known, cities))
+  const town = (i: number) => cities.some((c) => i >= c.start && i <= c.end)
+  const word = (i: number) => !!tokens[i] && isWord(tokens[i]!) && !taken.has(i)
+  const theirs = (i: number) => usual(tokens[i]!) || written(tokens[i]!, said)
+  const joins = (i: number) => {
+    const next = /^(?:and|و)$/.test(tokens[i]!) ? i + 1 : i
+    if (next === i && !/^و.{3}/.test(tokens[i]!)) return false
+    const rest = cores(tokens[next] ?? '')
+    return rest.some((w) => works.has(w)) || written(tokens[next] ?? '', said)
+  }
+  const inside = (i: number) =>
+    (word(i) || /^\d+$/.test(tokens[i] ?? '')) &&
+    !joins(i) &&
+    !locatives.has(tokens[i]!) &&
+    (/^(?:and|و)$/.test(tokens[i]!) || !prepositions.has(tokens[i]!))
+  const drop = new Set<number>()
+  const leaveOut = (from: number, to: number) => {
+    const span = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+    if (span.some((i) => asked.has(i))) return
+    // "in Zarqatoon, Jeddah" keeps its "in" for the city; "near" would change what is said
+    const comma = !!tokens[to + 1] && !isWord(tokens[to + 1]!) && town(to + 2)
+    const keepsIn = comma && /^(?:في|in)$/.test(tokens[from]!)
+    if (keepsIn) span.push(to + 1)
+    for (const i of keepsIn ? span.slice(1) : span) drop.add(i)
+  }
+
+  tokens.forEach((token, i) => {
+    const link = nearness.has(token) && /^(?:من|to)$/.test(tokens[i + 1] ?? '')
+    if (link || locatives.has(token)) {
+      let head = i + (link ? 2 : 1)
+      while (generic.has(tokens[head] ?? '')) head++
+      if (!inside(head) || theirs(head)) return
+      let end = head
+      while (end - head < 4 && inside(end + 1)) end++
+      leaveOut(i, end)
+    }
+    if (postpositions.has(token)) {
+      let from = i
+      while (inside(from - 1) && !genitive.has(tokens[from - 1]!)) from--
+      const link = genitive.has(tokens[from - 1] ?? '') ? from - 1 : from
+      if (from < i && town(link - 1) && !theirs(from)) leaveOut(link, i)
+    }
+    const beside = town(i + 1) || town(i - 1) || (locatives.has(tokens[i + 1] ?? '') && town(i + 2))
+    const attached = /^و?(?:بال|فال)(?=.{3})/.test(token) && !nearness.has(token)
+    if (attached && beside && word(i) && !theirs(i)) {
+      let end = i
+      while (/^ال/.test(tokens[end + 1] ?? '') && inside(end + 1)) end++
+      leaveOut(i, end)
+    }
+  })
+  return drop
 }
 
 /** Which end of a trip the word at `at` was written as, if the words say. */

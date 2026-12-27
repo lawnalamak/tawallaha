@@ -1,7 +1,7 @@
 import { quoteScope, contradictsRequest } from './intent.js'
 import { budgetIn, estimateInstructions, estimateSchema, pairedQuotes, priceReview } from './prices.js'
 import { clarifyCurrency, copyFor, languageHint, romanHint } from './languages.js'
-import { askMissing, unwritten } from '../intelligence/quality/created.js'
+import { askMissing, checkQuote } from '../intelligence/quality/created.js'
 import { whatsappIntelligence } from './intelligence.js'
 import {
   asksToChange,
@@ -705,17 +705,20 @@ If the user is asking about a service already in progress, do not restart the se
   }
   if (decision.role === 'quotes') {
     // Only the proposed service description enters review. Never publish model dialogue.
-    const summary = cfg.network
+    let summary = cfg.network
       ? quoteScope(decision.publicQuery, budgetIn(text))
       : decision.publicQuery.trim() || decision.reply.trim()
     if (cfg.intelligence) {
-      const gaps = unwritten(
+      const checked = checkQuote(
         caption,
         history.map((t) => ({ role: t.role, text: t.content })),
         cfg.intelligence.tasks.filter((t) => t.status === 'open' || t.status === 'waiting'),
-        [decision.publicQuery, summary],
+        decision.publicQuery,
+        summary,
         new Date().toISOString(),
       )
+      const { gaps } = checked
+      summary = checked.text
       if (gaps.length) return askMissing(language, [{ kinds: gaps }])
     }
     if (
