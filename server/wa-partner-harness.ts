@@ -213,13 +213,13 @@ export async function world(
   }
 
   let messages = 0
-  /** A signed WhatsApp text, exactly as Meta delivers it. */
-  const say = async (from: string, text: string) => {
+  /** A signed WhatsApp text, exactly as Meta delivers it. `at` is when Meta says it was sent. */
+  const say = async (from: string, text: string, at = Date.now()) => {
     const message = {
       from,
       id: 'in.' + ++messages,
       type: 'text',
-      timestamp: String(Math.floor(Date.now() / 1000)),
+      timestamp: String(Math.floor(at / 1000)),
       text: { body: text },
     }
     const body = JSON.stringify({

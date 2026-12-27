@@ -32,9 +32,10 @@ import {
   type Tasks,
 } from './tasks.js'
 import { budgetIn } from './prices.js'
+import { cancelTalk, confirmsClose, sameNeed, staleClose } from './cancel-intent.js'
 import { addOffer, closesRequest, compare, page, previewQuote, quoteCommand } from './quotes.js'
 import { copyFor, languageHint, welcome } from './languages.js'
-import { assist, findProviders, type Turn } from './agents.js'
+import { assist, findProviders, openGoals, type Turn } from './agents.js'
 import { readMedia } from './media.js'
 import type { Task } from '../intelligence/contracts/index.js'
 import { trialReply } from './trial.js'
@@ -262,7 +263,14 @@ interface Thread extends Tasks {
 }
 /** The customer has closed the request a waiting alert is about, and it is not yet processed. */
 const moot = (t: Thread) =>
-  !!t.outgoing?.alert && t.pending.some((m) => m.type === 'text' && closesRequest(m.text))
+  !!t.outgoing?.alert &&
+  t.pending.some(
+    (m, i) =>
+      m.type === 'text' &&
+      ((closesRequest(m.text) && !staleClose(t, m.text, m.timestamp)) ||
+        // A yes counts only as the message that comes right after the question
+        (i === 0 && confirmsClose(t, t.closeAsk, m.text, m.timestamp, Date.now()))),
+  )
 
 const key = 'thread'
 const clear =
@@ -1422,6 +1430,12 @@ export class PilotChat {
     if (thread.outgoing) return this.flush(thread)
     const item = thread.pending[0]
     if (!item) return this.notify(thread)
+    // Whatever this message is, a question asked before it cannot be answered after it.
+    const asked = thread.closeAsk
+    if (asked) {
+      delete thread.closeAsk
+      await this.save(thread)
+    }
     const env = this.env
     const cfg = {
       phoneId: env.PHONE_ID,
@@ -1633,16 +1647,44 @@ export class PilotChat {
               } else reply = copy(language).none
             }
             const closing = network ? cancelSignal(current.collection) : undefined
-            const command = reply
+            const open = current.collection?.token
+            const summary = (current.collection ?? current.proposal)?.summary
+            // Reminder and calendar commands are exact, so they are read before everyday wording
+            const exact = reply
               ? undefined
               : ((network
                   ? calendarCommand(current, text, now, env.TASKS_ORIGIN + '/calendar/' + this.id)
-                  : undefined) ??
-                reminderCommand(current, text, now) ??
-                quoteCommand(current, text, now, env.TASKS_ORIGIN + '/q/' + this.id) ??
-                (/^(الدعم|دعم بشري|موظف|human support|support)$/i.test(text)
-                  ? copy(language).support
-                  : undefined))
+                  : undefined) ?? reminderCommand(current, text, now))
+            const talk =
+              reply || exact
+                ? undefined
+                : cancelTalk(
+                    current,
+                    asked,
+                    text,
+                    item.timestamp,
+                    now,
+                    env.INTELLIGENCE === 'on' ? openGoals(current.needs ?? []) : [],
+                  )
+            const command = reply
+              ? undefined
+              : talk
+                ? 'answer' in talk
+                  ? talk.answer
+                  : quoteCommand(current, 'إلغاء الطلب', now, env.TASKS_ORIGIN + '/q/' + this.id)
+                : (exact ??
+                  quoteCommand(current, text, now, env.TASKS_ORIGIN + '/q/' + this.id) ??
+                  (/^(الدعم|دعم بشري|موظف|human support|support)$/i.test(text)
+                    ? copy(language).support
+                    : undefined))
+            if (current.collection && current.collection.token !== open)
+              current.collection.since = item.timestamp
+            // The need behind a closed request is closed with it
+            if (summary && !current.collection && !current.proposal && current.needs)
+              if (closesRequest(text) || (talk && 'close' in talk))
+                current.needs = current.needs.map((n) =>
+                  n.status !== 'done' && sameNeed(n.goal, summary) ? { ...n, status: 'cancelled' } : n,
+                )
             if (
               network &&
               command &&

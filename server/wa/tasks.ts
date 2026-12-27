@@ -43,6 +43,15 @@ export interface Collection {
   notifyAt?: number
   checkAt?: number
   language: string
+  /** Meta's time, in seconds, of the message that opened the link. */
+  since?: number
+}
+/** The question «cancel which request?», kept for the next message only. */
+export interface CloseAsk {
+  request: string
+  at: number
+  until: number
+  done?: boolean
 }
 export interface Tasks {
   guest?: { owner: string; ticket: string; code: string; until: number }
@@ -60,6 +69,7 @@ export interface Tasks {
     language: string
   }
   collection?: Collection
+  closeAsk?: CloseAsk
   recipient?: string
   lastInbound?: number
 }
@@ -158,6 +168,7 @@ export function stopTasks(s: Tasks) {
   delete s.profile
   delete s.collection
   delete s.proposal
+  delete s.closeAsk
   delete s.calendars
   delete s.reminders
   delete s.recipient

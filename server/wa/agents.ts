@@ -313,7 +313,7 @@ const understandingRules = `Host contract. You also fill "route", which the appl
 Create one task per separate need, ordered so the first is the one route handles. Update or cancel existing tasks on follow-ups instead of creating duplicates.
 route.role, route.publicQuery, route.service and route.city describe only the first need.`
 
-const openGoals = (tasks: Task[]) =>
+export const openGoals = (tasks: Task[]) =>
   tasks
     .filter((t) => t.status === 'open' || t.status === 'waiting')
     .map((t) => t.goal)
