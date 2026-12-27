@@ -2,6 +2,7 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -66,18 +67,18 @@ const burst = async (w: World, bodies: unknown[]) =>
   ).json()) as { status: number; body: any }[]
 
 /** A saved WhatsApp partner account as the web form leaves it: its email was only typed. */
-const account = (email: string, expires = Date.now() + 90 * day) => ({
+const account = (email: string) => ({
   name: 'ورشة أ',
   city: 'الرياض',
   service: 'فني تكييف',
   email,
-  expires,
+  expires: Date.now() + 90 * day,
 })
-/** An account saved before this code existed, then the next time its room wakes. */
-async function olderAccount(w: World, number: string, email: string, expires?: number) {
-  await w.writeRaw(w.room(number), 'partner-account', account(email, expires))
+/** An account saved earlier, then the next time its room wakes. */
+async function olderAccount(w: World, number: string, email: string) {
+  await w.writeRaw(w.room(number), 'partner-account', account(email))
   await w.wake(number)
-  await until(async () => !!(await w.raw(w.room(number), 'partner-account'))?.listed, 'account listed')
+  await sleep(300)
 }
 
 /** The real web flow: typed email, phone proven by a WhatsApp code, then the private dashboard. */
@@ -182,113 +183,140 @@ test('TA-15 partners stay apart, and no number is stored or answered', async (t)
   assert.doesNotMatch(JSON.stringify([first, second]), /9665\d{8}/)
 })
 
-test('TA-15 an email typed into a WhatsApp account is listed, never a login or a new partner', async (t) => {
-  const w = await open(t)
-  const site = await web(w, A)
-  const link = await site.dashboard(joining(A, 'Typed@Demo.example'))
-  assert.deepEqual(await find(w, 'typed@demo.example'), { partner: null, listed: false })
-  assert.equal((await site.post(link, activate)).status, 201)
-  assert.deepEqual(await find(w, 'typed@demo.example'), { partner: null, listed: true })
-  await refusedRegister(w, form({ email: 'typed@demo.example' }), 409, 'possible_duplicate')
+// ---- TA-17: an address only typed on a WhatsApp account says nothing about its owner ----
 
-  const again = await site.dashboard({ mode: 'login', email: 'typed@demo.example', phone: A })
-  assert.match(await (await site.post(again, { action: 'delete', confirm: 'yes' })).text(), /حذفت/)
-  assert.deepEqual(await find(w, 'typed@demo.example'), { partner: null, listed: false })
-  await register(w, { email: 'typed@demo.example' })
+const TYPED = 'typed@demo.example'
+/** A partner joins on the website and WhatsApp, typing an address nobody checks. */
+async function joinByWeb(w: World, phone: string, email: string) {
+  const site = await web(w, phone)
+  const link = await site.dashboard(joining(phone, email))
+  assert.equal((await site.post(link, activate)).status, 201)
+  return site
+}
+async function deleteByWeb(site: Awaited<ReturnType<typeof web>>, phone: string, email: string) {
+  const link = await site.dashboard({ mode: 'login', email, phone })
+  assert.match(await (await site.post(link, { action: 'delete', confirm: 'yes' })).text(), /حذفت/)
+}
+
+test('TA-17 an address typed on a WhatsApp account does not keep its proven owner from registering', async (t) => {
+  const w = await open(t)
+  await joinByWeb(w, A, 'Typed@Demo.example')
+  const account = await w.raw(w.room(A), 'partner-account')
+  assert.equal(account.email, TYPED)
+  assert.deepEqual(await find(w, TYPED), { partner: null, listed: false })
+  const partner = await register(w, { email: TYPED })
+  assert.deepEqual(await find(w, TYPED), { partner, listed: false })
+  assert.deepEqual(await w.raw(w.room(A), 'partner-account'), account, 'nothing merged into it')
+  assert.doesNotMatch(JSON.stringify(partner), /9665\d{8}/)
 })
 
-test('TA-15 deleting one of two accounts with an email leaves it listed', async (t) => {
-  const w = await open(t)
-  await olderAccount(w, B, 'shared@demo.example')
-  const site = await web(w, A)
-  const link = await site.dashboard(joining(A, 'shared@demo.example'))
-  assert.equal((await site.post(link, activate)).status, 201)
-  const again = await site.dashboard({ mode: 'login', email: 'shared@demo.example', phone: A })
-  await site.post(again, { action: 'delete', confirm: 'yes' })
-  assert.equal((await find(w, 'shared@demo.example')).listed, true)
-})
-
-test('TA-15 an account from before this code is listed the next time its room wakes', async (t) => {
+test('TA-17 the registry answers alike whether or not an account carries the address', async (t) => {
   const w = await open(t)
   await olderAccount(w, A, 'old@demo.example')
-  assert.deepEqual(await find(w, 'old@demo.example'), { partner: null, listed: true })
-  await refusedRegister(w, form({ email: 'old@demo.example' }), 409, 'possible_duplicate')
+  assert.deepEqual(await find(w, 'old@demo.example'), await find(w, 'never@demo.example'))
+  const taken = await w.call('partner/register', form({ email: 'old@demo.example' }))
+  const free = await w.call('partner/register', form({ key: 'key-2', email: 'never@demo.example' }))
+  assert.deepEqual([taken.status, free.status], [200, 200])
+  assert.deepEqual(
+    { ...taken.body.partner, id: '', email: '' },
+    { ...free.body.partner, id: '', email: '' },
+  )
+  const closed = await world(t)
+  await olderAccount(closed, A, 'old@demo.example')
+  const answers = []
+  for (const email of ['old@demo.example', 'never@demo.example']) {
+    const r = await closed.call('partner/register', form({ email }))
+    answers.push([r.status, r.body])
+  }
+  assert.deepEqual(answers[0], answers[1])
 })
 
-test('TA-15 an expired account no longer lists its email', async (t) => {
+test('TA-17 older accounts stay as they were, and the registry keeps nothing about them', async (t) => {
   const w = await open(t)
-  await olderAccount(w, A, 'brief@demo.example', Date.now() + 1500)
-  assert.equal((await find(w, 'brief@demo.example')).listed, true)
-  await sleep(1700)
-  assert.equal((await find(w, 'brief@demo.example')).listed, false)
-})
-
-test('TA-15 a message arriving while an older account is being listed is not lost', async (t) => {
-  const w = await open(t)
-  await seed(w)
-  await w.writeRaw(w.room(A), 'partner-account', account('old@demo.example'))
-  const gate = await w.holdNamed(REGISTRY, '/registry')
-  await w.say(A, 'وقف استقبال الطلبات')
-  await gate.reached()
-  await w.say(A, 'مرحبا')
-  await gate.release()
-  await w.settle(A)
-  assert.equal(w.texts(A).length, 2)
-  assert.equal((await w.raw(w.room(A), 'partner-account')).listed, true)
-})
-
-test('TA-15 a message arriving while an idle room is being listed is answered', async (t) => {
-  const w = await open(t)
-  await seed(w)
-  await w.say(A, 'مرحبا')
-  await w.settle(A)
-  await w.writeRaw(w.room(A), 'partner-account', account('old@demo.example'))
-  const gate = await w.holdNamed(REGISTRY, '/registry')
+  await w.writeRaw(w.room(A), 'partner-account', account(EMAIL))
+  await w.writeRaw(w.room(B), 'partner-account', account(EMAIL))
+  const before = [await w.raw(w.room(A)), await w.raw(w.room(B))]
   await w.wake(A)
-  await gate.reached()
-  await w.say(A, 'وقف استقبال الطلبات')
-  await gate.release()
-  await w.settle(A)
-  assert.equal(w.texts(A).length, 2)
+  await w.wake(B)
+  await sleep(600)
+  assert.deepEqual([await w.raw(w.room(A)), await w.raw(w.room(B))], before)
+  assert.deepEqual(await w.raw(w.named(REGISTRY)), {})
+  await register(w)
+  assert.deepEqual([await w.raw(w.room(A)), await w.raw(w.room(B))], before)
+  const stored = JSON.stringify(await w.raw(w.named(REGISTRY)))
+  for (const number of [A, B]) assert.ok(!stored.includes(w.roomId(number)), 'no conversation id')
 })
 
-test('TA-15 an account removed while being listed stays removed and unlisted', async (t) => {
+test('TA-17 a WhatsApp account is saved and deleted without asking the registry', async (t) => {
   const w = await open(t)
-  await w.writeRaw(w.room(A), 'partner-account', account('old@demo.example'))
-  const gate = await w.holdNamed(REGISTRY, '/registry')
-  await w.wake(A)
-  await gate.reached()
-  await w.writeRaw(w.room(A), 'partner-account', null)
-  await gate.release()
-  await sleep(500)
+  await w.named(REGISTRY).fetch('https://test.internal/fail', { method: 'POST', body: '/registry' })
+  const site = await joinByWeb(w, A, TYPED)
+  assert.deepEqual(Object.keys(await w.raw(w.room(A), 'partner-account')).sort(), [
+    'city',
+    'email',
+    'expires',
+    'name',
+    'service',
+  ])
+  await deleteByWeb(site, A, TYPED)
   assert.equal(await w.raw(w.room(A), 'partner-account'), null)
-  assert.equal((await find(w, 'old@demo.example')).listed, false)
+  assert.deepEqual(await w.raw(w.named(REGISTRY)), {})
 })
 
-test('TA-15 a failed listing is tried again, and the account is never lost', async (t) => {
-  const w = await open(t)
-  const fail = (path: string) =>
-    w.named(REGISTRY).fetch('https://test.internal/fail', { method: 'POST', body: path })
-  await fail('/registry')
-  await w.writeRaw(w.room(A), 'partner-account', account('old@demo.example'))
-  await w.wake(A)
-  await sleep(500)
-  const kept = await w.raw(w.room(A), 'partner-account')
-  assert.deepEqual([kept.email, kept.listed], ['old@demo.example', undefined])
-  await fail('')
-  await w.wake(A)
-  await until(async () => !!(await w.raw(w.room(A), 'partner-account')).listed, 'listed')
-  assert.equal((await find(w, 'old@demo.example')).listed, true)
-})
-
-test('TA-15 a registered partner stays found when its email is also typed on an account', async (t) => {
+test('TA-17 deleting a WhatsApp account leaves the registered partner with the same address', async (t) => {
   const w = await open(t)
   const partner = await register(w)
-  await olderAccount(w, A, EMAIL)
-  assert.deepEqual(await find(w), { partner, listed: true })
-  await refusedRegister(w, form({ key: 'key-2' }), 409, 'already_registered')
+  const site = await joinByWeb(w, A, EMAIL)
+  await deleteByWeb(site, A, EMAIL)
+  assert.equal(await w.raw(w.room(A), 'partner-account'), null)
+  assert.deepEqual(await find(w), { partner, listed: false })
   assert.deepEqual(await register(w), partner)
-  assert.equal((await w.raw(w.room(A), 'partner-account')).email, EMAIL)
+  await refusedRegister(w, form({ key: 'key-2' }), 409, 'already_registered')
+})
+
+test('TA-17 registrations racing accounts that carry the address make one partner', async (t) => {
+  const w = await open(t)
+  await olderAccount(w, B, EMAIL)
+  const site = await web(w, A)
+  const link = await site.dashboard(joining(A, EMAIL))
+  const [activated, replies] = await Promise.all([
+    site.post(link, activate),
+    burst(
+      w,
+      [1, 2, 3, 4, 5, 6].map((n) => form({ key: 'key-' + n })),
+    ),
+  ])
+  assert.equal(activated.status, 201)
+  assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409, 409, 409, 409, 409])
+  assert.ok(replies.every((r) => r.status === 200 || r.body.error === 'already_registered'))
+  const won = replies.find((r) => r.status === 200)!.body.partner
+  const [again] = await Promise.all([
+    burst(w, Array(4).fill(form({ key: 'key-' + (replies.findIndex((r) => r.status === 200) + 1) }))),
+    deleteByWeb(site, A, EMAIL),
+  ])
+  assert.deepEqual(new Set(again.map((r) => r.body.partner.id)), new Set([won.id]))
+  assert.deepEqual((await find(w)).partner, won)
+})
+
+test('TA-17 listings left by the earlier code neither block a registration nor linger', async (t) => {
+  const w = await open(t)
+  const registry = w.named(REGISTRY)
+  const listing = async (email: string) => {
+    const bytes = createHash('sha256').update('tawallaha/partner-email/v1\n' + email)
+    await w.writeRaw(registry, 'email/' + bytes.digest('hex'), {
+      chats: { [w.roomId(A)]: Date.now() + 90 * day },
+    })
+  }
+  await listing(EMAIL)
+  await listing('idle@demo.example')
+  assert.deepEqual(await find(w), { partner: null, listed: false })
+  await register(w)
+  await registry.fetch('https://test.internal/wake', { method: 'POST' })
+  await until(
+    async () => !JSON.stringify(await w.raw(registry)).includes(w.roomId(A)),
+    'old listings removed',
+  )
+  assert.equal((await find(w)).partner!.email, EMAIL)
 })
 
 test('TA-15 expired registry records are removed, and the address is free again', async (t) => {
@@ -311,7 +339,7 @@ test('TA-15 registration stays closed until the owner turns it on; lookups still
   const r = await w.call('partner/register', form())
   assert.deepEqual([r.status, r.body], [503, null])
   assert.deepEqual(await find(w), { partner: null, listed: false })
-  assert.deepEqual(await find(w, 'old@demo.example'), { partner: null, listed: true })
+  assert.deepEqual(await find(w, 'old@demo.example'), { partner: null, listed: false })
 })
 
 test('TA-15 only the contract is accepted, with the rules WhatsApp partners already follow', async (t) => {
@@ -356,7 +384,7 @@ function portalSources(t: TestContext) {
   try {
     const tar = execFileSync(
       'git',
-      ['archive', '4c46539', 'server/partner', 'shared/contracts/partner'],
+      ['archive', 'f9a3dd5', 'server/partner', 'shared/contracts/partner'],
       { maxBuffer: 1 << 25, stdio: ['ignore', 'pipe', 'ignore'] },
     )
     execFileSync('tar', ['-x', '-C', dir], { input: tar })
@@ -380,7 +408,7 @@ export default { async fetch(req, env) {
 
 test('TA-15 registry.ts from the portal branch finds and registers through the entrypoint', async (t) => {
   const dir = portalSources(t)
-  if (!dir) return t.skip('commit 4c46539 is not in this clone')
+  if (!dir) return t.skip('commit f9a3dd5 is not in this clone')
   const script = await bundle({
     stdin: { contents: PORTAL, resolveDir: dir, loader: 'ts' },
     nodePaths: [resolve('node_modules')],
@@ -400,7 +428,25 @@ test('TA-15 registry.ts from the portal branch finds and registers through the e
   const second = await portal('register', form({ key: 'key-2' }))
   assert.deepEqual([second.code, second.reason], ['conflict', 'already_registered'])
   await olderAccount(w, A, 'typed@demo.example')
-  const typed = await portal('register', form({ key: 'key-3', email: 'typed@demo.example' }))
-  assert.deepEqual([typed.code, typed.reason], ['conflict', 'possible_duplicate'])
-  assert.deepEqual((await portal('find', 'typed@demo.example')).ok, { partner: null, listed: true })
+  assert.deepEqual((await portal('find', 'typed@demo.example')).ok, { partner: null, listed: false })
+  const typed = (await portal('register', form({ key: 'key-3', email: 'typed@demo.example' }))).ok
+  assert.equal(typed.email, 'typed@demo.example')
+  assert.notEqual(typed.id, partner.id)
+
+  // A WhatsApp account typing the address is opened while the portal registers it, then deleted.
+  const email = 'race@demo.example'
+  const site = await web(w, B)
+  const link = await site.dashboard(joining(B, email))
+  const [activated, ...replies] = await Promise.all([
+    site.post(link, activate),
+    ...[1, 2, 3, 4].map((n) => portal('register', form({ key: 'race-' + n, email }))),
+  ])
+  assert.equal(activated.status, 201)
+  const won = replies.filter((r) => r.ok)
+  assert.equal(won.length, 1)
+  assert.ok(replies.every((r) => r.ok || (r.code === 'conflict' && r.reason === 'already_registered')))
+  const [again] = await Promise.all([portal('find', email), deleteByWeb(site, B, email)])
+  assert.deepEqual(again.ok, { partner: won[0].ok, listed: false })
+  assert.deepEqual((await portal('find', email)).ok, { partner: won[0].ok, listed: false })
+  assert.equal(await w.raw(w.room(B), 'partner-account'), null)
 })

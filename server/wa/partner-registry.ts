@@ -1,7 +1,9 @@
 // The WhatsApp side of shared/contracts/partner/registry.ts, the original partner registry.
 // It is one object of its own per business number, reached only from inside the worker. It holds
-// partners who registered by proving an email, and which WhatsApp accounts carry an email that was
-// only typed. Emails and keys are looked up by digest; no phone number is kept here.
+// only partners who registered by proving an email. An address typed into a WhatsApp account proves
+// nothing, so it never reaches this object: it cannot keep the owner of the address from
+// registering, and no answer here tells whether such an account exists. Emails and keys are looked
+// up by digest; no phone number is kept here.
 import {
   registryFind,
   registryRegister,
@@ -17,11 +19,7 @@ export const registryId = (env: Environment) =>
 
 // ---- Inside the registry object ----
 
-type Listing = {
-  /** WhatsApp rooms whose saved account carries this email, each until that account expires. */
-  chats: Record<string, number>
-  partner?: RegistryPartner & { expires: number }
-}
+type Row = { partner?: RegistryPartner & { expires: number } }
 type Used = { email: string; expires: number }
 type Store = {
   get<T>(key: string): Promise<T | undefined>
@@ -32,23 +30,22 @@ type Store = {
   setAlarm(time: number): Promise<void>
 }
 export type Op =
-  | { op: 'list'; hash: string; chat: string; expires: number }
-  | { op: 'unlist'; hash: string; chat: string }
   | { op: 'find'; hash: string }
   | { op: 'register'; hash: string; key: string; open: boolean; partner: Omit<RegistryPartner, 'id'> }
 type Registered = { partner: RegistryPartner } | { refusal: RegistryRefusal | 'closed' }
 
-function live(row: Listing | undefined, now: number): Listing {
-  const chats = Object.fromEntries(Object.entries(row?.chats ?? {}).filter(([, until]) => until > now))
-  return { chats, partner: row?.partner && row.partner.expires > now ? row.partner : undefined }
-}
-const nextExpiry = ({ chats, partner }: Listing) =>
-  Math.min(...Object.values(chats), ...(partner ? [partner.expires] : []))
+/**
+ * Only the partner is read back. Rows written by TA-15 also listed typed addresses under `chats`;
+ * those are ignored, and dropped by the next write or sweep.
+ */
+const live = (row: Row | undefined, now: number): Row => ({
+  partner: row?.partner && row.partner.expires > now ? row.partner : undefined,
+})
 
-async function keep(db: Store, key: string, row: Listing) {
-  if (!row.partner && !Object.keys(row.chats).length) return void (await db.delete!(key))
+async function keep(db: Store, key: string, row: Row) {
+  if (!row.partner) return void (await db.delete!(key))
   await db.put(key, row)
-  const due = nextExpiry(row)
+  const due = row.partner.expires
   const alarm = await db.getAlarm()
   if (alarm === null || alarm > due) await db.setAlarm(due)
 }
@@ -68,35 +65,21 @@ const publicly = ({ id, email, type, name, city, service }: RegistryPartner): Re
  */
 export async function registryStore(db: Store, op: Op, now = Date.now()) {
   const at = 'email/' + op.hash
-  const row = live(await db.get<Listing>(at), now)
-  if (op.op === 'list') {
-    row.chats[op.chat] = op.expires
-    await keep(db, at, row)
-    return null
-  }
-  if (op.op === 'unlist') {
-    delete row.chats[op.chat]
-    await keep(db, at, row)
-    return null
-  }
+  const row = live(await db.get<Row>(at), now)
   /** A partner found again is kept for the same span as a saved WhatsApp account. */
   const renew = async () => {
     row.partner!.expires = now + retention
     await keep(db, at, row)
     return publicly(row.partner!)
   }
-  if (op.op === 'find')
-    return {
-      partner: row.partner ? await renew() : null,
-      listed: Object.keys(row.chats).length > 0,
-    }
+  // The contract requires `listed`. It stays false: see the note at the top.
+  if (op.op === 'find') return { partner: row.partner ? await renew() : null, listed: false }
 
   const keyed = 'key/' + op.key
   const used = await db.get<Used>(keyed)
   if (used && used.expires > now && used.email !== op.hash) return { refusal: 'invalid' }
   if (row.partner)
     return used && used.expires > now ? { partner: await renew() } : { refusal: 'already_registered' }
-  if (Object.keys(row.chats).length) return { refusal: 'possible_duplicate' }
   if (!op.open) return { refusal: 'closed' }
   const partner = { id: 'p_' + token(), ...op.partner }
   await db.put<Used>(keyed, { email: op.hash, expires: now + retention })
@@ -108,17 +91,17 @@ export async function registryStore(db: Store, op: Op, now = Date.now()) {
 /** The registry object's alarm: drop what has expired. */
 export async function registrySweep(db: Store, now = Date.now()) {
   let due = Infinity
-  for (const [key, value] of await db.list!<Listing & Used>()) {
+  for (const [key, value] of await db.list!<Row & Used>()) {
     if (key.startsWith('key/')) {
       if (value.expires <= now) await db.delete!(key)
       else due = Math.min(due, value.expires)
       continue
     }
     const row = live(value, now)
-    if (!row.partner && !Object.keys(row.chats).length) await db.delete!(key)
+    if (!row.partner) await db.delete!(key)
     else {
       await db.put(key, row)
-      due = Math.min(due, nextExpiry(row))
+      due = Math.min(due, row.partner.expires)
     }
   }
   if (due < Infinity) await db.setAlarm(due)
@@ -141,22 +124,6 @@ async function ask<T>(env: Environment, op: Op) {
   )
   if (!r.ok) throw Error('registry did not answer')
   return (await r.json()) as T
-}
-
-/** Records that a saved WhatsApp account carries this email. False when it must be tried again. */
-export async function listEmail(env: Environment, email: string, chat: string, expires: number) {
-  try {
-    await ask(env, { op: 'list', hash: await emailDigest(email), chat, expires })
-    return true
-  } catch {
-    return false
-  }
-}
-/** A listing left behind only refuses a registration until it expires, so failure is not raised. */
-export async function unlistEmail(env: Environment, email: string, chat: string) {
-  try {
-    await ask(env, { op: 'unlist', hash: await emailDigest(email), chat })
-  } catch {}
 }
 
 // ---- The two routes of the private entrypoint ----

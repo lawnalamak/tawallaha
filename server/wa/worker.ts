@@ -427,18 +427,6 @@ export class PilotChat {
     }
     return value
   }
-  // An account saved before the registry existed, or whose listing failed, is listed here. It calls
-  // another object, so the alarm runs it before reading the thread it is going to save.
-  private async listAccount() {
-    if (!net.networkOn(this.env)) return
-    const account = await this.account()
-    if (!account || account.listed) return
-    if (!(await registry.listEmail(this.env, account.email, this.id, account.expires))) return
-    const latest = await this.db.get<accounts.Account>('partner-account')
-    if (!latest) return registry.unlistEmail(this.env, account.email, this.id)
-    if (latest.email === account.email && latest.expires === account.expires)
-      await this.db.put<accounts.Account>('partner-account', { ...latest, listed: true })
-  }
   private async openAccount(item: Incoming, text: string) {
     const code = text.match(accounts.accessCommand)?.[1]
     const denied =
@@ -537,7 +525,6 @@ export class PilotChat {
         delete s.profile
         if (action === 'delete') await this.db.delete!('partner-account')
         await this.save(s)
-        if (action === 'delete') await registry.unlistEmail(this.env, access.email, this.id)
         if (prior)
           await net.registry(this.env, { op: 'leave', id: this.id, key: prior.key }).catch(() => {})
         return accounts.receipt(
@@ -560,9 +547,6 @@ export class PilotChat {
       await this.save(s)
       try {
         await net.registry(this.env, { op: 'join', candidate: { ...active, id: this.id } })
-        // Listed before the account is written, so no registration slips in between the two.
-        const expires = Date.now() + accounts.retention
-        const listed = !!access && (await registry.listEmail(this.env, access.email, this.id, expires))
         const updated = await this.db.get<Thread>(key)
         if (updated?.profile?.active?.key === active.key) {
           if (access) {
@@ -572,14 +556,11 @@ export class PilotChat {
               city,
               service,
               email: access.email,
-              expires,
-              listed,
+              expires: Date.now() + accounts.retention,
             })
           }
           return net.profilePage(201)
         }
-        if (listed && !(await this.db.get('partner-account')))
-          await registry.unlistEmail(this.env, access!.email, this.id)
         await net.registry(this.env, { op: 'leave', key: active.key, id: this.id })
       } catch {
         const current = await this.db.get<Thread>(key)
@@ -1362,7 +1343,6 @@ export class PilotChat {
       await registry.registrySweep(this.db)
       return
     }
-    await this.listAccount()
     const thread = await this.db.get<Thread>(key)
     const account = await this.account()
     if (!thread) {
