@@ -7,9 +7,14 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
+import { page, requestFigures, userFigures } from './stand-in.mjs'
 
 const base = resolve(process.argv[2] ?? '.')
 const origin = 'https://tawallaha.com'
+/** Derived ids, as the contract has them. */
+const RQ = 'rq_' + 'abcd'.repeat(6)
+const US = 'us_' + 'abcd'.repeat(6)
+const DETAIL = '/v1/requests/' + RQ
 const here = fileURLToPath(new URL('.', import.meta.url))
 const bundle = async (options) =>
   (await build({ bundle: true, write: false, format: 'esm', external: ['node:*'], ...options })).outputFiles[0].text
@@ -48,15 +53,17 @@ const now = Date.now()
 const SECRETS = ['SECRET', '501234567', '512345678', 'a@b.co']
 const answer = (rows) => ({ rows, asOf: Date.now(), since: 0 })
 const GOOD = {
-  requests: () =>
-    answer([
+  'requests/query': () =>
+    page([
       {
-        id: 'rq_abcd', status: 'new', userId: 'us_abcd', createdAt: now - 1000, updatedAt: now - 1000,
+        id: RQ, status: 'new', userId: US, createdAt: now - 1000, updatedAt: now - 1000,
         category: 'plumbing', city: 'الرياض', need: 'سباك، اتصل 0501234567 أو a@b.co',
         message: 'SECRET-CHAT', token: 'SECRET-TOKEN', phone: '966501234567',
       },
     ]),
-  users: () => answer([{ id: 'us_abcd', phone: '966501234567', name: 'SECRET-NAME', createdAt: now - 1000 }]),
+  'requests/figures': () => requestFigures(),
+  'users/query': () => page([{ id: US, phone: '966501234567', name: 'SECRET-NAME', createdAt: now - 1000 }]),
+  'users/figures': () => userFigures(),
   partners: () =>
     answer([
       { id: 'pt_aaaa', name: 'شركة وهمية', kind: 'company', status: 'verified', available: true, phone: '966512345678' },
@@ -74,9 +81,11 @@ let asked = []
 const json = (body, init) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { ...init, headers: { 'content-type': 'application/json' } })
 async function records(request) {
   const path = new URL(request.url).pathname
-  asked.push({ method: request.method, path, headers: [...request.headers.keys()] })
-  const name = path === '/v1/requests/rq_abcd' ? 'detail' : path.slice('/v1/'.length)
-  if (replace[name]) return replace[name]()
+  asked.push({ method: request.method, path, headers: [...request.headers.keys()], body: await request.text() })
+  const name = path === DETAIL ? 'detail' : path.slice('/v1/'.length)
+  // A replacement for `requests` or `users` stands for both of its questions.
+  const changed = replace[name] ?? replace[name.split('/')[0]]
+  if (changed) return changed()
   return GOOD[name] ? json(GOOD[name]()) : json({}, { status: 404 })
 }
 
@@ -190,7 +199,7 @@ async function nothingConnected({ api, session }) {
   assert.equal(session.role, 'owner')
   for (const list of LISTS) assert.equal(session.unavailable[list], 'not_connected', list)
   for (const list of LISTS) assert.deepEqual(await api('list/' + list, {}), NOT_CONNECTED, list)
-  assert.deepEqual(await api('requests/rq_abcd'), NOT_CONNECTED)
+  assert.deepEqual(await api('requests/' + RQ), NOT_CONNECTED)
   const snapshot = (await api('snapshot')).body
   for (const [key, figure] of Object.entries(snapshot.figures)) assert.deepEqual(figure, { state: 'not_connected' }, key)
   assert.equal(snapshot.asOf, null)
@@ -207,23 +216,26 @@ await scenario('connected: lists, details and counts, with identity masked and e
   for (const list of LISTS) assert.equal(session.unavailable[list], undefined, list)
   const requests = await api('list/requests', {})
   assert.equal(requests.status, 200, JSON.stringify(requests.body))
-  assert.deepEqual(requests.body.rows.map((r) => [r.id, r.userId, r.status]), [['rq_abcd', 'us_abcd', 'new']])
+  assert.deepEqual(requests.body.rows.map((r) => [r.id, r.userId, r.status]), [[RQ, US, 'new']])
   assert.match(requests.body.rows[0].need, /سباك/)
   const users = (await api('list/users', {})).body.rows
   assert.deepEqual(Object.keys(users[0]).sort(), ['createdAt', 'id', 'phone'])
   assert.equal(users[0].phone, '•••67')
   const partners = (await api('list/partners', {})).body.rows
   assert.deepEqual(partners.map((p) => p.name), ['شركة وهمية', undefined])
-  const detail = (await api('requests/rq_abcd')).body
+  const detail = (await api('requests/' + RQ)).body
   assert.equal(detail.contacts[0].partnerName, 'شركة وهمية')
   assert.equal(detail.offers[0].price, 150)
   assert.equal(detail.offers[0].partnerName, undefined)
   const snapshot = (await api('snapshot')).body
   assert.deepEqual(['requests', 'open', 'partners', 'newUsers'].map((k) => snapshot.figures[k].value), [1, 1, 2, 1])
   assert.deepEqual(snapshot.figures.cost, { state: 'not_connected' })
-  // The source is asked with a bare GET: nothing of the person, the session or the browser goes with it.
+  // A page or the numbers are asked by POSTing the question, the rest by a bare GET: nothing of the person,
+  // the session or the browser goes with either.
   for (const call of asked) {
-    assert.equal(call.method, 'GET')
+    const question = /^\/v1\/(requests|users)\/(query|figures)$/.test(call.path)
+    assert.equal(call.method, question ? 'POST' : 'GET', call.path)
+    for (const secret of [...SECRETS, 'owner@example.invalid']) assert.ok(!call.body.includes(secret), call.path)
     for (const header of ['cookie', 'authorization', 'origin', 'user-agent', 'x-admin-request'])
       assert.ok(!call.headers.includes(header), header)
   }
@@ -245,12 +257,12 @@ await scenario('only the declared resource is connected', { served: 'partners' }
 await scenario('each role gets its own share, and a refused list is not read', ALL, async ({ api, as }) => {
   await as('finance')
   for (const list of LISTS) assert.equal((await api('list/' + list, {})).status, 403, list)
-  assert.equal((await api('requests/rq_abcd')).status, 403)
+  assert.equal((await api('requests/' + RQ)).status, 403)
   assert.equal(asked.length, 0)
   await as('support')
   assert.equal((await api('list/requests', {})).status, 200)
   assert.equal((await api('list/partners', {})).status, 403)
-  const detail = (await api('requests/rq_abcd')).body
+  const detail = (await api('requests/' + RQ)).body
   assert.equal(detail.contacts[0].status, 'delivered')
   assert.ok(!JSON.stringify(detail).includes('شركة وهمية') && !JSON.stringify(detail).includes('pt_aaaa'))
   assert.ok(!asked.some((a) => a.path === '/v1/partners'))
@@ -273,7 +285,7 @@ await scenario('a source that is down leaves sign-in working and shows no number
 })
 
 await scenario('a slow source is dropped after five seconds and holds up nothing else', ALL, async ({ api }) => {
-  replace = { requests: () => new Promise((done) => setTimeout(() => done(json(GOOD.requests())), 9000)) }
+  replace = { requests: () => new Promise((done) => setTimeout(() => done(json(GOOD['requests/query']())), 9000)) }
   const started = Date.now()
   const slow = api('list/requests', {})
   assert.equal((await api('session')).status, 200)
@@ -285,18 +297,19 @@ await scenario('a slow source is dropped after five seconds and holds up nothing
 })
 
 await scenario('anything other than the agreed records is refused whole', ALL, async ({ api }) => {
-  const row = GOOD.requests().rows[0]
+  const row = GOOD['requests/query']().rows[0]
   const cases = {
-    'wrong type': () => json(answer([{ ...row, createdAt: 'SECRET-CHAT' }])),
-    'unknown status': () => json(answer([{ ...row, status: 'SECRET-CHAT' }])),
-    'duplicate id': () => json(answer([row, row])),
-    'a phone number as id': () => json(answer([{ ...row, id: 'us_966501234567' }])),
-    'no asOf': () => json({ rows: [row], since: 0 }),
-    'not a list': () => json({ rows: 'SECRET-CHAT', asOf: 1, since: 0 }),
+    'wrong type': () => json(page([{ ...row, createdAt: 'SECRET-CHAT' }])),
+    'unknown status': () => json(page([{ ...row, status: 'SECRET-CHAT' }])),
+    'duplicate id': () => json(page([row, row])),
+    'a phone number as id': () => json(page([{ ...row, id: 'us_966501234567' }])),
+    'no asOf': () => json({ ...page([row]), asOf: undefined }),
+    'not a list': () => json({ ...page([]), rows: 'SECRET-CHAT' }),
+    'a cursor of its own making': () => json({ ...page([row]), next: 'SECRET-CHAT' }),
     'a web page': () => new Response('<p>SECRET-CHAT</p>', { headers: { 'content-type': 'text/html' } }),
     'broken json': () => json('{"rows":['),
     redirect: () => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/records' } }),
-    'over the size limit': () => json({ rows: [], asOf: 1, since: 0, padding: 'x'.repeat(6 * 1024 * 1024) }),
+    'over the size limit': () => json({ ...page([]), padding: 'x'.repeat(6 * 1024 * 1024) }),
   }
   for (const [name, reply] of Object.entries(cases)) {
     replace = { requests: reply }
@@ -304,8 +317,12 @@ await scenario('anything other than the agreed records is refused whole', ALL, a
     assert.deepEqual((await api('snapshot')).body.figures.requests, { state: 'failed' }, name)
   }
   assert.equal((await api('list/partners', {})).status, 200)
+  // Numbers counted by the source are checked one by one.
+  const good = requestFigures()
+  replace = { 'requests/figures': () => json({ ...good, tally: { ...good.tally, open: 'SECRET-CHAT' } }) }
+  assert.deepEqual((await api('snapshot')).body.figures.open, { state: 'failed' })
   replace = { detail: () => json({ offers: [{ price: 'SECRET-CHAT', currency: 'SAR' }] }) }
-  const detail = await api('requests/rq_abcd')
+  const detail = await api('requests/' + RQ)
   assert.equal(detail.status, 200)
   assert.equal(detail.body.detail, 'failed')
   assert.equal(detail.body.offers, undefined)
