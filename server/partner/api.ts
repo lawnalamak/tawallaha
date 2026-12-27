@@ -42,7 +42,8 @@ import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from '
 import { ApiError, fromRule } from './errors'
 import { RECEIPT_MS } from './expiry'
 import { connectingIp, countSource, sourceKey } from './limits'
-import { randomToken, sha256 } from './secrets'
+import { randomToken, sameText, sha256 } from './secrets'
+import { z } from 'zod'
 import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
 import type { PartnerRegistry } from './registry'
 import type { RequestSource } from './source'
@@ -79,6 +80,34 @@ const COOKIE = 'tw_partner'
 const FLOW_COOKIE = 'tw_partner_flow'
 const SESSION_MS = 12 * 3_600_000
 const BODY_LIMIT = 64 * 1024
+/** How long a browser has to come back from WhatsApp. */
+const PHONE_MINUTES = 30
+/** The longest life a phone proof may claim for itself. */
+const PROOF_MS = 10 * 60_000
+
+/** What the host hands the portal once WhatsApp has proven a number. */
+const phoneHandoff = z.strictObject({
+  phone: z.string().max(40),
+  account: z
+    .strictObject({
+      name: z.string(),
+      city: z.string(),
+      service: z.string(),
+      receiving: z.boolean(),
+      consentedAt: z.string().nullable(),
+    })
+    .optional(),
+  proof: z.strictObject({
+    /** Unguessable, one per verification. */
+    id: z.string().min(32).max(200),
+    /** What `phone/start` answered to the browser that is signing in. */
+    state: z.string().regex(/^[0-9a-f]{64}$/),
+    expiresAt: z.number().int().positive(),
+  }),
+})
+
+/** Safe to send through WhatsApp: it says which browser asked and opens nothing. */
+const stateOf = (flowToken: string) => sha256('phone:' + flowToken)
 /** Longer than a write to the record can take; a hold left by a crash frees itself after it. */
 const HOLD_MS = 60_000
 /** Offers, and marking a request as seen. */
@@ -553,6 +582,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
         })
         return reply(204, undefined, clearSession)
       }
+      // Outside auth/: the host limits those by the readiness of mail, which this does not use.
+      case 'POST /phone/start': {
+        const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
+        return reply(200, { state: await stateOf(token) }, flowCookie(token, PHONE_MINUTES))
+      }
       case 'POST /auth/email/start': {
         const { email } = await bodyOf(request)
         const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
@@ -636,6 +670,24 @@ export function createPartnerApi(options: PartnerApiOptions) {
     }
   }
 
+  /** The session cookie for the partner holding `number`, making its record from `account`. */
+  async function openByPhone(
+    tx: Tx,
+    number: string,
+    account: VerifiedPartner | undefined,
+    request: Request | undefined,
+  ) {
+    let business = await tx.businessByWhatsapp(number)
+    if (!business && account) {
+      business = await newBusiness(number, account)
+      await tx.putBusiness(business)
+    }
+    const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
+    if (!business || !owner) return null
+    const member = { businessId: business.business.id, employeeId: owner.id }
+    return (await openSession(tx, member, request)).cookie
+  }
+
   return {
     async handle(request: Request) {
       try {
@@ -650,25 +702,38 @@ export function createPartnerApi(options: PartnerApiOptions) {
     },
 
     /**
-     * For the host's existing WhatsApp verification, after it has proven `phone`. `account` is what
-     * that verification holds about the partner; with it, a first visit creates the partner's own
-     * record. Without it, and with no record, nothing is created. Returns the Set-Cookie value for
-     * that browser, or null. No public route calls it.
+     * For the host, after WhatsApp has proven a number to it. `request` is the signing-in
+     * browser's own, with its cookies: a proof opens one session, once, in the browser that
+     * `phone/start` answered. Returns the Set-Cookie value. No public route calls it.
+     */
+    async sessionForPhoneProof(request: Request, handoff: unknown) {
+      const parsed = phoneHandoff.safeParse(handoff)
+      const number = parsed.success ? normalizePhone(parsed.data.phone) : null
+      if (!parsed.success || !number) throw new ApiError(422, 'invalid')
+      const { account, proof } = parsed.data
+      if (proof.expiresAt <= now() || proof.expiresAt > now() + PROOF_MS)
+        throw new ApiError(410, 'proof_expired')
+      const flow = tokenIn(request, FLOW_COOKIE)
+      if (!flow || !sameText(await stateOf(flow), proof.state)) throw new ApiError(403, 'other_browser')
+      const used = await sha256('proof:' + proof.id)
+
+      return commit(async (tx) => {
+        if (await tx.proof(used)) return new ApiError(409, 'proof_used')
+        const session = await openByPhone(tx, number, account, request)
+        if (!session) return new ApiError(404, 'no_partner')
+        await tx.putProof(used, { expiresAt: iso(proof.expiresAt) })
+        return session
+      })
+    },
+
+    /**
+     * The same session with no proof to check: for local tests, which have no WhatsApp to prove a
+     * number. A host uses the door in durable-object.ts, which requires the proof.
      */
     async sessionForVerifiedPhone(phone: string, request?: Request, account?: VerifiedPartner) {
       const number = normalizePhone(phone)
       if (!number) return null
-      return store.transaction(async (tx) => {
-        let business = await tx.businessByWhatsapp(number)
-        if (!business && account) {
-          business = await newBusiness(number, account)
-          await tx.putBusiness(business)
-        }
-        const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
-        if (!business || !owner) return null
-        const member = { businessId: business.business.id, employeeId: owner.id }
-        return (await openSession(tx, member, request)).cookie
-      })
+      return store.transaction((tx) => openByPhone(tx, number, account, request))
     },
   }
 }

@@ -20,7 +20,7 @@ import { build, type BuildOptions } from 'esbuild'
 import { Miniflare, Response as RuntimeResponse } from 'miniflare'
 import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contracts/partner'
 import { switchboardStandIn } from './switchboard-standin.testing'
-import { keep, ORIGIN } from './testing'
+import { keep, ORIGIN, phoneHandoff } from './testing'
 
 const COMMIT = 'fc8513c'
 const ENTRY = 'server/wa/partner-requests.ts'
@@ -332,11 +332,11 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
       receiving: true,
       consentedAt: null,
     }
-    const res = await portal.fetch('https://portal.internal/verified-phone', {
-      method: 'POST',
-      headers: store ? { 'X-Test-Store': store } : {},
-      body: JSON.stringify({ phone: number, account }),
-    })
+    const res = await phoneHandoff(
+      (url, init) => portal.fetch(url, init),
+      { phone: number, account },
+      store ? { 'X-Test-Store': store } : {},
+    )
     const tab = browser(store)
     tab.cookie = ((await res.json()) as { cookie: string }).cookie.split(';')[0]
     await tab.whoAmI()

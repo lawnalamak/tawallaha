@@ -497,6 +497,7 @@ function emptyServer() {
     challenges: {},
     sends: {},
     identities: {},
+    proofs: {},
     receipts: {},
     holds: {},
     asked: {},

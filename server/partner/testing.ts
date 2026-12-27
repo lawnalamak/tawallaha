@@ -34,6 +34,7 @@ export function fakeData(now: number): PartnerData {
     sources: {},
     sends: {},
     identities: {},
+    proofs: {},
     receipts: {},
     holds: {},
   }
@@ -256,4 +257,41 @@ export function browser(server: FakeServer, address?: string) {
     },
   }
   return self
+}
+
+type Dispatch = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: string },
+) => Promise<{
+  status: number
+  headers: { get(name: string): string | null }
+  json(): Promise<unknown>
+}>
+
+/**
+ * A whole phone sign-in as a host would run it: the browser starts, then the host hands the door a
+ * proof with that browser's cookie. The proof itself is invented: nothing here proves a number.
+ */
+export async function phoneHandoff(
+  send: Dispatch,
+  body: { phone: string; account?: object },
+  headers: Record<string, string> = {},
+) {
+  const started = await send(`${ORIGIN}/partner/v1/phone/start`, {
+    method: 'POST',
+    headers: { ...headers, Origin: ORIGIN },
+    body: '',
+  })
+  const flow = started.headers.get('Set-Cookie')!.split(';')[0]
+  const { state } = (await started.json()) as { state: string }
+  const proof = {
+    id: crypto.randomUUID() + crypto.randomUUID(),
+    state,
+    expiresAt: Date.now() + 300_000,
+  }
+  return send('https://portal.internal/verified-phone', {
+    method: 'POST',
+    headers: { ...headers, Cookie: flow },
+    body: JSON.stringify({ ...body, proof }),
+  })
 }

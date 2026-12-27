@@ -12,6 +12,7 @@ import type {
   Receipt,
   SessionRecord,
   Tx,
+  UsedProof,
 } from './store'
 
 export type PartnerData = {
@@ -23,6 +24,7 @@ export type PartnerData = {
   sources: Record<string, number[]>
   sends: Record<string, number[]>
   identities: Record<string, Identity>
+  proofs: Record<string, UsedProof>
   receipts: Record<string, Receipt>
   holds: Record<string, Hold>
 }
@@ -72,6 +74,8 @@ function over(data: PartnerData): Tx {
     identity: async (hash) => data.identities[hash],
     putIdentity: async (hash, identity) => void (data.identities[hash] = identity),
     deleteIdentity: async (hash) => void delete data.identities[hash],
+    proof: async (hash) => data.proofs[hash],
+    putProof: async (hash, used) => void (data.proofs[hash] = used),
     receipt: async (key) => data.receipts[key],
     putReceipt: async (key, receipt) => void (data.receipts[key] = receipt),
     deleteReceipt: async (key) => void delete data.receipts[key],
