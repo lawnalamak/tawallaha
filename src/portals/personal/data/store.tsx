@@ -39,7 +39,7 @@ type Store = {
   reload(): Promise<void>
   retry(id: string): Promise<void>
   discard(id: string): Promise<void>
-  wipe(): Promise<void>
+  wipe(owner: string | null): Promise<void>
   /** رسالة وصلت الخادم ولم يصل ردها بعد. */
   awaiting: boolean
 }
@@ -179,6 +179,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           if (started !== epoch.current) break
           apply(next)
           await persist(queueRef.current.filter((q) => q.id !== item.id))
+          // وصلت مرفقاتها الخادم: لا تبقى منها نسخة خاصة على الجهاز.
+          if (gateway.mode === 'server' && item.type === 'message.send')
+            for (const file of item.attachments) await idb.del('blob:' + file.id)
         } catch (error) {
           // انقطاع أو انتهاء جلسة أو تبدل حساب: تبقى في الانتظار. الفشل النهائي للرفض فقط.
           if (error instanceof GatewayError && error.kind !== 'rejected') {
@@ -371,14 +374,22 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     async discard(id) {
       await drop(queueRef.current.filter((q) => q.id === id))
     },
-    /** يمسح من الجهاز ما يخص الحساب الحالي فقط؛ رسائل غيره تبقى له. */
-    async wipe() {
+    /** يمسح من الجهاز ما يخص هذا الحساب وحده؛ رسائل غيره ومسودته تبقى له. */
+    async wipe(owner) {
       epoch.current++
-      const owner = identityRef.current
+      // ما كتبه تبويب آخر بعد فتح هذه الصفحة لا يمحوه حفظنا.
+      await writes.current
+      const theirs = ((await idb.get<Queued[]>('outbox')) ?? []).filter(
+        (q) => !owns(q, owner) && !queueRef.current.some((mine) => mine.id === q.id),
+      )
+      for (const item of theirs) onDisk.current.add(item.id)
+      queueRef.current = [...queueRef.current, ...theirs]
       await drop(queueRef.current.filter((q) => owns(q, owner)))
-      for (const message of data?.messages ?? [])
-        for (const file of message.attachments) await idb.del('blob:' + file.id)
-      await forgetDraft()
+      if ((data?.account?.id ?? null) === owner)
+        for (const message of data?.messages ?? [])
+          for (const file of message.attachments) await idb.del('blob:' + file.id)
+      await forgetDraft(owner)
+      if (identityRef.current !== owner && identityRef.current !== null) return
       setData(null)
       setSession(false)
       identify(null)

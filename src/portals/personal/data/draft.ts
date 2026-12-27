@@ -70,12 +70,15 @@ export async function setDraftOwner(next: string | null) {
   publish()
 }
 
-/** يمسح مسودة الحساب الحالي ومرفقاتها فقط. */
-export async function forgetDraft() {
-  const key = keyFor(owner)
-  const draft = cached ?? (await idb.get<Draft>(key))
-  cached = null
-  publish()
+/** يمسح مسودة هذا الحساب ومرفقاتها وحدها، ولو صار المعروض حسابًا آخر. */
+export async function forgetDraft(of = owner) {
+  const key = keyFor(of)
+  const shown = of === owner
+  const draft = (shown && cached) || (await idb.get<Draft>(key))
+  if (shown) {
+    cached = null
+    publish()
+  }
   for (const item of draft?.attachments ?? []) await idb.del('blob:' + item.id)
   await idb.del(key)
 }

@@ -376,6 +376,8 @@ const en: Dict = {
   deleteAccount: 'Delete my account',
   deleteConfirm: 'Your account, requests and memory are deleted for good.',
   deleteDone: 'Deleted.',
+  accountChanged: 'The account changed in another tab. Nothing was deleted and nothing was signed out.',
+  sessionEnded: 'Your session ended and nothing was deleted. Sign in again and retry.',
   signedOutOffline:
     'Signed out on this device. The session ends on the server once you are back online.',
   legal: 'Terms and privacy',

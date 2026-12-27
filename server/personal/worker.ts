@@ -273,10 +273,13 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
       return inAccount(env, request, 'snapshot')
     case 'DELETE /session':
     case 'DELETE /account': {
-      const done = await inAccount(env, request, path === '/session' ? 'logout' : 'destroy', {
-        account: request.headers.get('x-tawallaha-account'),
-      })
-      if (!done.ok && done.status !== 401) return done
+      // لا خروج ولا حذف إلا لحساب سمّاه الطلب، وهو المعروض في الواجهة.
+      const account = request.headers.get('x-tawallaha-account')
+      if (!account) return fail(409, 'identity')
+      const removing = path === '/account'
+      const done = await inAccount(env, request, removing ? 'destroy' : 'logout', { account })
+      // جلسة منتهية: لا حذف تمّ فلا يُدّعى، أما الخروج فحاصل.
+      if (!done.ok && (removing || done.status !== 401)) return done
       return empty({ 'set-cookie': sessionCookie('', 0) })
     }
   }

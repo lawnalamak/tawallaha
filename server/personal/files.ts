@@ -93,7 +93,8 @@ export async function serveFile(db: Storage, id: string) {
       'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.meta.name)}`,
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
-      'cache-control': 'private, max-age=3600',
+      // مرفق خاص: لا يبقى في مخبأ المتصفح بعد الخروج أو تبدل الحساب.
+      'cache-control': 'no-store',
     },
   })
 }

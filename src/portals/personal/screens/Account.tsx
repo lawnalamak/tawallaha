@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { ChevronLeft, Pencil, Star, Trash2 } from 'lucide-react'
 import {
   memoryCategorySchema,
   notificationTypeSchema,
   type MemoryCategory,
 } from '../../../../shared/contracts/personal'
+import { GatewayError } from '../data/gateway'
 import { useStore } from '../data/store'
 import { download, permissionState, shareText, type PermissionKind } from '../lib/device'
 import { looksSensitive } from '../lib/format'
@@ -40,26 +41,49 @@ const titles = {
   legal: 'legal',
 } as const
 
-export function Account() {
-  const { t, theme, setTheme, toast } = usePrefs()
-  const { data, gateway, messages, unsaved, wipe, reload } = useStore()
-  const act = useAct()
-  const loses = messages.some((m) => unsaved.has(m.id))
-  const [confirm, setConfirm] = useState<'unlink' | 'delete' | null>(null)
-  const account = data?.account
+/**
+ * خروج أو حذف للحساب الذي عُرض حين فُتح التأكيد، لا لمن صار صاحب الجلسة بعده.
+ * تبدل المعروض يلغي التأكيد.
+ */
+function useLeave() {
+  const { toast } = usePrefs()
+  const { data, gateway, wipe, reload } = useStore()
+  const shown = data?.account?.id ?? null
+  const [confirm, setConfirm] = useState<{ remove: boolean; owner: string | null } | null>(null)
+  if (confirm && confirm.owner !== shown) setConfirm(null)
 
-  async function leave(remove: boolean) {
+  async function leave({ remove, owner }: { remove: boolean; owner: string | null }) {
     try {
-      const state = await (remove ? gateway.deleteAccount() : gateway.unlink(account?.id))
-      await wipe()
+      const state = await (remove ? gateway.deleteAccount(owner) : gateway.unlink(owner))
+      await wipe(owner)
       await reload()
       if (remove) toast('deleteDone')
       else if (state === 'pending') toast('signedOutOffline')
       go('/welcome', true)
-    } catch {
-      toast('errNetwork')
+    } catch (error) {
+      const kind = error instanceof GatewayError ? error.kind : null
+      if (kind !== 'identity' && kind !== 'auth') return toast('errNetwork')
+      // رفضه الخادم قبل أي تغيير: لا نمسح شيئًا، ونعرض صاحب الجلسة الآن.
+      toast(kind === 'identity' ? 'accountChanged' : 'sessionEnded')
+      await reload()
     }
   }
+
+  return {
+    confirm,
+    ask: (remove: boolean) => setConfirm({ remove, owner: shown }),
+    close: () => setConfirm(null),
+    leave,
+  }
+}
+
+export function Account() {
+  const { t, theme, setTheme } = usePrefs()
+  const { data, messages, unsaved } = useStore()
+  const act = useAct()
+  const loses = messages.some((m) => unsaved.has(m.id))
+  const { confirm, ask, close, leave } = useLeave()
+  const account = data?.account
 
   return (
     <Page title={t('accountTitle')}>
@@ -127,24 +151,27 @@ export function Account() {
         >
           {t('exportData')}
         </button>
-        <button className="link" onClick={() => setConfirm('unlink')}>
-          {t('unlinkPhone')}
-        </button>
-        <button className="link danger" onClick={() => setConfirm('delete')}>
-          {t('deleteAccount')}
-        </button>
+        {data && (
+          <>
+            <button className="link" onClick={() => ask(false)}>
+              {t('unlinkPhone')}
+            </button>
+            <button className="link danger" onClick={() => ask(true)}>
+              {t('deleteAccount')}
+            </button>
+          </>
+        )}
       </div>
       {confirm && (
         <Confirm
-          title={t(confirm === 'delete' ? 'deleteAccount' : 'unlinkPhone')}
+          title={t(confirm.remove ? 'deleteAccount' : 'unlinkPhone')}
           text={
-            t(confirm === 'delete' ? 'deleteConfirm' : 'unlinkConfirm') +
-            (loses ? ' ' + t('unsavedLost') : '')
+            t(confirm.remove ? 'deleteConfirm' : 'unlinkConfirm') + (loses ? ' ' + t('unsavedLost') : '')
           }
-          yes={t(confirm === 'delete' ? 'deleteAccount' : 'unlinkPhone')}
+          yes={t(confirm.remove ? 'deleteAccount' : 'unlinkPhone')}
           no={t('cancel')}
-          onYes={() => void leave(confirm === 'delete')}
-          onClose={() => setConfirm(null)}
+          onYes={() => void leave(confirm)}
+          onClose={close}
         />
       )}
     </Page>
@@ -153,6 +180,7 @@ export function Account() {
 
 export function AccountSub({ page }: { page: AccountPage }) {
   const { t } = usePrefs()
+  const { data } = useStore()
   const views: Record<AccountPage, () => ReactNode> = {
     memory: () => <Memory />,
     alerts: () => <Alerts />,
@@ -165,7 +193,8 @@ export function AccountSub({ page }: { page: AccountPage }) {
   }
   return (
     <Page title={t(titles[page])} back="/account">
-      {views[page]()}
+      {/* نافذة أو مسودة تعديل فُتحت على حساب لا تبقى لغيره. */}
+      <Fragment key={data?.account?.id ?? ''}>{views[page]()}</Fragment>
     </Page>
   )
 }
@@ -520,21 +549,9 @@ function Legal() {
 
 /** صفحة حذف الحساب برابط مستقل: يطلبها المتجر، وتعمل من المتصفح دون تثبيت التطبيق. */
 export function DeleteAccount() {
-  const { t, toast } = usePrefs()
-  const { data, gateway, wipe, reload } = useStore()
-  const [confirm, setConfirm] = useState(false)
-
-  async function remove() {
-    try {
-      await gateway.deleteAccount()
-      await wipe()
-      await reload()
-      toast('deleteDone')
-      go('/welcome', true)
-    } catch {
-      toast('errNetwork')
-    }
-  }
+  const { t } = usePrefs()
+  const { data } = useStore()
+  const { confirm, ask, close, leave } = useLeave()
 
   return (
     <Page title={t('deleteAccount')} back="/account">
@@ -544,7 +561,7 @@ export function DeleteAccount() {
           <p>
             <AccountLabel account={data.account} />
           </p>
-          <button className="button" onClick={() => setConfirm(true)}>
+          <button className="button" onClick={() => ask(true)}>
             {t('deleteAccount')}
           </button>
         </>
@@ -571,8 +588,8 @@ export function DeleteAccount() {
           text={t('deleteConfirm')}
           yes={t('deleteAccount')}
           no={t('cancel')}
-          onYes={() => void remove()}
-          onClose={() => setConfirm(false)}
+          onYes={() => void leave(confirm)}
+          onClose={close}
         />
       )}
     </Page>

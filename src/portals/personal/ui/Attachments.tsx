@@ -14,8 +14,9 @@ export function AttachmentView({ item, onRemove }: { item: Attachment; onRemove?
   const { t } = usePrefs()
   const url = useAttachmentUrl(item)
   const [preview, setPreview] = useState(false)
-  // روابط الخادم تُقبل فقط إذا كانت http أو https.
-  const href = url?.startsWith('blob:') ? url : url ? (safeUrl(url) ?? undefined) : undefined
+  // نسخة محلية، أو ملف من خادمنا على النطاق نفسه، وغيرهما http أو https فقط.
+  const own = url?.startsWith('blob:') || url?.startsWith('/api/personal/files/')
+  const href = own ? url : url ? (safeUrl(url) ?? undefined) : undefined
   let body
   if (item.kind === 'image')
     body = (

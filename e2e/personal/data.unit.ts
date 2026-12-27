@@ -375,7 +375,7 @@ test('لكل حساب بياناته، والضيف لا يُدمج، ولا ي�
   const a = await signIn('a@example.com')
   assert.equal((await env.gateway.load()).requests.length, 0)
   await env.ask('طلب الأول')
-  await env.gateway.unlink()
+  await env.gateway.unlink(a)
   assert.equal((await env.gateway.load()).account, null)
   const b = await signIn('b@example.com')
   assert.notEqual(a, b)
@@ -388,7 +388,7 @@ test('لكل حساب بياناته، والضيف لا يُدمج، ولا ي�
   })
   await assert.rejects(env.gateway.send(command, a), { kind: 'identity' })
   await assert.rejects(env.gateway.send(command, null), { kind: 'identity' })
-  await env.gateway.deleteAccount()
+  await env.gateway.deleteAccount(b)
   await signIn('a@example.com')
   assert.equal((await env.gateway.load()).requests[0].detail, 'طلب الأول')
 })
@@ -442,4 +442,23 @@ test('ربط البريد الحقيقي: حالات الرمز وترويسة �
   assert.equal(headers.get('x-tawallaha-account'), 'acc-1')
   await gateway.send(command, null)
   assert.equal(headers.get('x-tawallaha-account'), null)
+})
+
+test('الخروج والحذف يسمّيان الحساب المعروض، ودونه لا يُطلب شيء من الخادم', async () => {
+  const calls: string[] = []
+  const gateway = httpGateway(
+    'https://example.test/api/personal',
+    async (url, init) => {
+      const headers = init?.headers as Record<string, string>
+      calls.push(`${init?.method} ${new URL(String(url)).pathname} ${headers['x-tawallaha-account']}`)
+      return new Response(null, { status: 204 })
+    },
+    { get: async () => undefined, set: async () => true, del: async () => {} },
+  )
+  await assert.rejects(gateway.unlink(null), { kind: 'identity' })
+  await assert.rejects(gateway.deleteAccount(null), { kind: 'identity' })
+  assert.deepEqual(calls, [])
+  await gateway.unlink('acc_a')
+  await gateway.deleteAccount('acc_b')
+  assert.deepEqual(calls, ['DELETE /api/personal/session acc_a', 'DELETE /api/personal/account acc_b'])
 })

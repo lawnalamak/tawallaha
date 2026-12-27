@@ -21,6 +21,14 @@ export function httpGateway(
   const root = base.replace(/\/$/, '')
   /** رقم الحساب الذي خرج على هذا الجهاز دون اتصال، ولم يبلغ الخادم بعد. */
   const LEFT = 'logout'
+  /**
+   * إنهاء الجلسة وفتحها لا يتداخلان بين التبويبات: رد خروج أو حذف متأخر يمسح الكوكي،
+   * فلا يصل بعد دخول جديد.
+   */
+  const exclusive = <T>(run: () => Promise<T>): Promise<T> =>
+    globalThis.navigator?.locks
+      ? (navigator.locks.request('tawallaha-session', run) as Promise<T>)
+      : run()
   async function fetchApi(path: string, init?: RequestInit, owner?: string | null) {
     try {
       return await fetcher(root + path, {
@@ -46,7 +54,7 @@ export function httpGateway(
   async function endSession() {
     const left = await storage.get<string>(LEFT)
     if (!left) return
-    const response = await fetchApi('/session', { method: 'DELETE' }, left)
+    const response = await exclusive(() => fetchApi('/session', { method: 'DELETE' }, left))
     if (!response.ok && response.status !== 401 && response.status !== 409)
       throw new GatewayError('server ' + response.status, 'network')
     await storage.del(LEFT)
@@ -59,6 +67,16 @@ export function httpGateway(
   async function request(path: string, init?: RequestInit, owner?: string | null) {
     await settle()
     return fetchApi(path, init, owner)
+  }
+  /** طلب يغيّر كوكي الجلسة: دخول أو خروج أو حذف. */
+  async function change(path: string, init?: RequestInit, owner?: string | null) {
+    await settle()
+    return exclusive(() => fetchApi(path, init, owner))
+  }
+  /** دون حساب معروض لا يُطلب خروج ولا حذف. */
+  function named(owner: string | null): string {
+    if (!owner) throw new GatewayError('no account shown', 'identity')
+    return owner
   }
   async function call(path: string, init?: RequestInit, owner?: string | null) {
     return read(await request(path, init, owner))
@@ -115,7 +133,7 @@ export function httpGateway(
       return parse(emailStartSchema, await read(response))
     },
     async verifyEmail(challengeId, code) {
-      const response = await request('/auth/email/verify', {
+      const response = await change('/auth/email/verify', {
         method: 'POST',
         body: JSON.stringify({ challengeId, code }),
       })
@@ -135,12 +153,13 @@ export function httpGateway(
       return parse(linkStartSchema, await read(response))
     },
     linkStatus: async (linkId) =>
-      parse(linkStatusSchema, await call('/link/' + encodeURIComponent(linkId))),
-    async unlink(owner) {
+      parse(linkStatusSchema, await read(await change('/link/' + encodeURIComponent(linkId)))),
+    async unlink(shown) {
+      const owner = named(shown)
       try {
-        await call('/session', { method: 'DELETE' })
+        await read(await change('/session', { method: 'DELETE' }, owner))
       } catch (error) {
-        if (!(error instanceof GatewayError) || error.kind !== 'network' || !owner) throw error
+        if (!(error instanceof GatewayError) || error.kind !== 'network') throw error
         // لا نقول «خرجت» إلا إذا حُفظ الخروج ليُنهى لاحقًا، حتى بعد إغلاق التطبيق.
         if (!(await storage.set(LEFT, owner))) {
           await storage.del(LEFT)
@@ -149,6 +168,9 @@ export function httpGateway(
         return 'pending'
       }
     },
-    deleteAccount: async () => void (await call('/account', { method: 'DELETE' })),
+    async deleteAccount(shown) {
+      const owner = named(shown)
+      await read(await change('/account', { method: 'DELETE' }, owner))
+    },
   }
 }

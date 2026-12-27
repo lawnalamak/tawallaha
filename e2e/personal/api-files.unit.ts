@@ -39,7 +39,7 @@ describe('المرفقات', () => {
     assert.equal(file.status, 200)
     assert.equal(file.headers.get('content-type'), 'image/png')
     assert.equal(file.headers.get('x-content-type-options'), 'nosniff')
-    assert.match(file.headers.get('cache-control')!, /private/)
+    assert.equal(file.headers.get('cache-control'), 'no-store')
     assert.equal(Number(file.headers.get('content-length')), PNG.length)
 
     const sent = await send(c, 'وش المشكلة هنا؟', [

@@ -2,101 +2,25 @@
  * عامل الخدمة مفعّل، أمام الخادم الحقيقي (workerd) على نطاق واحد معه خدمة شركاء.
  * الوسيط المحلي يضيف /partner/v1 ويفرض no-store على ملفات يختارها الاختبار.
  */
-import { cpSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
-import { defaults, server, type Server } from './api.harness'
+import {
+  box,
+  built,
+  install,
+  noStore,
+  said,
+  send,
+  signIn,
+  site,
+  srv,
+  useRealServer,
+} from './real.harness'
 
-const built = fileURLToPath(new URL('../../dist/personal-e2e-server', import.meta.url))
-const noStore = new Set<string>()
-let srv: Server
-let site: string
-let assets: string
-let proxy: ReturnType<typeof createServer>
-
-test.beforeAll(async () => {
-  assets = mkdtempSync(join(tmpdir(), 'tw-sw-'))
-  cpSync(built, join(assets, 'app'), { recursive: true })
-
-  srv = await server(defaults, { assets })
-  const upstream = (await srv.mf.ready).origin
-  proxy = createServer(async (req, res) => {
-    const path = new URL(req.url!, 'http://x').pathname
-    // خدمة أخرى على النطاق نفسه، ورد ملف داخل /app/ ليس من ملفات البناء. كلاهما قابل للتخزين.
-    if (path.startsWith('/partner/v1/') || path === '/app/export.json') {
-      const html = path.endsWith('/blank')
-      res.writeHead(200, {
-        'content-type': html ? 'text/html' : 'application/json',
-        'cache-control': 'public, max-age=3600',
-      })
-      return res.end(html ? '<!doctype html><title>blank</title>' : '{"secret":"PARTNER-SECRET"}')
-    }
-    const chunks: Buffer[] = []
-    for await (const chunk of req) chunks.push(chunk as Buffer)
-    const headers = new Headers()
-    for (const [name, value] of Object.entries(req.headers))
-      if (!['host', 'connection', 'content-length', 'accept-encoding'].includes(name))
-        headers.set(name, String(value))
-    if (req.headers.origin) headers.set('origin', upstream)
-    const found = await fetch(upstream + req.url, {
-      method: req.method,
-      headers,
-      body: chunks.length ? Buffer.concat(chunks) : undefined,
-      redirect: 'manual',
-    })
-    const out: Record<string, string | string[]> = {}
-    found.headers.forEach((value, name) => {
-      if (!['content-encoding', 'content-length', 'transfer-encoding', 'set-cookie'].includes(name))
-        out[name] = value
-    })
-    if (found.headers.getSetCookie().length) out['set-cookie'] = found.headers.getSetCookie()
-    if (noStore.has(path)) out['cache-control'] = 'no-store'
-    res.writeHead(found.status, out)
-    res.end(Buffer.from(await found.arrayBuffer()))
-  })
-  await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
-  site = 'http://127.0.0.1:' + (proxy.address() as AddressInfo).port
-})
-test.afterAll(async () => {
-  proxy.closeAllConnections()
-  proxy.close()
-  await srv.stop()
-  rmSync(assets, { recursive: true, force: true })
-})
-test.beforeEach(() => noStore.clear())
+useRealServer()
 test.use({ serviceWorkers: 'allow' })
 
-const box = (page: Page) => page.getByRole('textbox', { name: 'اكتب طلبك هنا…' })
-const said = (page: Page, text: string) => page.locator('.message.mine').getByText(text)
-
-async function install(page: Page) {
-  await page.goto(site + '/app/')
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
-  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
-}
-async function signIn(page: Page, email: string) {
-  await page.goto(site + '/app/#/signin')
-  await page.getByRole('textbox', { name: 'البريد الإلكتروني' }).fill(email)
-  await page.getByRole('button', { name: 'أرسل الرمز' }).click()
-  await expect.poll(() => srv.fake.mail.filter((m) => m.to === email).length).toBeGreaterThan(0)
-  const code = /\d{6}/.exec(srv.fake.mail.filter((m) => m.to === email).at(-1)!.text)![0]
-  await page.getByRole('textbox', { name: 'رمز الدخول' }).fill(code)
-  await page.getByRole('button', { name: 'دخول', exact: true }).click()
-  await page.getByRole('button', { name: 'ابدأ الآن' }).click()
-  await expect(page).toHaveURL(/#\/$/)
-}
-async function send(page: Page, text: string) {
-  await page.goto(site + '/app/#/chat')
-  await box(page).fill(text)
-  await page.getByRole('button', { name: 'أرسل', exact: true }).click()
-  await expect(page.locator('.message.theirs').getByText('أبشر').first()).toBeVisible({
-    timeout: 10_000,
-  })
-}
 async function logOut(page: Page) {
   await page.goto(site + '/app/#/account')
   await page.getByRole('button', { name: 'سجّل الخروج من هذا الجهاز' }).click()

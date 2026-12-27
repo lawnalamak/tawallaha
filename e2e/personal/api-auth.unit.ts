@@ -53,6 +53,7 @@ describe('دخول البريد والجلسات', () => {
     const body = { challengeId: start.json.challengeId, code: codeFor('once@example.com') }
     const first = await c.post('/auth/email/verify', body)
     assert.equal(first.status, 200)
+    c.use(first.json.account.id)
     assert.equal((await srv.client().post('/auth/email/verify', body)).status, 410)
     assert.equal((await c.del('/session')).status, 204)
     assert.equal((await c.get('/snapshot')).status, 401)
@@ -102,6 +103,26 @@ describe('دخول البريد والجلسات', () => {
       403,
     )
     assert.equal((await c.get('/snapshot')).status, 200)
+  })
+
+  test('الخروج والحذف دون رقم الحساب أو برقم غيره مرفوضان قبل أي تغيير', async () => {
+    const { c, account } = await signIn(srv, 'bound@example.com')
+    for (const path of ['/session', '/account'])
+      for (const id of ['', 'acc_someone_else']) {
+        const refused = await c.call('DELETE', path, undefined, { 'x-tawallaha-account': id })
+        assert.equal(refused.status, 409, path + ' ' + id)
+        assert.deepEqual(refused.headers.getSetCookie(), [], 'لا يمسح كوكي الجلسة')
+      }
+    const after = await c.get('/snapshot')
+    assert.equal(after.json.account.id, account.id)
+  })
+
+  test('حذف حساب بجلسة منتهية لا يدّعي أنه تم', async () => {
+    const { c } = await signIn(srv, 'gone@example.com')
+    const stale = c.jar.get('tw_s')!
+    assert.equal((await c.del('/session')).status, 204)
+    c.jar.set('tw_s', stale)
+    assert.equal((await c.del('/account')).status, 401)
   })
 
   test('خروج مؤجل لحساب سابق لا ينهي جلسة حساب آخر', async () => {

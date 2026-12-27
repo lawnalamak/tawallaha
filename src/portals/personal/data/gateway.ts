@@ -34,6 +34,6 @@ export interface Gateway {
   startLink(phone: string): Promise<LinkStart>
   linkStatus(linkId: string): Promise<LinkStatus>
   /** 'pending': تم الخروج على الجهاز دون اتصال، وتُنهى الجلسة على الخادم قبل أي طلب تالٍ. */
-  unlink(owner?: string | null): Promise<void | 'pending'>
-  deleteAccount(): Promise<void>
+  unlink(owner: string | null): Promise<void | 'pending'>
+  deleteAccount(owner: string | null): Promise<void>
 }
