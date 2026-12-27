@@ -1,15 +1,22 @@
 /**
- * The partner API of docs/portals/partner/API_REQUIREMENTS.md, as far as email sign-in, the session,
- * the request list and offers. It is a plain Request -> Response handler with its storage, request
- * record and mail passed in; nothing here is wired to the shared Worker or to any real service.
+ * The partner API of docs/portals/partner/API_REQUIREMENTS.md, as far as email sign-in and
+ * registration, the session, the request list and offers. It is a plain Request -> Response handler
+ * with its storage, request record, partner registry and mail passed in; nothing here is wired to
+ * the shared Worker or to any real service.
  *
  * Who is asking comes only from the session cookie. It is checked inside a store transaction before
  * the request record is asked, and again before its answer is shown.
  */
 import {
+  CITY_WORDS,
+  CODE_MINUTES,
   IDENTITY_HEADER,
+  IDENTITY_MINUTES,
+  NAME_WORDS,
   PartnerError,
+  SERVICE_WORDS,
   dashboard,
+  emailSignup,
   identityKey,
   listQuery,
   listResult,
@@ -17,12 +24,14 @@ import {
   partnerRequest,
   requestCommand,
   session as sessionSchema,
+  validShortField,
   workspace,
   type Employee,
   type PartnerRequest,
   type RequestCommand,
   type Session,
 } from '../../shared/contracts/partner'
+import { registryFound, registryPartner } from '../../shared/contracts/partner/registry'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
 import { expire } from '../../src/portals/partner/domain/expiry'
 import { can } from '../../src/portals/partner/domain/machine'
@@ -33,7 +42,8 @@ import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from '
 import { ApiError, fromRule } from './errors'
 import { RECEIPT_MS } from './expiry'
 import { randomToken, sha256 } from './secrets'
-import { newBusiness, type VerifiedPartner } from './partner-record'
+import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
+import type { PartnerRegistry } from './registry'
 import type { PartnerRef, RequestSource } from './source'
 import type { BusinessRecord, Member, PartnerStore, Tx } from './store'
 
@@ -41,6 +51,8 @@ export type PartnerApiOptions = {
   store: PartnerStore
   /** The WhatsApp record of requests and offers. */
   requests: RequestSource
+  /** The original partner registry. Without it nobody new can register. */
+  registry?: PartnerRegistry
   mailer: Mailer
   /** Origins the portal is served from. Writes from anywhere else are refused. */
   origins: string[]
@@ -51,6 +63,8 @@ export type PartnerApiOptions = {
 
 const PREFIX = '/partner/v1'
 const COOKIE = 'tw_partner'
+/** Ties mail codes, and then a proven address, to one browser. It opens nothing by itself. */
+const FLOW_COOKIE = 'tw_partner_flow'
 const SESSION_MS = 12 * 3_600_000
 const BODY_LIMIT = 64 * 1024
 /** Longer than a write to the record can take; a hold left by a crash frees itself after it. */
@@ -89,17 +103,24 @@ const refOf = (who: Who): PartnerRef => ({
   whatsapp: who.business.business.contacts.whatsapp,
 })
 
-const setCookie = (value: string, seconds: number) =>
-  `${COOKIE}=${value}; Path=${PREFIX}; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
-const clearCookie = setCookie('', 0)
+const cookie = (name: string, value: string, seconds: number) =>
+  `${name}=${value}; Path=${PREFIX}; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
+const clearSession = cookie(COOKIE, '', 0)
+const flowCookie = (token: string, minutes: number) => cookie(FLOW_COOKIE, token, minutes * 60)
 
-function cookieOf(request: Request) {
+function tokenIn(request: Request, name: string) {
   const found = (request.headers.get('Cookie') ?? '')
     .split(';')
     .map((part) => part.trim())
-    .find((part) => part.startsWith(COOKIE + '='))
-  const value = found?.slice(COOKIE.length + 1) ?? ''
+    .find((part) => part.startsWith(name + '='))
+  const value = found?.slice(name.length + 1) ?? ''
   return /^[0-9a-f]{64}$/.test(value) ? value : null
+}
+
+/** The stored key of this browser's flow cookie, or empty without one. */
+async function browserOf(request: Request) {
+  const token = tokenIn(request, FLOW_COOKIE)
+  return token ? sha256(token) : ''
 }
 
 type Who = {
@@ -135,7 +156,7 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
 }
 
 export function createPartnerApi(options: PartnerApiOptions) {
-  const { store, requests, mailer, origins, secret, now = Date.now } = options
+  const { store, requests, registry, mailer, origins, secret, now = Date.now } = options
   const codes: CodeContext = { store, mailer, now, secret }
 
   /** Commits what `work` wrote; an ApiError it returns is thrown only afterwards. */
@@ -147,7 +168,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
 
   /** The signed-in member as the store knows them now, or null. A dead session is removed. */
   async function lookup(tx: Tx, request: Request): Promise<Who | null> {
-    const token = cookieOf(request)
+    const token = tokenIn(request, COOKIE)
     if (!token) return null
     const hash = await sha256(token)
     const record = await tx.session(hash)
@@ -189,11 +210,45 @@ export function createPartnerApi(options: PartnerApiOptions) {
   }
 
   async function openSession(tx: Tx, member: Member, request?: Request) {
-    const old = request && cookieOf(request)
+    const old = request && tokenIn(request, COOKIE)
     if (old) await tx.deleteSession(await sha256(old))
     const token = randomToken()
-    await tx.putSession(await sha256(token), { ...member, expiresAt: iso(now() + SESSION_MS) })
-    return setCookie(token, SESSION_MS / 1000)
+    const expiresAt = iso(now() + SESSION_MS)
+    await tx.putSession(await sha256(token), { ...member, expiresAt })
+    return { cookie: cookie(COOKIE, token, SESSION_MS / 1000), expiresAt }
+  }
+
+  /** The member this address signs in, if it still names a person. */
+  async function linked(tx: Tx, email: string) {
+    const member = await tx.emailMember(email)
+    const business = member && (await tx.business(member.businessId))
+    const person = business?.employees.find((e) => e.id === member!.employeeId)
+    return member && person ? { member, person } : null
+  }
+
+  /**
+   * Opens the portal's record of a registry partner, making it on first sight. Null when that
+   * account has since taken another login address, which this one must not replace.
+   */
+  async function adopt(tx: Tx, made: BusinessRecord, email: string) {
+    const businessId = made.business.id
+    const known = await tx.business(businessId)
+    const owner = (known ?? made).employees.find((e) => e.role === 'owner' && e.state === 'active')
+    if (!owner) return new ApiError(403, 'member_disabled')
+    const member = { businessId, employeeId: owner.id }
+    const held = await tx.emailOf(member)
+    if (held && held !== email) return null
+    if (!known) await tx.putBusiness(made)
+    await tx.linkEmail(email, member)
+    return member
+  }
+
+  /** What the registry knows about a proven address; null when the host gave none to ask. */
+  async function findPartner(email: string) {
+    if (!registry) return null
+    const found = registryFound.safeParse(await ask(() => registry.find(email)))
+    if (!found.success || (found.data.partner && found.data.partner.email !== email)) throw unreachable()
+    return found.data
   }
 
   /** Reads the record for a member, and shows the answer only if they are still that member. */
@@ -204,13 +259,18 @@ export function createPartnerApi(options: PartnerApiOptions) {
     return value
   }
 
+  /** Invitations travel by WhatsApp: a partner with no number has none, and nobody is asked. */
+  const reachable = (who: Who) => who.business.business.contacts.whatsapp !== ''
+
   async function mine(who: Who) {
+    if (!reachable(who)) return []
     const all = await ask(() => requests.list(refOf(who)))
     if (!Array.isArray(all)) throw unreachable()
     return all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
   }
 
   async function one(who: Who, id: string) {
+    if (!reachable(who)) throw notFound()
     const found = await ask(() => requests.get(refOf(who), id))
     const view = found && checked(found, now())
     // Same answer for "does not exist", "another partner's" and "another branch's".
@@ -294,30 +354,127 @@ export function createPartnerApi(options: PartnerApiOptions) {
 
   async function verify(request: Request) {
     const { challengeId, code } = await bodyOf(request)
-    return commit(async (tx) => {
-      const email = await takeCode(codes, tx, String(challengeId), code, '')
+    const id = String(challengeId)
+    const by = { owner: '', browser: await browserOf(request) }
+
+    // The code is kept until the registry, if it has to be asked, has answered.
+    const proven = await commit(async (tx) => {
+      const email = await takeCode(codes, tx, id, code, by, { keep: true })
       if (email instanceof ApiError) return email
-      const member = await tx.emailMember(email)
-      const business = member && (await tx.business(member.businessId))
-      const person = business?.employees.find((e) => e.id === member!.employeeId)
-      if (person?.state === 'disabled') return new ApiError(403, 'member_disabled')
-      // No link, or a link left behind by someone since removed: proof of an address opens nothing.
-      if (!member || !person) {
-        return reply(200, { outcome: 'no_partner', possibleDuplicate: false })
+      return { email, known: !!(await linked(tx, email)) }
+    })
+    const found = proven.known ? null : await findPartner(proven.email)
+    const made = found?.partner ? await registeredBusiness(found.partner) : null
+    const token = randomToken()
+    const fresh = await sha256(token)
+
+    return commit(async (tx) => {
+      const email = await takeCode(codes, tx, id, code, by)
+      if (email instanceof ApiError) return email
+      const at = await linked(tx, email)
+      if (at?.person.state === 'disabled') return new ApiError(403, 'member_disabled')
+      const member = at?.member ?? (made && (await adopt(tx, made, email)))
+      if (member instanceof ApiError) return member
+      if (member) {
+        const { cookie: session } = await openSession(tx, member, request)
+        return reply(200, { outcome: 'signed_in' }, session)
       }
-      return reply(200, { outcome: 'signed_in' }, await openSession(tx, member, request))
+      // Proof of an address opens nothing: it may only be used to register, and only for a while.
+      await tx.putIdentity(fresh, {
+        email,
+        challengeId: id,
+        expiresAt: iso(now() + IDENTITY_MINUTES * 60_000),
+      })
+      const result = { outcome: 'no_partner', possibleDuplicate: !!found?.listed }
+      return reply(200, result, flowCookie(token, IDENTITY_MINUTES))
+    })
+  }
+
+  /** Registers the proven address with the partner registry and opens what it answers with. */
+  async function register(request: Request) {
+    const body = await bodyOf(request)
+    const key = request.headers.get('Idempotency-Key') ?? ''
+    const browser = await browserOf(request)
+    const stale = () => new ApiError(401, 'identity_expired')
+    const taken = () => new ApiError(409, 'already_registered')
+
+    const proof = async (tx: Tx) => {
+      const identity = browser ? await tx.identity(browser) : undefined
+      const current =
+        identity && Date.parse(identity.expiresAt) > now() && identity.challengeId === body.challengeId
+      return current ? identity : null
+    }
+    const identity = await store.transaction(proof)
+    if (!identity) throw stale()
+    if (!key || key.length > 200) throw new ApiError(400, 'key_required')
+    const parsed = emailSignup.safeParse(body)
+    if (!parsed.success) throw new ApiError(422, 'invalid')
+    const { type, name, city, service, consent } = parsed.data
+    if (
+      !validShortField(name, NAME_WORDS) ||
+      !validShortField(city, CITY_WORDS) ||
+      !validShortField(service, SERVICE_WORDS)
+    )
+      throw new ApiError(422, 'short_field')
+    const print = JSON.stringify([key, type, name, city, service])
+    const { email } = identity
+
+    let made: BusinessRecord | null = null
+    if (!identity.done) {
+      if (!registry) throw unreachable()
+      const answered = await ask(() =>
+        registry.register({ key, email, type, name, city, service, consent }),
+      )
+      const partner = registryPartner.safeParse(answered)
+      if (!partner.success || partner.data.email !== email) throw unreachable()
+      made = await registeredBusiness(partner.data)
+    }
+
+    return commit(async (tx) => {
+      const current = await proof(tx)
+      if (!current) return stale()
+      if (current.done && current.done.print !== print) return taken()
+      let member = current.done?.member
+      if (!member) {
+        if (!made) return stale()
+        const at = await linked(tx, email)
+        if (at && at.member.businessId !== made.business.id) return taken()
+        const adopted = await adopt(tx, made, email)
+        if (adopted instanceof ApiError) return adopted
+        if (!adopted) return taken()
+        member = adopted
+        await tx.putIdentity(browser, { ...current, done: { print, member } })
+      }
+      const business = await tx.business(member.businessId)
+      const me = business?.employees.find((e) => e.id === member.employeeId)
+      if (!me || me.state === 'disabled') return new ApiError(403, 'member_disabled')
+      const { cookie: session, expiresAt } = await openSession(tx, member, request)
+      return reply(200, sessionSchema.parse({ ...member, role: me.role, expiresAt }), session)
     })
   }
 
   async function linkVerify(request: Request) {
     const { challengeId, code } = await bodyOf(request)
+    const id = String(challengeId)
+    const by = (who: Who) => ({ owner: JSON.stringify(who.member), browser: '' })
+
+    const proven = await signedIn(request, true, async (tx, who) => {
+      const email = await takeCode(codes, tx, id, code, by(who), { keep: true })
+      if (email instanceof ApiError) return email
+      return { email, held: !!(await tx.emailMember(email)) }
+    })
+    // Another partner may have registered with this address without the portal holding the link.
+    const found = proven.held ? null : await findPartner(proven.email)
+    const theirs = found?.partner ? await registeredIdOf(found.partner.id) : null
+
     return signedIn(request, true, async (tx, who) => {
-      const owner = JSON.stringify(who.member)
-      const email = await takeCode(codes, tx, String(challengeId), code, owner)
+      const { owner } = by(who)
+      const email = await takeCode(codes, tx, id, code, by(who))
       if (email instanceof ApiError) return email
       const held = await tx.emailMember(email)
       // Said only after the address was proven, so it reveals nothing to anyone else.
-      if (held && JSON.stringify(held) !== owner) return new ApiError(409, 'email_taken')
+      if ((held && JSON.stringify(held) !== owner) || (theirs && theirs !== who.member.businessId))
+        return new ApiError(409, 'email_taken')
       await tx.linkEmail(email, who.member)
       return reply(204)
     })
@@ -338,28 +495,43 @@ export function createPartnerApi(options: PartnerApiOptions) {
         return reply(200, who && sessionSchema.parse(who.session))
       }
       case 'POST /session/end': {
-        const token = cookieOf(request)
-        if (token) {
-          const hash = await sha256(token)
-          await store.transaction((tx) => tx.deleteSession(hash))
-        }
-        return reply(204, undefined, clearCookie)
+        const token = tokenIn(request, COOKIE)
+        const hash = token && (await sha256(token))
+        const browser = await browserOf(request)
+        await store.transaction(async (tx) => {
+          if (hash) await tx.deleteSession(hash)
+          if (browser) await tx.deleteIdentity(browser)
+        })
+        return reply(204, undefined, clearSession)
       }
       case 'POST /auth/email/start': {
         const { email } = await bodyOf(request)
-        return reply(200, await startCode(codes, email, async () => ''))
+        const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
+        const browser = await sha256(token)
+        const challenge = await startCode(codes, email, async (tx) => {
+          // Starting again withdraws whatever address this browser had proven.
+          await tx.deleteIdentity(browser)
+          return { owner: '', browser }
+        })
+        return reply(200, challenge, flowCookie(token, CODE_MINUTES))
       }
       case 'POST /auth/email/resend': {
         const { challengeId } = await bodyOf(request)
-        const challenge = await resendCode(codes, String(challengeId), async (tx, owner) => {
-          if (!owner) return true
+        const token = tokenIn(request, FLOW_COOKIE)
+        const browser = await browserOf(request)
+        let signingIn = false
+        const challenge = await resendCode(codes, String(challengeId), async (tx, held) => {
+          if (!held.owner) return (signingIn = held.browser === browser)
           const who = await lookup(tx, request)
-          return !!who && !matches(request, who, true) && JSON.stringify(who.member) === owner
+          return !!who && !matches(request, who, true) && JSON.stringify(who.member) === held.owner
         })
-        return reply(200, challenge)
+        const renewed = signingIn && token ? flowCookie(token, CODE_MINUTES) : undefined
+        return reply(200, challenge, renewed)
       }
       case 'POST /auth/email/verify':
         return verify(request)
+      case 'POST /auth/email/register':
+        return register(request)
       case 'POST /auth/email/link': {
         const { email } = await bodyOf(request)
         return reply(
@@ -369,7 +541,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
             if (!who) throw unauthorized()
             const refused = matches(request, who, true)
             if (refused) throw refused
-            return JSON.stringify(who.member)
+            return { owner: JSON.stringify(who.member), browser: '' }
           }),
         )
       }
@@ -442,7 +614,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
         const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
         if (!business || !owner) return null
         const member = { businessId: business.business.id, employeeId: owner.id }
-        return openSession(tx, member, request)
+        return (await openSession(tx, member, request)).cookie
       })
     },
   }

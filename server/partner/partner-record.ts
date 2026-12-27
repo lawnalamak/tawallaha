@@ -1,8 +1,10 @@
 /**
- * The portal's record of a partner that WhatsApp verification has proven. It holds what that
- * verification knows and nothing invented: everything else starts empty or switched off.
+ * The portal's record of a partner that WhatsApp verification has proven, or that the partner
+ * registry holds. It takes what they know and invents nothing: everything else starts empty or
+ * switched off.
  */
-import { workspace } from '../../shared/contracts/partner'
+import { workspace, type AccountType } from '../../shared/contracts/partner'
+import type { RegistryPartner } from '../../shared/contracts/partner/registry'
 import { sha256 } from './secrets'
 import type { BusinessRecord } from './store'
 
@@ -23,12 +25,32 @@ const CLOSED_WEEK = [0, 1, 2, 3, 4, 5, 6].map((day) => ({
   to: '18:00',
 }))
 
-export async function newBusiness(whatsapp: string, account: VerifiedPartner): Promise<BusinessRecord> {
-  const id = 'biz_' + (await sha256(whatsapp)).slice(0, 24)
-  const record = workspace.parse({
+export const businessIdOf = async (seed: string) => 'biz_' + (await sha256(seed)).slice(0, 24)
+
+const registrySeed = (partnerId: string) => `registry:${partnerId}`
+export const registeredIdOf = (partnerId: string) => businessIdOf(registrySeed(partnerId))
+
+export async function newBusiness(whatsapp: string, account: VerifiedPartner) {
+  return record(await businessIdOf(whatsapp), whatsapp, 'individual', account)
+}
+
+/** A partner who registered by email: no number, and no agreement yet to receive requests. */
+export async function registeredBusiness(partner: RegistryPartner) {
+  const { id, type, name, city, service } = partner
+  const account = { name, city, service, receiving: false, consentedAt: null }
+  return record(await registeredIdOf(id), '', type, account)
+}
+
+function record(
+  id: string,
+  whatsapp: string,
+  type: AccountType,
+  account: VerifiedPartner,
+): BusinessRecord {
+  const parsed = workspace.parse({
     business: {
       id,
-      type: 'individual',
+      type,
       name: account.name,
       description: '',
       logo: '',
@@ -75,6 +97,6 @@ export async function newBusiness(whatsapp: string, account: VerifiedPartner): P
     dataDeletionRequestedAt: null,
     loginEmail: null,
   })
-  const { loginEmail: _loginEmail, ...stored } = record
+  const { loginEmail: _loginEmail, ...stored } = parsed
   return stored
 }

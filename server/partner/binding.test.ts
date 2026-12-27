@@ -12,7 +12,7 @@ import { createPartnerApi } from './api'
 import { bindingSource, slotText, type Binding } from './binding'
 import { memoryStore } from './memory-store'
 import { addOffer } from '../wa/quotes'
-import { fakeMailer, ORIGIN } from './testing'
+import { fakeMailer, keep, ORIGIN } from './testing'
 import { asBinding, waStandIn } from './wa-standin.testing'
 
 const HOUR = 3_600_000
@@ -32,6 +32,7 @@ const nothing = () =>
     sessions: {},
     challenges: {},
     sends: {},
+    identities: {},
     receipts: {},
     holds: {},
   })
@@ -54,10 +55,12 @@ type Server = ReturnType<typeof setup>
 function browser({ api }: Server) {
   const self = {
     cookie: '',
+    flow: '',
     identity: null as string | null,
     async call(path: string, body?: unknown, key?: string, extra: Record<string, string> = {}) {
       const headers: Record<string, string> = { ...extra }
-      if (self.cookie) headers.Cookie = self.cookie
+      const jar = [self.cookie, self.flow].filter(Boolean).join('; ')
+      if (jar) headers.Cookie = jar
       if (self.identity) headers[IDENTITY_HEADER] = self.identity
       if (key) headers['Idempotency-Key'] = key
       if (body !== undefined)
@@ -70,7 +73,7 @@ function browser({ api }: Server) {
         }),
       )
       const set = res.headers.get('Set-Cookie')
-      if (set) self.cookie = set.split(';')[0]
+      if (set) keep(self, set)
       const text = await res.text()
       return { status: res.status, body: text ? JSON.parse(text) : undefined }
     },

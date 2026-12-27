@@ -12,7 +12,14 @@ function sim() {
   return { gateway, pass: (ms: number) => (now += ms) }
 }
 const wrong = (code: string) => (code === '000000' ? '111111' : '000000')
-const signup = { type: 'establishment', name: 'ورشة البريد', city: 'الرياض', service: 'نجارة' } as const
+const signup = {
+  type: 'establishment',
+  name: 'ورشة البريد',
+  city: 'الرياض',
+  service: 'نجارة',
+  consent: true,
+  challengeId: 'ch_1',
+} as const
 async function prove(gateway: SimulatorGateway, email: string) {
   const c = await gateway.emailStart(email)
   return gateway.emailVerify(c.challengeId, gateway.demoCode(c.challengeId))
@@ -150,7 +157,8 @@ test('a link started by one account cannot be finished by another', async () => 
 
 test('the phone path refuses a sign-in email that already has an account', async () => {
   const { gateway } = sim()
-  await fails(() => gateway.register({ ...signup, email: DEMO_EMAIL, phone: '0500000099' }), 'conflict')
+  const { consent: _consent, challengeId: _challengeId, ...profile } = signup
+  await fails(() => gateway.register({ ...profile, email: DEMO_EMAIL, phone: '0500000099' }), 'conflict')
 })
 
 test('a partner cannot change its verified WhatsApp number through a profile patch', async () => {

@@ -4,6 +4,7 @@ import type {
   BusinessRecord,
   Challenge,
   Hold,
+  Identity,
   Member,
   PartnerStore,
   Receipt,
@@ -17,6 +18,7 @@ export type PartnerData = {
   sessions: Record<string, SessionRecord>
   challenges: Record<string, Challenge>
   sends: Record<string, number[]>
+  identities: Record<string, Identity>
   receipts: Record<string, Receipt>
   holds: Record<string, Hold>
 }
@@ -48,6 +50,9 @@ function over(data: PartnerData): Tx {
     deleteChallenge: async (id) => void delete data.challenges[id],
     sends: async (email) => data.sends[email] ?? [],
     putSends: async (email, times) => void (data.sends[email] = times),
+    identity: async (hash) => data.identities[hash],
+    putIdentity: async (hash, identity) => void (data.identities[hash] = identity),
+    deleteIdentity: async (hash) => void delete data.identities[hash],
     receipt: async (key) => data.receipts[key],
     putReceipt: async (key, receipt) => void (data.receipts[key] = receipt),
     deleteReceipt: async (key) => void delete data.receipts[key],

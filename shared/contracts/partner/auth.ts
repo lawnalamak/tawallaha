@@ -51,5 +51,9 @@ export const emailSignup = z.strictObject({
   name: text(32, 2),
   city: text(32, 2),
   service: text(32, 2),
+  /** Agreed to keeping these details for the account. */
+  consent: z.literal(true),
+  /** The sign-in code that proved the address this screen names. A reference, not a secret. */
+  challengeId: id,
 })
 export type EmailSignup = z.infer<typeof emailSignup>

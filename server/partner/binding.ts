@@ -5,7 +5,6 @@
 import { z } from 'zod'
 import { PartnerError, type ErrorCode, type PartnerRequest } from '../../shared/contracts/partner'
 import {
-  WA_REFUSALS,
   waApplied,
   waList,
   waOne,
@@ -135,41 +134,56 @@ function toPortal(w: WaRequest): PartnerRequest {
   }
 }
 
+/**
+ * One call over the private binding. A PartnerError is a refusal listed in `refused`. Any other
+ * rejection leaves the outcome unknown.
+ */
+export async function callRecord<T, R extends string>(
+  binding: Binding | undefined,
+  route: string,
+  body: object,
+  schema: z.ZodType<T>,
+  refused: Record<R, [ErrorCode, string?]>,
+  timeoutMs: number,
+): Promise<T> {
+  if (!binding) throw Error('no WhatsApp binding')
+  const stop = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      stop.abort()
+      reject(Error('the WhatsApp record did not answer'))
+    }, timeoutMs)
+  })
+  const answer = async () => {
+    const response = await binding.fetch(`${ORIGIN}/v1/${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: stop.signal,
+    })
+    const value: unknown = await response.json()
+    if (response.ok) return schema.parse(value)
+    const error = (value as { error?: unknown } | null)?.error
+    if (response.status < 500 && typeof error === 'string' && Object.hasOwn(refused, error)) {
+      const [code, reason]: [ErrorCode, string?] = refused[error as R]
+      throw new PartnerError(code, reason)
+    }
+    throw Error(`the WhatsApp record answered ${response.status}`)
+  }
+  try {
+    return await Promise.race([answer(), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function bindingSource(
   binding: Binding | undefined,
   { timeoutMs = 5000 }: { timeoutMs?: number } = {},
 ): RequestSource {
-  /** A PartnerError is the record's refusal. Any other rejection leaves the outcome unknown. */
-  async function call<T>(route: string, body: object, schema: z.ZodType<T>): Promise<T> {
-    if (!binding) throw Error('no WhatsApp binding')
-    const stop = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        stop.abort()
-        reject(Error('the WhatsApp record did not answer'))
-      }, timeoutMs)
-    })
-    const answer = async () => {
-      const response = await binding.fetch(`${ORIGIN}/v1/${route}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: stop.signal,
-      })
-      const value: unknown = await response.json()
-      if (response.ok) return schema.parse(value)
-      const refusal = z.object({ error: z.enum(WA_REFUSALS) }).safeParse(value)
-      if (response.status < 500 && refusal.success)
-        throw new PartnerError(...REFUSED[refusal.data.error])
-      throw Error(`the WhatsApp record answered ${response.status}`)
-    }
-    try {
-      return await Promise.race([answer(), late])
-    } finally {
-      clearTimeout(timer)
-    }
-  }
+  const call = <T>(route: string, body: object, schema: z.ZodType<T>) =>
+    callRecord(binding, route, body, schema, REFUSED, timeoutMs)
 
   async function get(partner: WaPartner, id: string) {
     try {

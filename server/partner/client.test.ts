@@ -10,17 +10,18 @@ import {
 import { guard, sessionReader } from '../../src/portals/partner/app/sessionGuard'
 import { isUnsure } from '../../src/portals/partner/app/pending'
 import { httpGateway } from '../../src/portals/partner/data/http'
-import { EMAIL_A, EMAIL_B, ORIGIN, browser, fakeServer, type FakeServer } from './testing'
+import { EMAIL_A, EMAIL_B, ORIGIN, browser, fakeServer, keep, type FakeServer } from './testing'
 
 /** `fetch` as one browser would do it: relative URL, Origin on writes, and the shared cookie. */
 function fetchFrom(server: FakeServer, tab: ReturnType<typeof browser>): typeof fetch {
   return async (input, init) => {
     const headers = new Headers(init?.headers)
-    if (tab.cookie) headers.set('Cookie', tab.cookie)
+    const jar = [tab.cookie, tab.flow].filter(Boolean).join('; ')
+    if (jar) headers.set('Cookie', jar)
     if (init?.method === 'POST') headers.set('Origin', ORIGIN)
     const response = await server.api.handle(new Request(ORIGIN + input, { ...init, headers }))
     const set = response.headers.get('Set-Cookie')
-    if (set) tab.cookie = /Max-Age=0/.test(set) ? '' : set.split(';')[0]
+    if (set) keep(tab, set)
     return response
   }
 }

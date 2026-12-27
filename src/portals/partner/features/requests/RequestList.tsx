@@ -133,7 +133,11 @@ export function RequestList() {
                   )
                 }
               >
-                {search || city || branchId ? t.requests.emptySearch : t.requests.empty}
+                {search || city || branchId
+                  ? t.requests.emptySearch
+                  : ws.business.contacts.whatsapp
+                    ? t.requests.empty
+                    : t.requests.emailOnly}
               </Empty>
             </div>
           ) : (

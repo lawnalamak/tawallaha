@@ -230,6 +230,8 @@ export const en: Dictionary = {
     empty: 'No requests here.',
     emptySearch: 'No matches for this search.',
     clearSearch: 'Clear search',
+    emailOnly:
+      'Customer requests currently arrive through WhatsApp only. Your account is registered by email, so no requests will appear here yet.',
   },
   bucket: {
     all: 'All',

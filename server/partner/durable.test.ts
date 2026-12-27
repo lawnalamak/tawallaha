@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
 import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contracts/partner'
+import { keep } from './testing'
 
 const ORIGIN = 'https://portal.test'
 const HOUR = 3_600_000
@@ -67,10 +68,12 @@ async function control<T>(action: string, body: object = {}): Promise<T> {
 function browser() {
   const self = {
     cookie: '',
+    flow: '',
     identity: null as string | null,
     async call(path: string, body?: unknown, key?: string) {
       const headers: Record<string, string> = {}
-      if (self.cookie) headers.Cookie = self.cookie
+      const jar = [self.cookie, self.flow].filter(Boolean).join('; ')
+      if (jar) headers.Cookie = jar
       if (self.identity) headers[IDENTITY_HEADER] = self.identity
       if (key) headers['Idempotency-Key'] = key
       if (body !== undefined)
@@ -81,7 +84,7 @@ function browser() {
         body: body === undefined ? undefined : JSON.stringify(body),
       })
       const set = res.headers.get('Set-Cookie')
-      if (set) self.cookie = set.split(';')[0]
+      if (set) keep(self, set)
       const text = await res.text()
       return { status: res.status, body: text ? JSON.parse(text) : undefined }
     },
@@ -189,7 +192,14 @@ test('a transaction that throws leaves nothing, and transactions run one at a ti
 
 test('the alarm removes what has expired and keeps accounts and mail links', async () => {
   await browser().call('/auth/email/start', { email: 'left@demo.example' })
+  const proven = browser()
+  const started = await proven.call('/auth/email/start', { email: 'proven@demo.example' })
+  await proven.call('/auth/email/verify', {
+    challengeId: started.body.challengeId,
+    code: await control<string>('code'),
+  })
   assert.ok((await kinds()).includes('challenges'))
+  assert.ok((await kinds()).includes('identities'), 'a proven address is kept for a while')
   assert.ok(await control<number | null>('alarm-at'), 'cleaning is scheduled')
   await control('alarm', { ahead: 8 * 24 * HOUR })
   assert.deepEqual(await kinds(), ['business', 'email', 'emailof', 'whatsapp'])
@@ -210,4 +220,35 @@ test('without a secret or an origin nothing is served', async () => {
   const res = await browser().call('/session')
   assert.deepEqual([res.status, res.body], [503, { error: 'unavailable' }])
   await control('unconfigured', { on: false })
+})
+
+test('two starts at once share one message, and one failure, inside the object', async () => {
+  const tab = browser()
+  const email = 'slow@demo.example'
+  // The first answer gives this browser its cookie, which the two starts below then share.
+  await tab.call('/auth/email/start', { email: 'first@demo.example' })
+  const before = await control<number>('mail', { slow: 300, failing: true })
+  const tried = await control<number>('attempts')
+
+  const failed = await Promise.all([
+    tab.call('/auth/email/start', { email }),
+    tab.call('/auth/email/start', { email }),
+  ])
+  assert.deepEqual(
+    failed.map((r) => r.status),
+    [503, 503],
+  )
+  assert.equal((await control<number>('attempts')) - tried, 1)
+
+  await control('mail', { slow: 300 })
+  const sent = await Promise.all([
+    tab.call('/auth/email/start', { email }),
+    tab.call('/auth/email/start', { email }),
+  ])
+  assert.deepEqual(
+    sent.map((r) => r.status),
+    [200, 200],
+  )
+  assert.equal(sent[0].body.challengeId, sent[1].body.challengeId)
+  assert.equal((await control<number>('mail')) - before, 1)
 })

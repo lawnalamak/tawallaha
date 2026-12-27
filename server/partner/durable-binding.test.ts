@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare, Response as RuntimeResponse } from 'miniflare'
 import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contracts/partner'
+import { keep } from './testing'
 import { waStandIn } from './wa-standin.testing'
 
 const ORIGIN = 'https://portal.test'
@@ -67,10 +68,12 @@ after(async () => {
 function browser() {
   const self = {
     cookie: '',
+    flow: '',
     identity: null as string | null,
     async call(path: string, body?: unknown, key?: string) {
       const headers: Record<string, string> = {}
-      if (self.cookie) headers.Cookie = self.cookie
+      const jar = [self.cookie, self.flow].filter(Boolean).join('; ')
+      if (jar) headers.Cookie = jar
       if (self.identity) headers[IDENTITY_HEADER] = self.identity
       if (key) headers['Idempotency-Key'] = key
       if (body !== undefined)
@@ -81,7 +84,7 @@ function browser() {
         body: body === undefined ? undefined : JSON.stringify(body),
       })
       const set = res.headers.get('Set-Cookie')
-      if (set) self.cookie = set.split(';')[0]
+      if (set) keep(self, set)
       const text = await res.text()
       return { status: res.status, body: text ? JSON.parse(text) : undefined }
     },
@@ -192,4 +195,39 @@ test('a failing binding shows an error, not an empty list', async () => {
   const res = await tab.call(LIST)
   wa.down = false
   assert.deepEqual([res.status, res.body], [503, { error: 'unavailable' }])
+})
+
+test('an email registration through the binding survives restarts, before and after it lands', async () => {
+  const email = 'new@demo.example'
+  const tab = browser()
+  const started = await tab.call('/auth/email/start', { email })
+  const { challengeId } = started.body
+  const proven = await tab.call('/auth/email/verify', { challengeId, code: await mailedCode() })
+  assert.equal(proven.body.outcome, 'no_partner')
+  const details = {
+    type: 'company',
+    name: 'ورشة البريد',
+    city: 'الرياض',
+    service: 'نجارة',
+    consent: true,
+    challengeId,
+  }
+
+  wa.loseReply = true
+  assert.equal((await tab.call('/auth/email/register', details, 'k-new')).status, 503)
+  wa.loseReply = false
+  await runtime.dispose()
+  runtime = start()
+  const made = await tab.call('/auth/email/register', details, 'k-new')
+  assert.equal(made.status, 200)
+  assert.equal(wa.registered.size, 1)
+
+  await runtime.dispose()
+  runtime = start()
+  await tab.whoAmI()
+  const shown = (await tab.call('/workspace')).body
+  assert.deepEqual([shown.loginEmail, shown.business.contacts.whatsapp], [email, ''])
+  const asked = wa.partners.length
+  assert.deepEqual((await tab.call(LIST)).body.items, [])
+  assert.equal(wa.partners.length, asked)
 })

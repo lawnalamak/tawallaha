@@ -11,6 +11,7 @@ import { can } from '../../src/portals/partner/domain/machine'
 import { seed } from '../../src/portals/partner/data/simulator/seed'
 import { createPartnerApi } from './api'
 import { memoryStore, type PartnerData } from './memory-store'
+import type { PartnerRegistry, RegistryPartner } from './registry'
 import type { RequestSource } from './source'
 
 export const ORIGIN = 'https://portal.test'
@@ -30,6 +31,7 @@ export function fakeData(now: number): PartnerData {
     sessions: {},
     challenges: {},
     sends: {},
+    identities: {},
     receipts: {},
     holds: {},
   }
@@ -93,6 +95,50 @@ export function fakeRegistry(now: () => number, start = Date.now()) {
   return registry satisfies RequestSource
 }
 
+/** Stands in for the original partner registry: one account per proven address, applied once per key. */
+export function fakePartnerRegistry() {
+  const byKey = new Map<string, RegistryPartner>()
+  const registry = {
+    partners: new Map<string, RegistryPartner>(),
+    /** Addresses someone typed on an account without proving them. */
+    listed: new Set<string>(),
+    /** Every call fails. */
+    down: false,
+    /** The account is written, then the answer is lost. */
+    loseReply: false,
+    /** Holds `register` until resolved. */
+    wait: null as Promise<void> | null,
+    registerCalls: 0,
+    async find(email: string) {
+      up()
+      return {
+        partner: structuredClone(registry.partners.get(email) ?? null),
+        listed: registry.listed.has(email),
+      }
+    },
+    async register({ key, consent: _consent, ...details }: Parameters<PartnerRegistry['register']>[0]) {
+      up()
+      registry.registerCalls++
+      await registry.wait
+      let partner = byKey.get(key)
+      if (!partner || partner.email !== details.email) {
+        if (registry.partners.has(details.email))
+          throw new PartnerError('conflict', 'already_registered')
+        if (registry.listed.has(details.email)) throw new PartnerError('conflict', 'possible_duplicate')
+        partner = { id: `partner_${registry.partners.size + 1}`, ...details }
+        registry.partners.set(details.email, partner)
+        byKey.set(key, partner)
+      }
+      if (registry.loseReply) throw Error('connection lost')
+      return structuredClone(partner)
+    },
+  }
+  const up = () => {
+    if (registry.down) throw Error('registry unreachable')
+  }
+  return registry satisfies PartnerRegistry
+}
+
 export function fakeMailer() {
   const sent: { to: string; code: string }[] = []
   const mailer = {
@@ -106,21 +152,23 @@ export function fakeMailer() {
   return mailer
 }
 
-export function fakeServer(origin = ORIGIN) {
+export function fakeServer(origin = ORIGIN, { withRegistry = true } = {}) {
   const clock = { ahead: 0 }
   const now = () => Date.now() + clock.ahead
   const store = memoryStore(fakeData(Date.now()))
   const mailer = fakeMailer()
   const registry = fakeRegistry(now)
+  const partners = fakePartnerRegistry()
   const api = createPartnerApi({
     store,
     requests: registry,
+    registry: withRegistry ? partners : undefined,
     mailer,
     now,
     origins: [origin],
     secret: 'test-only-secret',
   })
-  return { api, store, registry, mailer, clock, now }
+  return { api, store, registry, partners, mailer, clock, now }
 }
 export type FakeServer = ReturnType<typeof fakeServer>
 
@@ -132,14 +180,25 @@ type Call = {
   origin?: string | null
 }
 
+/** What a browser does with the one Set-Cookie an answer may carry. */
+export function keep(jar: { cookie: string; flow: string }, set: string) {
+  const value = /Max-Age=0/.test(set) ? '' : set.split(';')[0]
+  if (set.startsWith('tw_partner_flow=')) jar.flow = value
+  else jar.cookie = value
+}
+
 /** One browser: it keeps the cookie and, like the portal, names who its screen was drawn for. */
 export function browser(server: FakeServer) {
   const self = {
+    /** The session cookie. */
     cookie: '',
+    /** The cookie that ties mail codes, and then a proven address, to this browser. */
+    flow: '',
     identity: null as string | null,
     async call(method: 'GET' | 'POST', path: string, options: Call = {}) {
       const headers = new Headers()
-      if (self.cookie) headers.set('Cookie', self.cookie)
+      const jar = [self.cookie, self.flow].filter(Boolean).join('; ')
+      if (jar) headers.set('Cookie', jar)
       const origin = options.origin === undefined ? ORIGIN : options.origin
       if (method === 'POST' && origin) headers.set('Origin', origin)
       if (method === 'POST') headers.set('Content-Type', 'application/json')
@@ -154,7 +213,7 @@ export function browser(server: FakeServer) {
         }),
       )
       const set = response.headers.get('Set-Cookie')
-      if (set) self.cookie = /Max-Age=0/.test(set) ? '' : set.split(';')[0]
+      if (set) keep(self, set)
       const text = await response.text()
       return { status: response.status, body: text ? JSON.parse(text) : undefined, setCookie: set }
     },

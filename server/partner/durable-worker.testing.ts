@@ -1,18 +1,31 @@
 /** The worker durable.test.ts bundles: the real object with fake mail, record and clock. Tests only. */
 import { bindingSource, type Binding } from './binding'
 import { partnerPortalObject, type ObjectState, type PortalDeps } from './durable-object'
+import { bindingRegistry } from './registry'
 import { fakeMailer, fakeRegistry, ORIGIN } from './testing'
 
 const clock = { ahead: 0 }
 const now = () => Date.now() + clock.ahead
 const mailer = fakeMailer()
 const registry = fakeRegistry(Date.now)
-const settings = { unconfigured: false }
+const settings = { unconfigured: false, slowMail: 0, attempts: 0 }
+const slowMailer: typeof mailer = {
+  ...mailer,
+  async sendCode(message) {
+    settings.attempts++
+    if (settings.slowMail) await new Promise((done) => setTimeout(done, settings.slowMail))
+    return mailer.sendCode(message)
+  },
+}
 
-/** With a WHATSAPP binding the record is reached through it; without one it is the fake in memory. */
+/**
+ * With a WHATSAPP binding the record and the partner registry are reached through it; without one
+ * the record is the fake in memory and there is no registry.
+ */
 const Portal = partnerPortalObject((env: { WHATSAPP?: Binding }): PortalDeps => ({
-  mailer,
+  mailer: slowMailer,
   requests: env?.WHATSAPP ? bindingSource(env.WHATSAPP, { timeoutMs: 2000 }) : registry,
+  registry: env?.WHATSAPP ? bindingRegistry(env.WHATSAPP, { timeoutMs: 2000 }) : undefined,
   secret: settings.unconfigured ? '' : 'test-only-secret',
   origins: [ORIGIN],
   now,
@@ -29,11 +42,23 @@ export class TestPortal extends Portal {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/test/')) return super.fetch(request)
-    const body = (await request.json()) as { down?: boolean; ahead?: number; on?: boolean }
+    const body = (await request.json()) as {
+      down?: boolean
+      ahead?: number
+      on?: boolean
+      slow?: number
+      failing?: boolean
+    }
     const reply = (value: unknown) => Response.json(value ?? null)
     switch (url.pathname.slice('/test/'.length)) {
       case 'code':
         return reply(mailer.sent.at(-1)?.code)
+      case 'attempts':
+        return reply(settings.attempts)
+      case 'mail':
+        settings.slowMail = body.slow ?? 0
+        mailer.failing = !!body.failing
+        return reply(mailer.sent.length)
       case 'applied':
         return reply(registry.applyCalls)
       case 'down':

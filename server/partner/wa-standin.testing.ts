@@ -1,7 +1,8 @@
 /**
- * A stand-in for the WhatsApp side of shared/contracts/partner/whatsapp.ts. Tests only. Offers go
- * through the real `bidResponse` of server/wa, unchanged, so its behaviour is what is tested. The
- * idempotency keys and the partner lookup are what the WhatsApp side still has to build.
+ * A stand-in for the WhatsApp side of shared/contracts/partner/whatsapp.ts and registry.ts. Tests
+ * only. Offers go through the real `bidResponse` of server/wa, unchanged, so its behaviour is what
+ * is tested. The idempotency keys, the partner lookup and the registry by email are what the
+ * WhatsApp side still has to build.
  */
 import { bidResponse } from '../wa/provider-bids'
 import type { Collection } from '../wa/tasks'
@@ -34,6 +35,8 @@ export function waStandIn(now: () => number = Date.now) {
     applyCalls: 0,
     writes: 0,
     partners: [] as string[],
+    /** The partner registry, by proven address. */
+    registered: new Map<string, Record<string, string>>(),
 
     invite(whatsapp: string, options: { summary?: string; language?: string; id?: string } = {}) {
       const id = options.id ?? `rq_${hex().slice(0, 20)}`
@@ -84,6 +87,7 @@ export function waStandIn(now: () => number = Date.now) {
     async handle(request: Request): Promise<Response> {
       if (standIn.down) return new Response('upstream error', { status: 500 })
       const path = new URL(request.url).pathname
+      if (path.startsWith('/v1/partner/')) return registry(path, await request.json())
       const body = (await request.json()) as {
         partner: { whatsapp: string }
         id: string
@@ -142,6 +146,21 @@ export function waStandIn(now: () => number = Date.now) {
       if (standIn.loseReply) return new Response('lost', { status: 500 })
       return Response.json({ outcome: 'applied', request: wire(room) })
     },
+  }
+
+  const registeredWith = new Map<string, string>()
+
+  function registry(path: string, body: unknown) {
+    const { key, consent: _consent, ...details } = body as Record<string, string>
+    const held = standIn.registered.get(details.email)
+    if (path === '/v1/partner/find') return Response.json({ partner: held ?? null, listed: false })
+    if (path !== '/v1/partner/register') return new Response(null, { status: 404 })
+    if (held && registeredWith.get(key) !== details.email)
+      return Response.json({ error: 'already_registered' }, { status: 409 })
+    const partner = held ?? { id: `p_${hex()}`, ...details }
+    standIn.registered.set(details.email, partner)
+    registeredWith.set(key, details.email)
+    return standIn.loseReply ? new Response('lost', { status: 500 }) : Response.json({ partner })
   }
 
   /** Exactly what the record holds about one invitation, and nothing about other providers. */

@@ -175,3 +175,49 @@ test('a request record that cannot be reached shows an error, never zero counts'
   await expect(page.getByText('تنظيف مكيفين سبليت').first()).toBeVisible()
   await expect(failure).toHaveCount(0)
 })
+
+test('a new partner registers by email alone, signs out and signs in again', async ({ page, api }) => {
+  const email = 'new@demo.example'
+  const notice = page.getByText('طلبات العملاء تصل اليوم عبر واتساب فقط')
+  /** Waits for the nth message: an earlier code must not be typed in its place. */
+  const code = async (nth: number) => {
+    const mails = () => api.mailer.sent.filter((m) => m.to === email)
+    await expect.poll(() => mails().length).toBe(nth)
+    await page.getByLabel('رمز التحقق').fill(mails()[nth - 1].code)
+    await press(page, 'تأكيد الرمز')
+  }
+  const ask = async () => {
+    await useEmail(page)
+    await page.getByLabel('البريد الإلكتروني', { exact: true }).fill(email)
+    await press(page, 'أرسل رمز التحقق')
+  }
+
+  await page.goto(api.url)
+  await ask()
+  await code(1)
+  await expect(page.getByRole('heading', { name: 'أكمل تسجيل نشاطك' })).toBeVisible()
+  await expect(page.getByLabel('الجوال')).toHaveCount(0)
+  // The proof lives in a cookie and the step in the tab: both survive a reload.
+  await page.reload()
+  await page.getByLabel('اسم النشاط').fill('ورشة البريد')
+  await page.getByLabel('المدينة').fill('الرياض')
+  await page.getByLabel('الخدمة أو المنتج الأساسي').fill('نجارة')
+  await page.getByRole('checkbox').check()
+  await press(page, 'أنشئ الحساب')
+  await expect(heading(page, 'الرئيسية')).toBeVisible()
+  await expect(notice).toBeVisible()
+  await expect(page.getByRole('button', { name: 'أوافق وابدأ الاستقبال' })).toHaveCount(0)
+  await page.evaluate(() => void (location.hash = '#/requests'))
+  await expect(notice).toBeVisible()
+  expect(api.partners.partners.size).toBe(1)
+
+  await page.evaluate(() => void (location.hash = '#/business/settings'))
+  await page.getByRole('button', { name: 'تسجيل الخروج' }).filter({ visible: true }).click()
+  api.clock.ahead += 61_000
+  await ask()
+  await code(2)
+  await expect(heading(page, 'الرئيسية').or(heading(page, 'الإعدادات'))).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'أكمل تسجيل نشاطك' })).toHaveCount(0)
+  expect(api.partners.partners.size).toBe(1)
+  expect(api.partners.registerCalls).toBe(1)
+})

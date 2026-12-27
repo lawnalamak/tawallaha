@@ -1,4 +1,4 @@
-# طبقة خادم البوابة (TA-PARTNER-06 إلى 08)
+# طبقة خادم البوابة (TA-PARTNER-06 إلى 09)
 
 `server/partner` معالج `Request → Response` مع مخزن دائم داخل Durable Object. **غير مركبة**: لا يستدعيها الـWorker المشترك، ولا تتصل بسجل واتساب أو بريد حقيقي، ولم تُنشر.
 
@@ -9,7 +9,10 @@
 | `durable-store.ts`  | `PartnerStore` بمعاملات تخزين الـDurable Object               |
 | `source.ts`         | `RequestSource`: الواجهة الوحيدة للطلبات والعروض              |
 | `binding.ts`        | `RequestSource` فوق Service Binding لسجل واتساب               |
-| `partner-record.ts` | إنشاء سجل نشاط من حساب واتساب **متحقق منه** فقط               |
+| `registry.ts`       | `PartnerRegistry` فوق الربط نفسه لسجل الشركاء الأصلي          |
+| `mail.ts`           | `Mailer` فوق ربط البريد `send_email` من Cloudflare            |
+| `email.ts`          | رموز البريد: إصدارها وعزلها وإرسالها وفحصها                   |
+| `partner-record.ts` | سجل نشاط من حساب واتساب متحقق منه أو من سجل الشركاء           |
 | `memory-store.ts`   | للاختبار فقط                                                  |
 
 ## ما يعمل وما لا يعمل
@@ -18,25 +21,27 @@
 | ------------------------------------------------ | ---------------------------------------- |
 | `auth/email/start`, `resend`, `verify`           | يعمل                                     |
 | `auth/email/link`, `link/verify`                 | يعمل                                     |
+| `auth/email/register`                            | يعمل **عند وصل سجل الشركاء**؛ دونه 503   |
 | `session`, `session/end`                         | يعمل                                     |
 | `workspace` (قراءة)                              | يعمل، ولا يعتمد على مصدر الطلبات         |
 | `dashboard`, `requests`, `requests/:id`          | يعمل؛ عند تعطل المصدر 503 لا أصفار       |
 | `commands`: `view`, `send_offer`, `revise_offer` | يعمل                                     |
 | باقي الأوامر و`workspace/actions`                | 422 `not_available` دون أي تغيير         |
-| `auth/email/register`, `invites/open`            | 404 `no_route`، والبوابة تعرض «غير متاح» |
+| `invites/open`                                   | 404 `no_route`، والبوابة تعرض «غير متاح» |
 
-التسجيل بالبريد متروك عمدًا: ينشئ شريكًا، ويجب أن يمر بسجل الشركاء الحقيقي.
+التسجيل ينشئ شريكًا في سجل الشركاء الأصلي لا في البوابة. السجل لا ينفذ العقد بعد، فلا يعمل التسجيل في الإنتاج.
 
 ## لا بيانات افتراضية
 
 - المخزن يبدأ فارغًا. لا يوجد في بناء الخادم أي شريك أو طلب تجريبي.
-- النشاط يُنشأ مرة واحدة من حساب واتساب يمرره الـWorker بعد التحقق. دون الحساب ودون سجل سابق لا يحدث شيء.
+- النشاط يُنشأ من حساب واتساب يمرره الـWorker بعد التحقق، أو من رد سجل الشركاء. دون أحدهما لا يحدث شيء.
+- حساب البريد بلا رقم لا تصله دعوات: قائمته فارغة دون سؤال المصدر، والواجهة تقول ذلك صراحة ولا تطلب منه موافقة استقبال.
 - السجل الجديد غير موثق، وساعاته مغلقة، وقوائمه فارغة، حتى يملأها الشريك.
 - الطلبات والعروض لا تُخزن هنا. تُسأل من `RequestSource` في كل قراءة.
 
 ## ما يُحفظ
 
-`business` و`whatsapp` و`email` و`emailof` (دائمة)، و`sessions` و`challenges` و`sends` و`receipts` و`holds` (لها انتهاء). منبّه الـDurable Object يحذف كل سجل خلال ساعة تقريبًا من انتهائه، ولا يبقى منبّه حين لا يبقى ما ينتهي. الإيصالات تبقى 7 أيام.
+`business` و`whatsapp` و`email` و`emailof` (دائمة)، و`sessions` و`challenges` و`identities` و`sends` و`receipts` و`holds` (لها انتهاء). منبّه الـDurable Object يحذف كل سجل خلال ساعة تقريبًا من انتهائه، ولا يبقى منبّه حين لا يبقى ما ينتهي. الإيصالات تبقى 7 أيام.
 
 ## قواعد الكتابة
 
@@ -106,11 +111,40 @@
 - أوامر ما بعد الاختيار (تأكيد، بدء، إنهاء، اعتذار، سحب) ليست في العقد وترد 422؛ ينفذها الشريك في واتساب.
 - **قرار لصاحب المشروع:** نص الموافقة قبل الإرسال («توافق على مشاركة عرضك مع صاحب الطلب فقط»)، وبقاء خانة المدة في النموذج وهي لا تصل العميل.
 
+## سجل الشركاء الأصلي (TA-PARTNER-09)
+
+العقد `shared/contracts/partner/registry.ts`، وطرف البوابة `bindingRegistry(env.WHATSAPP)`. المضيف `https://wa.internal`.
+
+| النداء                      | الإرسال                                              | الرد                  |
+| --------------------------- | ---------------------------------------------------- | --------------------- |
+| `POST /v1/partner/find`     | `{ email }`                                          | `{ partner, listed }` |
+| `POST /v1/partner/register` | `{ key, email, type, name, city, service, consent }` | `{ partner }`         |
+
+`partner` = `{ id, email, type, name, city, service }` أو `null` في `find`. لا رقم في الإرسال ولا في الرد.
+
+على طرف واتساب:
+
+1. `find` لا يعيد شريكًا إلا لبريد تحقق منه السجل ولا رقم لصاحبه. البريد المكتوب في حساب دون تحقق، أو حساب له رقم: `partner: null, listed: true`. صاحبه يدخل بالجوال ثم يربط البريد.
+2. `register` يطبق المفتاح مرة: المفتاح والبريد نفسهما يعيدان الشريك نفسه. غير ذلك لبريد مسجل `already_registered`، ولبريد مكتوب في حساب `possible_duplicate`.
+3. `id` معتم وثابت، لا يُشتق من الرقم.
+4. الرفض 4xx بـ`{ error }` من: `already_registered, possible_duplicate, invalid, rate_limited`. غير ذلك نتيجة مجهولة: 503، ويعاد بالمفتاح نفسه.
+
+ناقص في العقد: إبلاغ السجل بتغيير بريد الدخول، وربط رقم واتساب لاحقًا بحساب سجّل بالبريد، ودعوات شريك لا رقم له. لا دمج تلقائيًا في أي منها.
+
+## موصل البريد
+
+`emailMailer(env.EMAIL, env.PARTNER_MAIL_FROM)` يرسل رسالة عربية فيها الرمز ومدته، بلا روابط، ولا رمز في العنوان. لا يعد الإرسال ناجحًا دون `messageId`، وأي رفض أو مهلة (8 ثوان) يسحب الرمز ويعيد 503. لا يسجل الرمز ولا العنوان. اختُبر ببديل معزول فقط.
+
+متطلبات التشغيل (لم يُنفذ منها شيء):
+
+- ربط `"send_email": [{ "name": "EMAIL" }]` ومتغير `PARTNER_MAIL_FROM` على نطاق مهيأ في Cloudflare Email Service.
+- حسب توثيق Cloudflare، الخطة المجانية ترسل إلى عناوين موثقة مسبقًا فقط، وإرسال الرمز لأي شريك يحتاج Workers Paid. **تكلفة وقرار لصاحب المشروع.**
+
 ## ما يلزم لتركيبها
 
-1. تصدير صنف من `partnerPortalObject((env) => ({ mailer, origins, secret, requests: bindingSource(env.WHATSAPP) }))`، وإضافة ربط Durable Object بـ`new_sqlite_classes` في إعداد wrangler.
+1. تصدير صنف من `partnerPortalObject((env) => ({ mailer: emailMailer(env.EMAIL, env.PARTNER_MAIL_FROM), origins, secret, requests: bindingSource(env.WHATSAPP), registry: bindingRegistry(env.WHATSAPP) }))`، وإضافة ربط Durable Object بـ`new_sqlite_classes` في إعداد wrangler.
 2. توجيه `/partner/v1/*` إليه **قبل** شرط `/partner/` في `server/wa/worker.ts`.
-3. `Mailer.sendCode`؛ رفضه يسحب الرمز ويعيد 503.
+3. تمرير `Set-Cookie` كما هي: `tw_partner` للجلسة و`tw_partner_flow` لخطوات البريد. لا يصدر الرد أكثر من واحدة.
 4. `secret` من أسرار الاستضافة. لم يُنشأ أي مفتاح. دون `secret` أو `origins` يرد الصنف 503.
 5. `origins`: أصل البوابة المنشورة فقط. البوابة تنادي الأصل نفسه افتراضيًا.
 6. بعد تحقق واتساب: `POST https://portal.internal/verified-phone` بجسم `{ phone, account? }`، حيث `account` من `partner-account` والموافقة (`name, city, service, receiving, consentedAt`). الرد `{ cookie }` يُرسل للمتصفح نفسه، أو 404 `no_partner`. هذا الاسم المضيف لا يصل من الخارج.
@@ -119,7 +153,7 @@
 ## قبل الإطلاق
 
 - حد محاولات لكل عنوان IP (الموجود حد لكل بريد فقط).
-- طلب رمز لبريد خلال دقيقة من طلب سابق يعيد معرّف الرمز نفسه لأي طالب. لا يكشف الرمز، لكن من يعرف البريد يستطيع استنفاد محاولاته.
+- لكل متصفح رمزه: لا يستطيع غيره تجربته أو إعادة إرساله. لكن حد الخمسة في الساعة محسوب للبريد، فمن يعرف البريد يستطيع استهلاكه دفعة واحدة ومنع صاحبه ساعة. يلزم حد لكل IP قبل الإطلاق.
 - البحث عن رمز بالبريد يمر على كل الرموز؛ يحتاج فهرسًا عند كثرة المستخدمين.
 - سجل النشاط لا يتحدث من حساب واتساب بعد إنشائه.
 - كل الشركاء في كائن واحد؛ يكفي للبداية وليس للتوسع الكبير.
@@ -131,4 +165,4 @@ npx tsx --test server/partner/*.test.ts
 npx playwright test -c e2e/partner/playwright.config.ts api.e2e.ts
 ```
 
-`durable.test.ts` و`durable-binding.test.ts` يشغلان الـDurable Object على محرك Cloudflare محليًا (Miniflare) ويعيدان تشغيله. الثاني يصله بسجل بديل (`wa-standin.testing.ts`) عبر Service Binding. بيانات الاختبار خيالية (`server/partner/testing.ts`)، والبريد لا يُرسل.
+`durable.test.ts` و`durable-binding.test.ts` يشغلان الـDurable Object على محرك Cloudflare محليًا (Miniflare) ويعيدان تشغيله. الثاني يصله بسجل بديل (`wa-standin.testing.ts`) عبر Service Binding. بيانات الاختبار خيالية (`server/partner/testing.ts`)، والبريد لا يُرسل، وسجل الشركاء بديل في الذاكرة.

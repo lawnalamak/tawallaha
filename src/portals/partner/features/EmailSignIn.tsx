@@ -11,7 +11,8 @@ import { emptyProfile, PartnerFields, profileErrors, ConsentBox, type Errors } f
 import { navigate } from '../app/router'
 
 type Flow =
-  ({ stage: 'code' } & Pending) | { stage: 'register'; email: string; possibleDuplicate: boolean }
+  | ({ stage: 'code' } & Pending)
+  | { stage: 'register'; email: string; challengeId: string; possibleDuplicate: boolean }
 
 export function EmailSignIn({
   email,
@@ -55,7 +56,15 @@ export function EmailSignIn({
           </Button>
         </section>
       )
-    return <EmailRegister email={flow.email} enter={enter} onBack={() => restart()} onStale={restart} />
+    return (
+      <EmailRegister
+        email={flow.email}
+        challengeId={flow.challengeId}
+        enter={enter}
+        onBack={() => restart()}
+        onStale={restart}
+      />
+    )
   }
 
   if (flow)
@@ -72,6 +81,7 @@ export function EmailSignIn({
             setFlow({
               stage: 'register',
               email: flow.email,
+              challengeId: id,
               possibleDuplicate: result.possibleDuplicate,
             })
           }}
@@ -102,11 +112,13 @@ export function EmailSignIn({
 
 function EmailRegister({
   email,
+  challengeId,
   enter,
   onBack,
   onStale,
 }: {
   email: string
+  challengeId: string
   enter: () => Promise<void>
   onBack: () => void
   onStale: (message: string) => void
@@ -130,7 +142,7 @@ function EmailRegister({
     const { key } = sent.current
     void run(async () => {
       try {
-        await gateway.emailRegister(values, key)
+        await gateway.emailRegister({ ...values, consent: true, challengeId }, key)
       } catch (failure) {
         if (failure instanceof PartnerError && failure.message === 'identity_expired')
           return onStale(t.error.identity_expired)

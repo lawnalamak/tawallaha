@@ -11,6 +11,7 @@ import {
   PHONE_B,
   browser,
   fakeMailer,
+  fakePartnerRegistry,
   fakeRegistry,
   fakeServer,
   type FakeServer,
@@ -179,8 +180,7 @@ test('a partner verified by phone gets the same kind of session; no route opens 
     200,
   )
   assert.equal(await server.api.sessionForVerifiedPhone('966599999999'), null)
-  for (const path of ['/auth/phone', '/auth/email/register'])
-    assert.equal((await browser(server).post(path, { phone: PHONE_A })).status, 404, path)
+  assert.equal((await browser(server).post('/auth/phone', { phone: PHONE_A })).status, 404)
 })
 
 test('a write from another origin is refused', async () => {
@@ -496,6 +496,7 @@ function emptyServer() {
     sessions: {},
     challenges: {},
     sends: {},
+    identities: {},
     receipts: {},
     holds: {},
   })
@@ -508,7 +509,8 @@ function emptyServer() {
     origins: [ORIGIN],
     secret: 'test-only-secret',
   })
-  return { api, store, registry, mailer, clock: { ahead: 0 }, now: Date.now }
+  const partners = fakePartnerRegistry()
+  return { api, store, registry, partners, mailer, clock: { ahead: 0 }, now: Date.now }
 }
 
 test('nothing exists until WhatsApp verification names a partner', async () => {

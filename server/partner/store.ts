@@ -14,10 +14,24 @@ export type Challenge = {
   email: string
   /** Empty for signing in; the member's key when a signed-in person links an address. */
   owner: string
+  /** Hash of the cookie of the browser a sign-in code belongs to. Empty for a linking code. */
+  browser: string
+  /** Set once the mail provider has accepted the message. */
+  sent: boolean
   codeHash: string
   attempts: number
   expiresAt: string
   resendAt: string
+}
+
+/** A proven address with no partner yet, keyed by the hash of the browser's cookie. */
+export type Identity = {
+  email: string
+  /** The code that proved it, so a registration names the address its screen showed. */
+  challengeId: string
+  expiresAt: string
+  /** Set once registering succeeded: the same request again is answered with the same member. */
+  done?: { print: string; member: Member }
 }
 
 /** Fingerprint of the write an idempotency key was used for. `done` once the record took it. */
@@ -46,6 +60,10 @@ export type Tx = {
   /** Times at which codes were sent to this address. */
   sends(email: string): Promise<number[]>
   putSends(email: string, times: number[]): Promise<void>
+
+  identity(hash: string): Promise<Identity | undefined>
+  putIdentity(hash: string, identity: Identity): Promise<void>
+  deleteIdentity(hash: string): Promise<void>
 
   receipt(key: string): Promise<Receipt | undefined>
   putReceipt(key: string, receipt: Receipt): Promise<void>
