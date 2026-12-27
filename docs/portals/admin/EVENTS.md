@@ -119,6 +119,8 @@ export async function adminId(prefix: 'rq_' | 'us_', key: CryptoKey, identity: s
 
 3. في عامل واتساب: السطر في القسم ١، والمنتج (الأقسام ٢ إلى ٦).
 
+**بأقل صلاحية، ولمصدر الأحداث وحده:** `SOURCE_BINDING.md` (قارئ دون أي وصول إلى تخزين واتساب، و`requests,users` فقط). الملفان أعلاه للتركيب مع دليل الشركاء.
+
 قبل الخطوة 3 تقول الطلبات والأفراد «غير مربوط». التراجع: حذف `requests,users` من المتغير؛ السجلات المخزنة تبقى في الفهرس.
 
 ## ٨) القراءة والحدود
@@ -139,5 +141,7 @@ export async function adminId(prefix: 'rq_' | 'us_', key: CryptoKey, identity: s
 cd src/portals/admin/server && npm test
 node src/portals/admin/server/test/index.workerd.mjs      # بعد تثبيت miniflare وesbuild (ops/admin/README.md)
 ```
+
+ولانقطاع الربط، وللمسار من كود واتساب: `outage.workerd.mjs` و`source.workerd.mjs` (`SOURCE_BINDING.md`، «الفحص»).
 
 الثاني: منتج تجريبي ثم ربط خدمة ثم `AdminEvents` ثم `AdminIndex` ثم `AdminRead` ثم `host.ts` بعد دخول المالك، داخل محاكي Workers دون شبكة.

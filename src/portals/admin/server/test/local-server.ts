@@ -35,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)

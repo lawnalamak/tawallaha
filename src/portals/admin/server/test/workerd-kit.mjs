@@ -1,0 +1,144 @@
+// What the two binding checks beside this file share: the console signed in inside workerd, a switch on its private
+// binding, and what "no number on the screen" means. Miniflare and esbuild are taken from the folder given (see
+// ops/admin/README.md). Nothing here reaches the network.
+import assert from 'node:assert/strict'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const server = fileURLToPath(new URL('..', import.meta.url))
+export const origin = 'https://tawallaha.com'
+/** Comments here are whole lines, so that is all there is to take out. */
+export const jsonc = async (path) => JSON.parse((await readFile(path, 'utf8')).replace(/^\s*\/\/.*$/gm, ''))
+
+export function toolsIn(folder = server + '../../../../ops/admin') {
+  const tools = resolve(folder)
+  const require = createRequire(tools + '/package.json')
+  const { build } = require('esbuild')
+  const { Miniflare } = require('miniflare')
+  const bundle = async (options) =>
+    (await build({
+      bundle: true, write: false, format: 'esm', external: ['node:*', 'cloudflare:*'], nodePaths: [tools + '/node_modules'],
+      ...options,
+    })).outputFiles[0].text
+  return { bundle, Miniflare }
+}
+
+export const noNetwork = () => {
+  throw Error('a Worker tried to reach the network')
+}
+
+/** Stands on the console's private binding, to break it in the ways a binding breaks. */
+const WIRE = `
+import {WorkerEntrypoint} from 'cloudflare:workers'
+let mode = 'up'
+export class Wire extends WorkerEntrypoint {
+  async fetch(request) {
+    if (mode === 'up') return this.env.READER.fetch(request)
+    if (mode === 'throws') throw new Error('the reader is gone')
+    if (mode === 'hangs') return new Promise((resolve) => setTimeout(() => resolve(new Response(null)), 30000))
+    if (mode === 'page') return new Response('<!doctype html><p>another Worker', {headers: {'content-type': 'text/html'}})
+    if (mode === 'empty') return Response.json({})
+    if (mode === 'redirect') return Response.redirect('https://elsewhere.example/', 302)
+    return new Response(null, {status: Number(mode)})
+  }
+}
+export default {fetch(request) {
+  mode = new URL(request.url).searchParams.get('mode')
+  return new Response(null, {status: 204})
+}}
+`
+
+/** The console and its switch, in front of a reader named `reader`. `bound: false` is the console with no binding. */
+export async function consoleWorkers({ bundle }, { reader, bound = true, serves = 'requests,users,partners,requestDetail' }) {
+  const email = 'owner@tawallaha.test'
+  const password = randomBytes(12).toString('hex')
+  const token = randomBytes(24).toString('base64url')
+  const script = await bundle({ entryPoints: [server + 'host.ts'] })
+  const workers = [
+    {
+      name: 'admin', modules: true, script, compatibilityDate: '2025-12-01', compatibilityFlags: ['nodejs_compat'],
+      outboundService: noNetwork, durableObjects: { ADMIN_IDENTITY: { className: 'AdminIdentity', useSQLite: true } },
+      serviceBindings: {
+        ASSETS: () => new Response('console'),
+        ...(bound ? { ADMIN_SOURCE: { name: 'wire', entrypoint: 'Wire' } } : {}),
+      },
+      bindings: {
+        ADMIN_SEAL_KEY: randomBytes(32).toString('hex'),
+        ADMIN_OWNER_SETUP: JSON.stringify({ email, digest: createHash('sha256').update(token).digest('base64url'), expiresAt: Date.now() + 3600000 }),
+        ADMIN_SOURCE_SERVES: serves,
+      },
+    },
+    {
+      name: 'wire', modules: true, script: WIRE, compatibilityDate: '2025-12-01', outboundService: noNetwork,
+      serviceBindings: { READER: { name: reader, entrypoint: 'AdminRead' } },
+    },
+  ]
+  return { workers, owner: { email, password, token } }
+}
+
+/** The owner, activated and signed in. Every reply is checked against `secrets`. */
+export async function signedIn(mf, { email, password, token }, secrets = []) {
+  let cookie = ''
+  const call = (path, body) =>
+    mf.dispatchFetch(origin + '/api/admin/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { origin, 'x-admin-request': '1', 'content-type': 'application/json', cookie },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  const api = async (path, body) => {
+    const reply = await call(path, body)
+    const text = await reply.text()
+    for (const secret of secrets) assert.ok(!text.includes(secret), `${path} carried what was never to leave: ${secret}`)
+    return { status: reply.status, body: text ? JSON.parse(text) : undefined }
+  }
+  let secret = ''
+  let step = 0
+  const otp = () => {
+    const bits = Array.from(secret, (x) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(x).toString(2).padStart(5, '0')).join('')
+    const counter = Buffer.alloc(8)
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + step++))
+    const mac = createHmac('sha1', Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)))).update(counter).digest()
+    return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0')
+  }
+  const accepted = await api('auth/invite/accept', { token, password })
+  assert.equal(accepted.status, 200)
+  secret = accepted.body.secret
+  // Each code is good once: activation takes the previous step, sign-in the next.
+  step = -1
+  assert.equal((await api('auth/invite/confirm', { enrollmentId: accepted.body.enrollmentId, code: otp() })).status, 204)
+  const { challengeId } = (await api('auth/login', { email, password })).body
+  const verified = await call('auth/verify', { challengeId, code: otp() })
+  assert.equal(verified.status, 200, 'owner sign-in')
+  cookie = verified.headers.get('set-cookie').split(';')[0]
+  const cut = async (mode) =>
+    assert.equal((await (await mf.getWorker('wire')).fetch('https://wire/?mode=' + mode)).status, 204)
+  return { api, cut }
+}
+
+export const LISTS = ['requests', 'users', 'partners']
+/** The queue of requests needing action, as the console asks for it. */
+export const QUEUE = { filters: { status: 'stuck,needs_human' }, sort: 'attentionSince', dir: 'asc' }
+
+/** Which figures of the home page are numbers. */
+export function numbers(overview) {
+  const figures = Object.entries(overview.figures).filter(([, figure]) => figure.state === 'ok' || 'value' in figure)
+  return [...figures.map(([key]) => key), ...['daily', 'statusMix'].filter((key) => overview[key].state === 'ok')]
+}
+
+/**
+ * The binding is down: every screen says so and none carries a number, a row or a zero.
+ * `reason` is what the lists in `lists` answer: `unavailable`, or `not_connected`.
+ */
+export async function assertNothingShown(api, reason, requestId, lists = LISTS) {
+  const overview = await api('snapshot')
+  assert.equal(overview.status, 200, 'the home page still opens')
+  assert.deepEqual(numbers(overview.body), [], 'a number is shown while the source is down')
+  assert.equal(overview.body.asOf, null, 'nothing was read, so nothing has an age')
+  const down = { status: 503, body: { error: reason } }
+  for (const list of lists) assert.deepEqual(await api('list/' + list, {}), down, list)
+  assert.deepEqual(await api('list/requests', QUEUE), down, 'the queue')
+  assert.deepEqual(await api('requests/' + requestId), down, 'one request')
+}

@@ -183,7 +183,7 @@ await scenario('events reach the console as a partial reading, and are counted o
     upsert(2, now - 2000, { status: 'completed', createdAt: now - 7000, completedAt: now - 2000 }),
   ), ['applied', 'applied', 'applied'])
   const partial = await list(d, 'requests')
-  assert.deepEqual([partial.partial, partial.total, partial.counts], [true, 2, undefined])
+  assert.deepEqual([partial.partial, partial.rows.length, partial.total, partial.counts], [true, 2, undefined, undefined])
   assert.deepEqual((await d.snapshot()).figures.requests, { state: 'partial' })
   await d.send(coverage('requests', now - 1000), coverage('users', now - 1000))
   const whole = await list(d, 'requests')
@@ -193,6 +193,8 @@ await scenario('events reach the console as a partial reading, and are counted o
 })
 
 await scenario('late, repeated and post-deletion events change nothing, and a refused one is never stored', async (d) => {
+  // Promised complete, so that the totals below are given at all.
+  await d.send(coverage('requests', now - 10_000), coverage('users', now - 10_000))
   await d.send(person(1, now - 9000), upsert(1, now - 5000, { status: 'completed', userId: id('us_', 1) }))
   assert.deepEqual(await d.send(upsert(1, now - 8000, { status: 'contacting' }), upsert(1, now - 5000, { status: 'completed', userId: id('us_', 1) })), ['stale', 'duplicate'])
   assert.deepEqual((await list(d, 'requests')).rows.map((r) => r.status), ['completed'])
@@ -280,7 +282,8 @@ await scenario('each role reads only its own screens, and who a request belongs 
   await d.as('finance')
   for (const resource of ['requests', 'users']) assert.equal((await d.api('list/' + resource, {})).status, 403)
   await d.as('support')
-  assert.equal((await list(d, 'requests')).total, 1)
+  // Nothing promised this source complete, so it lists without a total.
+  assert.equal((await list(d, 'requests')).rows.length, 1)
 })
 
 const persist = await mkdtemp(join(tmpdir(), 'tawallaha-index-'))

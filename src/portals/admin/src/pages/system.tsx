@@ -2,7 +2,7 @@ import { ATTENTION, TERMINAL } from '../../../../../shared/contracts/admin/index
 import { useI18n } from '../lib/i18n.js'
 import { href, useRoute } from '../lib/router.js'
 import { useApp, useLoad } from '../lib/store.js'
-import { Badge, Card, Gate, StatusBadge, useShortReason } from '../ui/base.js'
+import { Badge, Card, Gate, NothingRead, Partial, StatusBadge, useShortReason } from '../ui/base.js'
 
 export function System() {
   const { api } = useApp()
@@ -72,7 +72,8 @@ export function SearchPage() {
       {(found) => (
         <>
           {skipped.length > 0 && <p className="muted small">{L('لم يُبحث في', 'Not searched')}: {skipped.map((g) => `${g.title} (${why(g.off!)})`).join('، ')}</p>}
-          {found.every((g) => !g.page.rows.length && !g.page.cursors?.next) && <div className="empty">{L('لا نتائج', 'No results')}</div>}
+          {found.some((g) => g.page.partial) && <Partial of={found.filter((g) => g.page.partial).map((g) => g.title).join('، ')} />}
+          {found.every((g) => !g.page.rows.length && !g.page.cursors?.next) && <div className="empty">{found.some((g) => g.page.partial) ? <NothingRead /> : L('لا نتائج', 'No results')}</div>}
           {found.filter((g) => g.page.rows.length || g.page.cursors?.next).map((g) => (
             <Card key={g.resource} title={`${g.title} (${g.page.total === undefined ? `${num(g.page.rows.length)}+` : num(g.page.total)})`} aside={<a href={href(g.path, { q })}>{L('عرض الكل', 'See all')}</a>}>
               <ul className="plain">

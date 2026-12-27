@@ -88,6 +88,23 @@ export function Missing({ name }: { name: string }) {
   return <p className="muted" data-testid={`missing-${name}`}>{L('غير متوفر من المصدر', 'Not provided by the source')}</p>
 }
 
+/** `of` names the lists meant, where a screen shows several. */
+export function Partial({ of }: { of?: string }) {
+  const { L } = useI18n()
+  return (
+    <p className="callout" data-testid="partial">
+      {L('قراءة جزئية: المعروض ما أمكن المصدر قراءته فقط، وليس كل السجلات.', 'Partial reading: these are only the records the source could read, not all of them.')}
+      {of && ` (${of})`}
+    </p>
+  )
+}
+
+/** An empty part of the records is not an empty set of them. */
+export function NothingRead() {
+  const { L } = useI18n()
+  return <>{L('لا شيء فيما قُرئ من المصدر؛ لا يعني ذلك أنه لا يوجد.', 'Nothing in what was read of the source; that does not mean there is none.')}</>
+}
+
 export function Gate<T>({ state, children }: { state: Loaded<T>; children: (data: T) => ReactNode }) {
   const { L } = useI18n()
   const text = useErrorText()

@@ -251,8 +251,9 @@ async function listPage(
   return {
     rows: data.rows.map((row) => derive(resource, row as Record<string, unknown>)),
     page: 1, pageSize: ask.limit, asOf, since, fields, cursors: { next, prev }, sortable: [sortable],
-    ...(total !== undefined && { total }),
-    ...(resource === 'requests' && !partial && counts && { counts }),
+    // A part is never counted: a source gone silent still holds the counters of when it spoke last.
+    ...(!partial && total !== undefined && { total }),
+    ...(!partial && resource === 'requests' && counts && { counts }),
     ...(partial && { partial }),
   }
 }

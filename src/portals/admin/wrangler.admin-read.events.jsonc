@@ -1,0 +1,15 @@
+// The console's private reader for the event source alone, with the least access there is: its own index and nothing
+// of the WhatsApp Worker. It is the same Worker as wrangler.admin-read.jsonc (same name, same index storage), so that
+// file may replace this one later, when the partner directory is wanted. See docs/portals/admin/SOURCE_BINDING.md.
+// Deploy it in the Cloudflare account that runs the WhatsApp Worker. It has no address of its own.
+{
+  "name": "tawallaha-admin-read",
+  "main": "server/directory-worker.ts",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "ADMIN_INDEX", "class_name": "AdminIndex" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AdminIndex"] }]
+}

@@ -3,7 +3,7 @@ import type { Query, Resource, Resources } from '../../../../../shared/contracts
 import { useI18n } from '../lib/i18n.js'
 import { href, useRoute } from '../lib/router.js'
 import { prefs, useApp, useLoad } from '../lib/store.js'
-import { Gate, Off } from './base.js'
+import { Gate, NothingRead, Off, Partial } from './base.js'
 
 export interface Column<T> { key: string; title: string; render: (row: T) => ReactNode; sortable?: boolean }
 export interface Filter { key: string; label: string; options: [string, string][] }
@@ -107,11 +107,7 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
           {L('الفترة', 'Period')}: {when(Number(params.from))} — {when(Number(params.to))}
         </p>
       )}
-      {state.data?.partial && (
-        <p className="callout" data-testid="partial">
-          {L('قراءة جزئية: المعروض ما أمكن المصدر قراءته فقط، وليس كل السجلات.', 'Partial reading: these are only the records the source could read, not all of them.')}
-        </p>
-      )}
+      {state.data?.partial && <Partial />}
       {!!since && !state.data?.partial && (query.from === undefined || query.from < since) && (
         <p className="muted small" data-testid="covered-since">
           {L('سجل المصدر يبدأ من', 'The source\'s records begin')} {when(since)}؛ {L('ما قبله غير متاح هنا.', 'nothing earlier is here.')}
@@ -157,13 +153,13 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
               <div className="empty">
                 {page.cursors?.next
                   ? L('لا مطابق فيما فُحص حتى الآن؛ تابع بالتالي.', 'Nothing matches in what was searched so far; go on with Next.')
-                  : L('لا توجد سجلات مطابقة', 'No matching records')}
+                  : page.partial ? <NothingRead /> : L('لا توجد سجلات مطابقة', 'No matching records')}
               </div>
             )}
             <div className="row between pager">
               {page.total === undefined ? (
                 <span className="muted" data-testid="total">
-                  {num(page.rows.length)} {L('معروضة', 'shown')}{page.cursors?.next ? L('، وهناك غيرها', ', and there are more') : ''}
+                  {num(page.rows.length)} {page.partial ? L('معروضة من قراءة جزئية', 'shown from a partial reading') : L('معروضة', 'shown')}{page.cursors?.next ? L('، وهناك غيرها', ', and there are more') : ''}
                 </span>
               ) : (
                 <span className="muted" data-testid="total">

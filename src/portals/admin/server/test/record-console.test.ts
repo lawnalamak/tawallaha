@@ -147,7 +147,10 @@ test('the overview is counted by the index and no record crosses the binding', a
 test('a part reading lists what there is and counts nothing', async () => {
   const h = await setup([...range(0, 5).map(request), ...people])
   const page = (await h.list('requests', {})).body
-  assert.deepEqual([page.partial, page.counts, page.total], [true, undefined, 5])
+  // Not even the total: a source that has gone silent still holds its old counters.
+  assert.deepEqual([page.rows.length, page.partial, page.counts, page.total], [5, true, undefined, undefined])
+  const queue = (await h.list('requests', { filters: { status: 'stuck,needs_staff' }, sort: 'attentionSince', dir: 'asc' })).body
+  assert.deepEqual([queue.rows.length, queue.partial, queue.total], [1, true, undefined])
   assert.equal((await h.owner.get('/snapshot')).body.figures.requests.state, 'partial')
 })
 

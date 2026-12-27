@@ -4,7 +4,7 @@ import { useI18n } from '../lib/i18n.js'
 import { categoryOptions, cityOptions, statusOptions } from '../lib/options.js'
 import { href, useRoute } from '../lib/router.js'
 import { useApp, useLoad } from '../lib/store.js'
-import { ActionButton, Badge, Card, Facts, Gate, Missing, StatusBadge, useMessageNames } from '../ui/base.js'
+import { ActionButton, Badge, Card, Facts, Gate, Missing, NothingRead, Partial, StatusBadge, useMessageNames } from '../ui/base.js'
 import { ListView, type Column } from '../ui/list.js'
 
 export function PriorityBadge({ value }: { value?: Priority }) {
@@ -68,16 +68,19 @@ export function Urgent() {
   const { params } = useRoute()
   const state = useLoad(async () => {
     const pages = await api.list('requests', { filters: { status: ATTENTION.join(','), priority: params.priority ?? '' }, pageSize: 200, sort: 'attentionSince', dir: 'asc' })
-    return { rows: urgentOrder(pages.rows), total: pages.total, more: !!pages.cursors?.next, fields: pages.fields }
+    return { rows: urgentOrder(pages.rows), total: pages.total, more: !!pages.cursors?.next, fields: pages.fields, partial: pages.partial }
   }, [api, params.priority], 10_000)
   return (
     <Gate state={state}>
-      {({ rows, total, more, fields }) => (
+      {({ rows, total, more, fields, partial }) => (
         <>
+          {partial && <Partial />}
           <p className="muted" data-testid="total">
-            {num(total ?? rows.length)} {total === undefined
-              ? L('معروضة من طلبات تحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'shown needing action — by priority, then age')
-              : L('طلب يحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'need action — by priority, then age')}
+            {num(total ?? rows.length)} {partial
+              ? L('معروضة من قراءة جزئية لطلبات تحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'shown needing action, from a partial reading — by priority, then age')
+              : total === undefined
+                ? L('معروضة من طلبات تحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'shown needing action — by priority, then age')
+                : L('طلب يحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'need action — by priority, then age')}
             {total === undefined ? more && L('؛ وهناك غيرها لم تُعدّ', '; more were not counted') : total > rows.length && ` (${L('يظهر أقدم', 'oldest shown:')} ${num(rows.length)})`}
           </p>
           <div className="scroll">
@@ -103,7 +106,7 @@ export function Urgent() {
               </tbody>
             </table>
           </div>
-          {rows.length === 0 && <div className="empty">{L('لا يوجد ما يحتاج تدخلًا', 'Nothing needs action')}</div>}
+          {rows.length === 0 && <div className="empty">{partial ? <NothingRead /> : L('لا يوجد ما يحتاج تدخلًا', 'Nothing needs action')}</div>}
         </>
       )}
     </Gate>
