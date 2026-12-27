@@ -22,6 +22,7 @@ import { checkReply, gateActions } from '../quality/guard.js'
 import { unclearCancel, unclearUpdate, whichChangeText, whichText } from '../quality/target.js'
 import { misstatedDetail } from '../quality/details.js'
 import { misstatedValue } from '../quality/values.js'
+import { askMissing, checkCreated, type Gap } from '../quality/created.js'
 
 export interface EngineOptions {
   provider: ModelProvider
@@ -115,24 +116,46 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
       ? []
       : changedBy(op).map((taskId) => ({ taskId, constraints: op.constraints })),
   )
-  const recorded = output.taskOps.flatMap((op) =>
-    op.op === 'create' && !changedBy(op).length ? [op.constraints] : [],
+  // New requests are held to the same words; one that only repeats an open goal saves nothing new.
+  const creates = output.taskOps.flatMap((op) =>
+    op.op === 'create' && !sameOpenTask(open, op.goal) ? [op] : [],
   )
+  const created = checkCreated(input.message, input.history, open, creates, input.now)
+  const recorded = creates.map((op) => op.constraints)
   const wrongValue =
     !wrongTarget &&
-    (misstatedValue(input.message, input.history, open, changes, input.now) ||
-      misstatedDetail(input.message, input.history, open, changes, recorded, input.now))
+    (misstatedValue(input.message, input.history, open, changes, input.now, created.others) ||
+      misstatedDetail(
+        input.message,
+        input.history,
+        open,
+        changes,
+        recorded,
+        input.now,
+        created.others,
+      ))
   const misaimed = wrongTarget || wrongValue
-  const taskOps = output.taskOps.filter(
-    (op) => !(unclear && op.op === 'cancel') && !(misaimed && changedBy(op).length),
-  )
+  const missing: Gap[] = []
+  const gapped = new Set<string>()
+  const taskOps = output.taskOps.flatMap((op) => {
+    if ((unclear && op.op === 'cancel') || (misaimed && changedBy(op).length)) return []
+    const at = op.op === 'create' ? creates.indexOf(op) : -1
+    const checked = created.results[at]
+    if (op.op !== 'create' || !checked?.kinds.length) return [op]
+    gapped.add(op.ref)
+    missing.push({ goal: checked.goal, kinds: checked.kinds })
+    // Without its wrong words the goal may name an open request; merging would change that one
+    if (checked.goal !== op.goal && sameOpenTask(open, checked.goal)) return []
+    return [{ ...op, goal: checked.goal, constraints: checked.constraints }]
+  })
   const state = applyTaskOps(input.tasks, taskOps, input.userId, input.now, newId)
   const gated = gateActions(output, input)
   const { taskOps: _, actions: __, ...rest } = output
   // The engine executes nothing: only the host's execution result can back a cancellation.
+  const held = misaimed || missing.length > 0
   const claimed =
     !unclear &&
-    !misaimed &&
+    !held &&
     claimsCancellation(output.reply, {
       message: input.message,
       history: input.history.filter((h) => h.role === 'user').map((h) => h.text),
@@ -148,16 +171,24 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
   return {
     ...rest,
     ...(claimed ? { reply: correction } : {}),
-    ...(misaimed
+    ...(held
       ? {
-          reply: whichChangeText(
-            output.language,
-            open.map((t) => t.goal),
-            [],
-            wrongValue,
-          ),
+          reply: [
+            misaimed
+              ? whichChangeText(
+                  output.language,
+                  open.map((t) => t.goal),
+                  [],
+                  wrongValue,
+                )
+              : '',
+            missing.length ? askMissing(output.language, missing) : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
         }
       : {}),
+    ...(missing.length ? { gaps: missing } : {}),
     ...(unclear
       ? {
           reply: whichText(
@@ -168,7 +199,7 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
       : {}),
     tasks: state.tasks,
     actions: gated.actions
-      .filter((a) => !(misaimed && updates.includes(a.taskRef)))
+      .filter((a) => !(misaimed && updates.includes(a.taskRef)) && !gapped.has(a.taskRef))
       .map((a) => ({ ...a, taskRef: state.refs.get(a.taskRef) ?? a.taskRef })),
     violations: [
       ...state.violations,
@@ -177,6 +208,7 @@ function finalize(output: ModelOutput, input: ParsedInput, newId: () => string):
       ...(unclear ? ['unclear_cancel_target'] : []),
       ...(misaimed ? ['unclear_update_target'] : []),
       ...(wrongValue ? ['unclear_update_value'] : []),
+      ...(missing.length ? ['unclear_new_value'] : []),
     ],
     degraded: false,
     promptVersion: PROMPT_VERSION,

@@ -123,6 +123,8 @@ export interface ProposedAction {
   requiresApproval: boolean
 }
 
+export type Missing = 'city' | 'place' | 'day' | 'hour' | 'amount' | 'count'
+
 export interface EngineOutput extends Omit<ModelOutput, 'actions' | 'taskOps'> {
   tasks: Task[]
   actions: ProposedAction[]
@@ -130,6 +132,8 @@ export interface EngineOutput extends Omit<ModelOutput, 'actions' | 'taskOps'> {
   degraded: boolean
   promptVersion: string
   route?: unknown
+  /** What was left out of new requests because the customer did not write it. */
+  gaps?: { goal?: string; kinds: Missing[] }[]
 }
 
 export interface ModelRequest {

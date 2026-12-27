@@ -1,6 +1,7 @@
 import { quoteScope, contradictsRequest } from './intent.js'
 import { budgetIn, estimateInstructions, estimateSchema, pairedQuotes, priceReview } from './prices.js'
 import { clarifyCurrency, copyFor, languageHint, romanHint } from './languages.js'
+import { askMissing, unwritten } from '../intelligence/quality/created.js'
 import { whatsappIntelligence } from './intelligence.js'
 import {
   asksToChange,
@@ -404,6 +405,7 @@ async function understand(
     unclear: out.violations.includes('unclear_cancel_target'),
     misaimed: out.violations.includes('unclear_update_target'),
     wrongValue: out.violations.includes('unclear_update_value'),
+    missing: out.gaps ?? [],
     added: out.tasks.filter((t) => !before.has(t.id)).map((t) => t.goal),
     changed: out.tasks.some(
       (t) => t.status !== 'cancelled' && (!before.has(t.id) || t.updatedAt === now),
@@ -495,6 +497,8 @@ If the user is asking about a service already in progress, do not restart the se
   const cancelled = understood?.cancelled ?? []
   const unclear = !!understood?.unclear
   const misaimed = !!understood?.misaimed
+  const missing = understood?.missing ?? []
+  const held = misaimed || missing.length > 0
   // Nothing was added or changed, so no quote, question or search may be built for this turn.
   const cancelOnly = (cancelled.length > 0 || unclear) && !understood!.changed
   const result =
@@ -528,7 +532,7 @@ If the user is asking about a service already in progress, do not restart the se
     if (
       intent &&
       !cancelOnly &&
-      !misaimed &&
+      !held &&
       cfg.tasks &&
       ['ar', 'en'].includes(intent.language.split('-')[0]) &&
       !['safety', 'compare', 'draft'].includes(intent.role)
@@ -590,7 +594,12 @@ If the user is asking about a service already in progress, do not restart the se
   if (understood) {
     // Search and quote replies are built by the application, so name the needs left for later.
     const later = understood.later.map((t) => t.goal).filter((goal) => safeReply(goal, '') === goal)
-    if (later.length && ['quotes', 'search'].includes(decision.role) && ['ar', 'en'].includes(base))
+    if (
+      !held &&
+      later.length &&
+      ['quotes', 'search'].includes(decision.role) &&
+      ['ar', 'en'].includes(base)
+    )
       cfg.intelligence!.onDeferred(
         (base === 'ar' ? 'وبعدها نكمل: ' : 'Then we continue with: ') + later.join('، '),
       )
@@ -609,7 +618,7 @@ If the user is asking about a service already in progress, do not restart the se
   // The words did not support the model's choice: every need is kept and the customer decides.
   if (unclear) {
     change.note = whichText(ar, openGoals(needs))
-    if (cancelOnly && !misaimed) return ''
+    if (cancelOnly && !held) return ''
   }
   if (cancelled.length) {
     const left = openGoals(understood!.tasks)
@@ -623,17 +632,21 @@ If the user is asking about a service already in progress, do not restart the se
           left,
         )
   }
-  // A change aimed at the wrong request: ask first, and build nothing from the model's choice.
-  if (misaimed) {
+  // A change aimed at the wrong request, or a detail the customer did not write: ask first, and
+  // build nothing from the model's choice.
+  if (held) {
     const added = new Set(understood!.added)
     change.note = [
       change.note,
-      whichChangeText(
-        language!,
-        openGoals(understood!.tasks.filter((t) => !added.has(t.goal))),
-        openGoals(understood!.tasks.filter((t) => added.has(t.goal))),
-        understood!.wrongValue,
-      ),
+      misaimed
+        ? whichChangeText(
+            language!,
+            openGoals(understood!.tasks.filter((t) => !added.has(t.goal))),
+            openGoals(understood!.tasks.filter((t) => added.has(t.goal))),
+            understood!.wrongValue,
+          )
+        : '',
+      missing.length ? askMissing(language!, missing) : '',
     ]
       .filter(Boolean)
       .join('\n')
@@ -695,6 +708,16 @@ If the user is asking about a service already in progress, do not restart the se
     const summary = cfg.network
       ? quoteScope(decision.publicQuery, budgetIn(text))
       : decision.publicQuery.trim() || decision.reply.trim()
+    if (cfg.intelligence) {
+      const gaps = unwritten(
+        caption,
+        history.map((t) => ({ role: t.role, text: t.content })),
+        cfg.intelligence.tasks.filter((t) => t.status === 'open' || t.status === 'waiting'),
+        [decision.publicQuery, summary],
+        new Date().toISOString(),
+      )
+      if (gaps.length) return askMissing(language, [{ kinds: gaps }])
+    }
     if (
       !cfg.tasks ||
       !cfg.onQuote ||

@@ -160,5 +160,42 @@ Limits:
 - `3/1` is day then month, also in English. Everyone is assumed to be on Riyadh time.
 - A city outside the list, or a district written in another script than the message, is asked about.
 - Urdu, Hindi and Bengali day and hour words are a short list with no native speaker review.
-- Values of a new request are still not checked. Other text fields are not checked.
+- Values of a new request are not checked (checked since TA-09). Other text fields are not checked.
+- Word-based; no paid model run, nothing sent, deployed or merged.
+
+## TA-09: new requests (2026-12-27)
+
+Reproduced on 1253501 with `create` operations and no open tasks, on both paths: the model saved
+الدمام for جدة, 17:00 for «٥ الصبح», 2027-01-14 for «بكرة» and 30000 for «٢٠ ألف».
+
+Now (`quality/created.ts`):
+
+- Each new request's city, district, day, hour and amount must have been written for it. A value
+  that matches is saved. One that does not is left out, the rest of the request is saved, and the
+  customer is asked only for the missing item, in Arabic, English, Urdu, Hindi or Bengali.
+- Wrong words are also removed from the request's goal. On such a turn no quote request is built and
+  the model's reply is not sent. Open requests, and correct changes in the same message, are kept.
+- A quote request is also held when its own text has a city, day, hour or large amount the customer
+  never wrote, including on the fallback path.
+- Fixed on the way: a number or city after «، و…» could be credited to the previous request, and a
+  change could be refused because a new request in the same message had its own value.
+
+One existing Worker test sent the message «طلبين» while the mocked model saved الرياض and اليوم; the
+message now says them.
+
+Local results, mocked model and a fixed clock: project tests 222/222 with `CHECK_TIMER=1`,
+intelligence tests 18/18, both typechecks, format and `wrangler deploy --dry-run` passed. The
+development set was rechecked for update targets: 17 scenarios, 1 asked about, as before. No held-out
+scenario was used.
+
+Limits:
+
+- **Two new requests where one is not named by a word the guard knows** (the model says «سباك»
+  and the message «المغسلة تسرب») cannot be told apart: it may ask a needless question, or accept
+  their values swapped.
+- An invented value is asked about, including a city or day the model assumed. An unnumbered count
+  («فني» saved as 1) is kept.
+- From and to are not told apart: a swapped origin and destination passes.
+- Only cities, days, hours, amounts, counts and districts are checked. Other text is not.
+- A request is saved when one field is missing; its quote waits for the answer.
 - Word-based; no paid model run, nothing sent, deployed or merged.

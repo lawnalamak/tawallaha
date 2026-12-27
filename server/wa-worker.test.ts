@@ -968,7 +968,7 @@ test('through the Worker, changing or cancelling one request keeps the other int
   const { post, sent } = await harness(t, { ...settings, INTELLIGENCE: 'on' }, undefined, undefined, {
     understand(message, tasks) {
       seen.push(tasks)
-      if (message === 'طلبين')
+      if (message === 'طلبين: شقة بالرياض وفني مكيف اليوم')
         return [
           { op: 'create', ref: 'a', goal: 'شقة', constraints: { city: 'الرياض' } },
           { op: 'create', ref: 'b', goal: 'فني مكيف', constraints: { time: 'اليوم' } },
@@ -979,7 +979,12 @@ test('through the Worker, changing or cancelling one request keeps the other int
       return []
     },
   })
-  for (const [i, message] of ['طلبين', 'عدل ميزانية الأول ٤٠ ألف', 'الغ الأول', 'وش الباقي'].entries()) {
+  for (const [i, message] of [
+    'طلبين: شقة بالرياض وفني مكيف اليوم',
+    'عدل ميزانية الأول ٤٠ ألف',
+    'الغ الأول',
+    'وش الباقي',
+  ].entries()) {
     await post([msg(first, 'wamid.' + i, message)])
     await waitForCount(sent, i + 1)
   }

@@ -95,7 +95,7 @@ function known(token: string) {
 type Amount = { value: number; start: number; end: number }
 
 /** Numbers in reading order: «خمسه وعشرين الف» is 25000, «20 و 500» stays two numbers. */
-function amounts(tokens: string[]) {
+export function amounts(tokens: string[]) {
   const found: Amount[] = []
   let at: (Amount & { rest: number; last: 'digit' | 'word' | 'scale' }) | undefined
   let fraction: { value: number; start: number } | undefined
@@ -217,13 +217,17 @@ export function segmentsOf(
   let previous: string[] = []
   const cut = (to: number) => {
     const text = tokens.slice(from, to).join(' ')
-    const named = [...subjects(text, open).ids]
+    // «وسباك» names the plumber as much as «سباك» does
+    const joined = tokens.slice(from, to).flatMap((t) => (/^و.{3}/.test(t) ? [t.slice(1)] : []))
+    const named = [...subjects([text, ...joined].join(' '), open).ids]
     const kept = isKept(text)
     const has = spans.some((a) => a.start >= from && a.start < to)
     const ids = named.length ? [...new Set([...carried, ...named])] : previous
     if (!kept) {
       // «الشقة والفني ميزانيتهم»: names without a number wait for the one that follows
-      carried = has ? [] : ids
+      // A stretch that names nothing, such as the comma before «و», hands nothing on
+      if (has) carried = []
+      else if (named.length) carried = ids
       previous = ids
     }
     segments.push({ from, to, ids })
@@ -241,6 +245,10 @@ export function segmentsOf(
 
 export const offered = (tokens: string[], a: { end: number }, b: { start: number }) =>
   tokens.slice(a.end + 1, b.start).some((t) => or.has(t))
+
+/** Written beside new requests and beside nothing else. */
+export const onlyNew = (owners: readonly string[], others: readonly Request[]) =>
+  owners.length > 0 && owners.every((id) => others.some((r) => r.id === id))
 
 type Written = { amount: Amount; standing: 'old' | 'no' | undefined; owners: string[] }
 
@@ -264,7 +272,7 @@ function written(message: string, open: readonly Request[], today: string) {
   return { tokens, said, alternative }
 }
 
-const phone = (token: string) => /^0\d{8,}$/.test(token)
+export const phone = (token: string) => /^0\d{8,}$/.test(token)
 
 /**
  * The text whose words this answer is allowed to use; `has` says whether a text carries the kind of
@@ -297,7 +305,7 @@ export function withoutExcluded(text: string, open: readonly Request[]) {
 
 /**
  * True when a change carries a number the customer did not write for that request. Days and hours
- * are checked apart, in details.ts.
+ * are checked apart, in details.ts. Numbers written for the `others`, new requests, are theirs.
  */
 export function misstatedValue(
   message: string,
@@ -305,12 +313,15 @@ export function misstatedValue(
   open: readonly Request[],
   changes: readonly Change[],
   now: string,
+  others: readonly Request[] = [],
 ): boolean {
   if (!changes.length) return false
   const hasAmount = (text: string) => amounts(tokenize(text)).length > 0
   const text = withoutExcluded(source(message, history, open, hasAmount), open)
-  const { tokens, said, alternative } = written(text, open, todayIn(now))
-  const good = said.filter((s) => s.standing !== 'no' && !phone(tokens[s.amount.start]!))
+  const { tokens, said, alternative } = written(text, [...open, ...others], todayIn(now))
+  const good = said.filter(
+    (s) => s.standing !== 'no' && !phone(tokens[s.amount.start]!) && !onlyNew(s.owners, others),
+  )
   const used = new Set<Written>()
   const bound = new Set(good.filter((s) => !s.standing).flatMap((s) => s.owners))
   for (const { taskId, constraints } of changes) {

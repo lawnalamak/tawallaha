@@ -830,3 +830,323 @@ test('greetings, request names and street names are not read as another day or c
     language: 'en',
   })
 })
+
+// ---- TA-09: new requests ----
+
+const create = (goal: string, constraints: Record<string, string>, ref = 'r1'): TaskOp => ({
+  op: 'create',
+  ref,
+  goal,
+  constraints,
+})
+const quoting = (city: string, service: string, over: Record<string, string> = {}) => ({
+  role: 'quotes',
+  city,
+  service,
+  publicQuery: `${service} في ${city}`,
+  reply: '',
+  ...over,
+})
+
+async function both_(text: string, ops: TaskOp[], options: Options, routeOver = {}) {
+  const tasks = options.tasks ?? []
+  const wa = await whatsapp(text, ops, { ...options, tasks }, routeOver)
+  const out = await engine(text, ops, { ...options, tasks })
+  return { tasks, wa, out }
+}
+const fresh = (before: Task[], after: Task[]) => after.filter((t) => !before.some((b) => b.id === t.id))
+
+/** Both paths save exactly these new requests and ask nothing about them. */
+async function made(
+  text: string,
+  ops: TaskOp[],
+  expected: Record<string, string>[],
+  options: Options = {},
+  routeOver: Record<string, string> = {},
+) {
+  const { tasks, wa, out } = await both_(text, ops, options, routeOver)
+  for (const after of [wa.after, out.tasks])
+    assert.deepEqual(
+      fresh(tasks, after).map((t) => t.constraints),
+      expected,
+      text,
+    )
+  assert.ok(!out.violations.includes('unclear_new_value'), text)
+  return wa
+}
+
+/** Both paths keep only what matches, ask for the rest and build no quote. */
+async function gapped(
+  text: string,
+  ops: TaskOp[],
+  expected: Record<string, string>[],
+  asks: RegExp,
+  wrong: RegExp,
+  options: Options = {},
+  routeOver: Record<string, string> = {},
+) {
+  const { tasks, wa, out } = await both_(text, ops, options, routeOver)
+  for (const after of [wa.after, out.tasks]) {
+    const added = fresh(tasks, after)
+    assert.deepEqual(
+      added.map((t) => t.constraints),
+      expected,
+      text,
+    )
+    for (const t of added) assert.doesNotMatch(t.goal, wrong, text)
+    for (const before of tasks)
+      assert.ok(
+        after.some((t) => t.id === before.id),
+        text + ' lost ' + before.id,
+      )
+  }
+  assert.deepEqual(wa.quotes, [], text + ' quoted')
+  for (const reply of [wa.reply, out.reply]) {
+    assert.match(reply, asks, text)
+    assert.doesNotMatch(reply, wrong, text + ' repeated the wrong value')
+  }
+  return { wa, out }
+}
+
+const tech = (constraints: Record<string, string>, goal = 'فني مكيف') => create(goal, constraints)
+
+test('the four reported wrong values of a new request', async () => {
+  await gapped(
+    'أبي فني مكيف في جدة',
+    [tech({ city: 'الدمام' }, 'فني مكيف بالدمام')],
+    [{}],
+    /أي مدينة/,
+    /الدمام/,
+    {},
+    quoting('الدمام', 'فني مكيف'),
+  )
+  await gapped(
+    'أبي فني مكيف في جدة الساعة ٥ الصبح',
+    [tech({ city: 'جدة', time: '17:00' })],
+    [{ city: 'جدة' }],
+    /أي ساعة/,
+    /17:00|العصر|أي مدينة/,
+    {},
+    quoting('جدة', 'فني مكيف', { publicQuery: 'فني مكيف في جدة الساعة 17:00' }),
+  )
+  await gapped(
+    'أبي فني مكيف في جدة بكرة',
+    [tech({ city: 'جدة', date: '2027-01-14' })],
+    [{ city: 'جدة' }],
+    /أي يوم/,
+    /2027-01-14|أي مدينة/,
+    {},
+    quoting('جدة', 'فني مكيف', { publicQuery: 'فني مكيف في جدة 2027-01-14' }),
+  )
+  await gapped(
+    'أبي شقة للإيجار في جدة ميزانيتي ٢٠ ألف',
+    [create('شقة للإيجار', { city: 'جدة', budget: '30000' })],
+    [{ city: 'جدة' }],
+    /كم المبلغ/,
+    /30000|٣٠/,
+    {},
+    { role: 'followup', city: 'جدة', reply: 'سجلت ميزانيتك 30000.' },
+  )
+})
+
+test('matching values of a new request are saved and quoted', async () => {
+  const wa = await made(
+    'أبي فني مكيف في جدة بكرة الساعة ٥ الصبح',
+    [tech({ city: 'جدة', date: '2026-12-28', time: '05:00' })],
+    [{ city: 'جدة', date: '2026-12-28', time: '05:00' }],
+    {},
+    quoting('جدة', 'فني مكيف', { publicQuery: 'فني مكيف في جدة بكرة الساعة ٥ الصبح' }),
+  )
+  assert.deepEqual(wa.quotes, ['فني مكيف في جدة بكرة الساعة ٥ الصبح'])
+  await made(
+    'أبي شقة غرفتين في جدة ميزانيتي ٢٠ ألف',
+    [create('شقة للإيجار', { city: 'جدة', rooms: '2', budget: '20000 ريال' })],
+    [{ city: 'جدة', rooms: '2', budget: '20000 ريال' }],
+  )
+  await made('أبي مكيفين يتنظفون', [tech({ quantity: '2' })], [{ quantity: '2' }])
+  await made(
+    'أبي سطحة من جدة للرياض الحين',
+    [create('سطحة', { from: 'جدة', to: 'الرياض', date: '2026-12-27' })],
+    [{ from: 'جدة', to: 'الرياض', date: '2026-12-27' }],
+  )
+  await made('أبي فني مو في الدمام، في جدة', [tech({ city: 'جدة' })], [{ city: 'جدة' }])
+})
+
+test('a value nobody wrote is not saved', async () => {
+  // Nothing to contradict: an implied count stays, a city nobody gave is asked for
+  await made(
+    'أبي فني مكيف في جدة',
+    [tech({ city: 'جدة', quantity: '1' })],
+    [{ city: 'جدة', quantity: '1' }],
+  )
+  await gapped(
+    'أبي فني مكيف',
+    [tech({ city: 'الرياض' })],
+    [{}],
+    /أي مدينة/,
+    /الرياض/,
+    {},
+    quoting('الرياض', 'فني مكيف'),
+  )
+})
+
+test('two new requests in one message keep their own values', async () => {
+  const text = 'أبي فني مكيف بجدة بكرة، وسباك بالدمام الخميس'
+  const ac = (city: string, date: string) => create('فني مكيف', { city, date }, 'a')
+  const pipe = (city: string, date: string) => create('سباك', { city, date }, 'b')
+  await made(
+    text,
+    [ac('جدة', '2026-12-28'), pipe('الدمام', '2026-12-31')],
+    [
+      { city: 'جدة', date: '2026-12-28' },
+      { city: 'الدمام', date: '2026-12-31' },
+    ],
+  )
+  await gapped(
+    text,
+    [ac('الدمام', '2026-12-31'), pipe('جدة', '2026-12-28')],
+    [{}, {}],
+    /فني مكيف[^\n]*أي مدينة[^\n]*\n[^\n]*سباك/,
+    /2026-12/,
+  )
+  await gapped(
+    text,
+    [ac('جدة', '2026-12-28'), pipe('جدة', '2026-12-31')],
+    [{ city: 'جدة', date: '2026-12-28' }, { date: '2026-12-31' }],
+    /سباك[^\n]*أي مدينة/,
+    /أي يوم|فني مكيف»: أي/,
+  )
+  await made(
+    'أبي فني مكيف وسباك بجدة',
+    [create('فني مكيف', { city: 'جدة' }, 'a'), create('سباك', { city: 'جدة' }, 'b')],
+    [{ city: 'جدة' }, { city: 'جدة' }],
+  )
+})
+
+test('a new request beside a change to an open one', async () => {
+  const text = 'خل مدينة الشقة جدة وأبي سباك بالدمام'
+  const good = await both_(text, [city('جدة'), create('سباك', { city: 'الدمام' })], {
+    tasks: arabic(),
+  })
+  for (const after of [good.wa.after, good.out.tasks]) {
+    assert.equal(after.find((t) => t.id === 't1')?.constraints.city, 'جدة')
+    assert.equal(fresh(good.tasks, after)[0]?.constraints.city, 'الدمام')
+    assert.deepEqual(
+      after.find((t) => t.id === 't2'),
+      good.tasks[1],
+    )
+  }
+  const swapped = await both_(text, [city('الدمام'), create('سباك', { city: 'جدة' })], {
+    tasks: arabic(),
+  })
+  for (const after of [swapped.wa.after, swapped.out.tasks]) {
+    assert.deepEqual(
+      after.find((t) => t.id === 't1'),
+      swapped.tasks[0],
+    )
+    assert.deepEqual(fresh(swapped.tasks, after)[0]?.constraints, {})
+  }
+  assert.deepEqual(swapped.wa.quotes, [])
+  const money = 'خل ميزانية الشقة ٣٠ ألف وأبي سباك بميزانية ٥ آلاف'
+  const paid = await both_(money, [budget('t1', '30000'), create('سباك', { budget: '5000' })], {
+    tasks: arabic(),
+  })
+  for (const after of [paid.wa.after, paid.out.tasks]) {
+    assert.equal(after.find((t) => t.id === 't1')?.constraints.budget, '30000')
+    assert.equal(fresh(paid.tasks, after)[0]?.constraints.budget, '5000')
+  }
+})
+
+test('the answer to the question completes the request', async () => {
+  const first = await gapped(
+    'أبي فني مكيف في جدة',
+    [tech({ city: 'الدمام' })],
+    [{}],
+    /أي مدينة/,
+    /الدمام/,
+  )
+  const tasks = first.wa.after
+  const options = {
+    tasks,
+    history: [
+      { role: 'user' as const, content: 'أبي فني مكيف في جدة' },
+      { role: 'assistant' as const, content: first.wa.reply },
+    ],
+  }
+  const answer = set(tasks[0]!.id, { city: 'جدة' })
+  const wa = await whatsapp('جدة', [answer], options, quoting('جدة', 'فني مكيف'))
+  assert.equal(wa.after[0]?.constraints.city, 'جدة')
+  assert.deepEqual(wa.quotes, ['فني مكيف في جدة'])
+})
+
+test('a quote is not built from route fields the customer did not write', async () => {
+  for (const over of [
+    quoting('الدمام', 'فني مكيف'),
+    quoting('جدة', 'فني مكيف', { publicQuery: 'فني مكيف في الدمام' }),
+  ]) {
+    const wa = await whatsapp('أبي تسعيرة فني مكيف في جدة', [], { tasks: [] }, over)
+    assert.deepEqual(wa.quotes, [])
+    assert.match(wa.reply, /أي مدينة/)
+    assert.doesNotMatch(wa.reply, /الدمام/)
+  }
+  // The module failed, the old router answers: the same words decide
+  let calls = 0
+  const quotes: string[] = []
+  const reply = await assist(
+    {
+      key: 'fixture',
+      model: 'test',
+      search: false,
+      tasks: true,
+      network: true,
+      onQuote: (summary) => (quotes.push(summary), 'PREVIEW'),
+      intelligence: { tasks: [], onTasks: () => {}, onDeferred: () => {} },
+    },
+    [],
+    'أبي تسعيرة فني مكيف في جدة',
+    (async () =>
+      calls++
+        ? message(route(quoting('الدمام', 'فني مكيف')))
+        : new Response('down', { status: 500 })) as typeof fetch,
+  )
+  assert.deepEqual(quotes, [])
+  assert.match(reply, /أي مدينة/)
+})
+
+test('new requests in other languages', async () => {
+  for (const [language, text, goal, asks] of [
+    ['en', 'I need an AC technician in Jeddah', 'AC technician', /Which city/],
+    ['ur', 'مجھے جدہ میں اے سی ٹیکنیشن چاہیے', 'اے سی ٹیکنیشن', /کون سا شہر/],
+    ['hi', 'मुझे जेद्दा में एसी टेक्नीशियन चाहिए', 'एसी टेक्नीशियन', /कौन सा शहर/],
+    ['bn', 'আমার জেদ্দায় এসি টেকনিশিয়ান দরকার', 'এসি টেকনিশিয়ান', /কোন শহর/],
+  ] as const) {
+    await made(text, [create(goal, { city: 'Jeddah' })], [{ city: 'Jeddah' }], { language })
+    await gapped(text, [create(goal, { city: 'Dammam' })], [{}], asks, /Dammam|الدمام/, { language })
+  }
+})
+
+test('a range and a second request of the same kind are not asked about', async () => {
+  const budgetRange = { rooms: '3', budget: '20000-30000' }
+  await made(
+    'أبي شقة ٣ غرف، ميزانيتي من ٢٠ إلى ٣٠ ألف',
+    [create('شقة للبيع', budgetRange)],
+    [budgetRange],
+    { tasks: arabic() },
+  )
+  await made(
+    'أبي سطحة من جدة للرياض',
+    [create('سطحة', { from: 'جدة', to: 'الرياض' })],
+    [{ from: 'جدة', to: 'الرياض' }],
+  )
+})
+
+test('«الحين» means today only when no other day is written', async () => {
+  await gapped(
+    'أبي فني مكيف، مو الحين، بكرة',
+    [tech({ date: '2026-12-27' })],
+    [{}],
+    /أي يوم/,
+    /2026-12-27/,
+  )
+  await made('أبي فني مكيف الحين', [tech({ date: '2026-12-27' })], [{ date: '2026-12-27' }])
+})

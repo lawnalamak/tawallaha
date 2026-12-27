@@ -5,7 +5,7 @@
  */
 import { isMoment, moments, todayIn, type Moment } from './moments.js'
 import { fold } from './target.js'
-import { offered, segmentsOf, source, standing, withoutExcluded } from './values.js'
+import { offered, onlyNew, segmentsOf, source, standing, withoutExcluded } from './values.js'
 import type { Change, Request, Said } from './values.js'
 import { digits, list, tokenize } from './words.js'
 
@@ -53,7 +53,7 @@ const spellings = (token: string) => {
 
 type Mention = { start: number; end: number } & ({ city: number } | Moment)
 
-function cities(tokens: string[]): Mention[] {
+export function cities(tokens: string[]): Mention[] {
   const found: Mention[] = []
   for (let i = 0; i < tokens.length; i++) {
     const hit = CITIES.find((c) =>
@@ -67,7 +67,7 @@ function cities(tokens: string[]): Mention[] {
 }
 
 /** The city a saved value names, when that is all it says. */
-function cityOf(value: string) {
+export function cityOf(value: string) {
   const tokens = tokenize(value).filter((t) => t !== 'مدينه' && t !== 'city')
   const [first] = cities(tokens)
   return first && 'city' in first && first.start === 0 && first.end === tokens.length - 1
@@ -76,16 +76,16 @@ function cityOf(value: string) {
 }
 
 const placeKey = /city|district|neighbou?rhood|location|area|region|مدينه|مدينة|حي|موقع|منطق/i
-const isPlace = (key: string, value: string) =>
+export const isPlace = (key: string, value: string) =>
   cityOf(value) !== undefined || (placeKey.test(key) && !/^[\d\s.]+(?:m2|م)?$/.test(value))
 
 // A district has no list to check against: its own words must be in the message
 const bare = (token: string) => token.replace(/^و/, '').replace(/^(?:بال|لل|ال|ب|ل)(?=.{3})/, '')
-const nameOf = (value: string) =>
+export const nameOf = (value: string) =>
   tokenize(value)
     .filter((t) => !list('حي district').includes(t))
     .map(bare)
-function occurrences(tokens: string[], words: string[]) {
+export function occurrences(tokens: string[], words: string[]) {
   return words.length
     ? tokens.flatMap((_, i) =>
         words.every((word, k) => bare(tokens[i + k] ?? '') === word)
@@ -96,7 +96,7 @@ function occurrences(tokens: string[], words: string[]) {
 }
 
 /** The model's «2026-12-27T17:00:00+03:00» as the reader expects it; another zone is not ours. */
-function plainValue(value: string) {
+export function plainValue(value: string) {
   const text = fold(value)
     .replace(/(\d{4}-\d{2}-\d{2})t(?=\d)/, '$1 ')
     .replace(/(\d{1,2}:\d{2}):\d{2}(?:\.\d+)?/, '$1')
@@ -110,7 +110,7 @@ const sameHour = (a: Moment, b: Moment) =>
   (a.hour === undefined
     ? b.hour === undefined && !!a.period && a.period === b.period
     : a.hour === b.hour && a.minute === b.minute)
-const same = (a: Moment, b: Moment) =>
+export const same = (a: Moment, b: Moment) =>
   a.kind === 'day' ? b.kind === 'day' && !!a.date && a.date === b.date : sameHour(a, b)
 
 const periodOnly = (m: Moment) => m.kind === 'hour' && m.hour === undefined && !!m.period
@@ -130,7 +130,8 @@ function answered(message: string, history: readonly Said[], today: string) {
 
 /**
  * True when a change saves a day, hour or place the customer did not write for that request, or
- * drops one that was asked for. `recorded` holds what goes into new requests from the same message.
+ * drops one that was asked for. `recorded` holds what goes into new requests from the same message
+ * and `others` names those requests, so that what was written for them is left to them.
  */
 export function misstatedDetail(
   message: string,
@@ -139,6 +140,7 @@ export function misstatedDetail(
   changes: readonly Change[],
   recorded: readonly Record<string, string>[],
   now: string,
+  others: readonly Request[] = [],
 ): boolean {
   const entries = changes.flatMap((c) => Object.entries(c.constraints))
   const moving = entries.some(([key, value]) => isMoment(key, String(value)))
@@ -155,7 +157,7 @@ export function misstatedDetail(
   const text = withoutExcluded(source(answered(message, history, today), history, open, has), open)
   const tokens = tokenize(text)
   const all: Mention[] = [...moments(tokens, today), ...cities(tokens)]
-  const owners = segmentsOf(tokens, open, all)
+  const owners = segmentsOf(tokens, [...open, ...others], all)
   const kindOf = (m: Mention) => ('city' in m ? 'city' : m.kind)
   const sorted = [...all].sort((a, b) => a.start - b.start)
   // Two days, hours or cities offered as alternatives
@@ -241,7 +243,7 @@ export function misstatedDetail(
   // Everything that was asked for must have been saved somewhere
   const hourSaved = [...used].some((m) => !('city' in m) && m.kind === 'hour')
   return good.some((m) => {
-    if (used.has(m) || optional.has(m)) return false
+    if (used.has(m) || optional.has(m) || onlyNew(owners(m.start), others)) return false
     if ('city' in m) return placing || empty
     if (m.kind === 'hour' && periodOnly(m) && hourSaved) return false
     return moving || empty
