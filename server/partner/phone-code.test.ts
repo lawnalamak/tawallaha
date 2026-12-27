@@ -5,8 +5,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PartnerError, workspace } from '../../shared/contracts/partner'
+import { RESERVED_NUMBER } from '../../shared/contracts/partner/registration'
 import { bindingPhone } from './phone'
-import { phoneStandIn, STANDIN_FROM } from './phone-standin.testing'
+import { phoneStandIn } from './phone-standin.testing'
 import { browser, fakeServer, ORIGIN } from './testing'
 
 const PHONE = '966500000021'
@@ -72,7 +73,7 @@ test('the code goes to WhatsApp only, and the answer names the number it came fr
   const res = await send(tab, { phone: '0500000021' })
   assert.equal(res.status, 200, JSON.stringify(res.body))
   assert.deepEqual(Object.keys(res.body).sort(), ['challengeId', 'expiresIn', 'from', 'resendIn'])
-  assert.equal(res.body.from, STANDIN_FROM)
+  assert.equal(res.body.from, RESERVED_NUMBER)
   // Seconds from the server's clock, so a wrong device clock cannot age the code.
   assert.deepEqual([res.body.expiresIn, res.body.resendIn], [600, 60])
   assert.ok(!JSON.stringify(res.body).includes(lastCode(wa)))
@@ -89,7 +90,7 @@ test('a new number registers on the same page, with no email and nothing assumed
   const { challengeId } = (await send(tab)).body
   const code = lastCode(wa)
   const res = await verify(tab, challengeId, code, profile)
-  assert.deepEqual([res.status, res.body], [200, { existing: false }])
+  assert.deepEqual([res.status, res.body.existing], [200, false])
   await tab.whoAmI()
   const shown = workspace.parse((await tab.get('/workspace')).body)
   const { business } = shown
@@ -110,7 +111,7 @@ test('a number with an account signs in to it as it is: nothing overwritten, non
   const tab = browser(server)
   const first = (await send(tab)).body
   const res = await verify(tab, first.challengeId, lastCode(wa), profile)
-  assert.deepEqual(res.body, { existing: true })
+  assert.equal(res.body.existing, true)
   await tab.whoAmI()
   const one = (await tab.get('/workspace')).body.business
   assert.deepEqual([one.name, one.coverage[0].city], [account.name, account.city])
@@ -302,6 +303,68 @@ test('a WhatsApp side that says less or more than the contract opens nothing', a
     assert.notEqual(res.status, 200)
     assert.equal(await one.whoAmI(), null)
   }
+})
+
+test('a code that did not come from Tawallaha’s own number is not called sent', async () => {
+  const { wa, server } = setup()
+  const others = ['966500000099', '966530999476', `+${RESERVED_NUMBER}`, '', undefined]
+  for (const [i, from] of others.entries()) {
+    wa.sentAnswer = (a) => ({ ...a, from })
+    const res = await send(browser(server, `203.0.113.${70 + i}`), { phone: `96650000004${i}` })
+    assert.deepEqual([res.status, res.body.error], [503, 'send_unconfirmed'], String(from))
+    assert.equal(res.body.from, undefined)
+  }
+  // The same rule where the answer is first read, so no host can pass another number on.
+  const answer = {
+    accepted: true,
+    challengeId: 'c'.repeat(32),
+    from: '966500000099',
+    expiresAt: 1,
+    resendAt: 1,
+  }
+  const { code } = bindingPhone({ fetch: async () => Response.json(answer) }, { codes: true })
+  await assert.rejects(code!.send({ state: 's', phone: PHONE, source: 'x', consent: true }))
+})
+
+test('each verify names the account its own cookie signs in, even two at once', async () => {
+  const { wa, server } = setup()
+  // Two tabs of one browser: the same flow cookie, two numbers.
+  const tab = browser(server)
+  const numbers = ['966500000051', '966500000052']
+  const steps = []
+  for (const phone of numbers) {
+    const { challengeId } = (await send(tab, { phone })).body
+    steps.push({ challengeId, code: lastCode(wa) })
+  }
+  const results = await Promise.all(
+    steps.map((s, i) => verify(tab, s.challengeId, s.code, { ...profile, name: `ورشة ${'أب'[i]}` })),
+  )
+  const seen: string[] = []
+  for (const [i, res] of results.entries()) {
+    assert.equal(res.status, 200, JSON.stringify(res.body))
+    const probe = browser(server)
+    probe.cookie = res.setCookie!.split(';')[0]
+    const session = await probe.whoAmI()
+    assert.deepEqual(res.body.account, {
+      businessId: session!.businessId,
+      employeeId: session!.employeeId,
+    })
+    const shown = (await probe.get('/workspace')).body
+    assert.equal(shown.business.contacts.whatsapp, numbers[i])
+    seen.push(session!.businessId)
+  }
+  assert.notEqual(seen[0], seen[1])
+})
+
+test('one code verified twice at once opens one session and names one account', async () => {
+  const { wa, server } = setup()
+  const tab = browser(server)
+  const { challengeId } = (await send(tab)).body
+  const code = lastCode(wa)
+  const both = await Promise.all([1, 2].map(() => verify(tab, challengeId, code, profile)))
+  const opened = both.filter((r) => r.status === 200)
+  assert.equal(opened.length, 1)
+  assert.equal(both.find((r) => r.status !== 200)!.body.account, undefined)
 })
 
 test('over the binding, codes are off unless the host asks for them', async () => {

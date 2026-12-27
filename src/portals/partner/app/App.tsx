@@ -40,11 +40,13 @@ export function App() {
       ),
     [gateway],
   )
+  /** Resolves with the session it read, or null when there is none or it could not be read. */
   const refresh = useCallback(async () => {
     try {
-      await read()
+      return await read()
     } catch (error) {
       setFailure(error)
+      return null
     }
   }, [read])
   const refuse = useCallback(

@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
-import { normalizePhone, validEmail, type Signup } from '../../../../shared/contracts/partner'
+import {
+  normalizePhone,
+  validEmail,
+  type Session,
+  type Signup,
+} from '../../../../shared/contracts/partner'
 import { PHONE_RETURNS } from '../../../../shared/contracts/partner/phone'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
 import { SIMULATOR } from '../app/mode'
@@ -15,7 +20,13 @@ import { PhoneSteps, startPhone, usePhoneSignIn } from './PhoneSignIn'
 import { useStored } from './EmailCode'
 import { ConsentBox, emptyProfile, PartnerFields, profileErrors, type Errors } from './PartnerFields'
 
-export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: () => void }) {
+export function Auth({
+  register,
+  onSignedIn,
+}: {
+  register: boolean
+  onSignedIn: () => Promise<Session | null>
+}) {
   const { t, simulator, locale } = useApp()
   const route = useRoute()
   const byEmail = route.path[1] === 'email'
@@ -139,7 +150,7 @@ function hidden(values: Record<string, string>) {
   form.submit()
 }
 
-type FormProps = { email: RefObject<string>; onSignedIn: () => void }
+type FormProps = { email: RefObject<string>; onSignedIn: () => Promise<Session | null> }
 
 function Register({ email, onSignedIn }: FormProps) {
   const app = useApp()

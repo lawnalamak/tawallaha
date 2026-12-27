@@ -14,6 +14,8 @@ type Env = {
   WHATSAPP: Binding
   /** Present only where a test connects a switchboard. */
   SWITCHBOARD?: Binding
+  /** 'on' where a test opens the sign-in codes, as a host would with `codes: true`. */
+  PHONE_CODES?: string
   PORTAL: {
     idFromName(name: string): unknown
     get(id: unknown): { fetch(r: Request): Promise<Response> }
@@ -25,7 +27,10 @@ export class LivePortal extends partnerPortalObject<Env>((env): PortalDeps => ({
   secret: 'test-only-secret',
   requests: bindingSource(env.WHATSAPP),
   registry: bindingRegistry(env.WHATSAPP),
-  phone: { proofs: bindingPhone(env.WHATSAPP), home: '/partners/portal/' },
+  phone: {
+    proofs: bindingPhone(env.WHATSAPP, { codes: env.PHONE_CODES === 'on' }),
+    home: '/partners/portal/',
+  },
   switchboard: env.SWITCHBOARD ? switchboardSource(env.SWITCHBOARD) : undefined,
   mailer: resendMailer('test-only-key', 'Tawallaha <codes@demo.example>'),
 })) {}

@@ -739,7 +739,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
     )
     if (!answered.success || (register && !answered.data.account)) throw unreachable()
     const { existing, ...handoff } = answered.data
-    return reply(200, { existing }, await sessionForPhoneProof(request, handoff))
+    // The account is named with its cookie: by the time the page asks, another tab may have
+    // signed in as someone else.
+    const { cookie, member } = await openByProof(request, handoff)
+    return reply(200, { existing, account: member }, cookie)
   }
 
   async function route(request: Request): Promise<Response> {
@@ -881,7 +884,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
     if (!business || !owner) return null
     const member = { businessId: business.business.id, employeeId: owner.id }
-    return (await openSession(tx, member, request)).cookie
+    return { cookie: (await openSession(tx, member, request)).cookie, member }
   }
 
   /**
@@ -890,6 +893,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
    * the Set-Cookie value. Reached by phone/return and by the internal door of durable-object.ts.
    */
   async function sessionForPhoneProof(request: Request, handoff: unknown) {
+    return (await openByProof(request, handoff)).cookie
+  }
+
+  /** The same, with the member it signed in. */
+  async function openByProof(request: Request, handoff: unknown) {
     const parsed = phoneHandoff.safeParse(handoff)
     const number = parsed.success ? normalizePhone(parsed.data.phone) : null
     if (!parsed.success || !number) throw new ApiError(422, 'invalid')
@@ -931,7 +939,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
     async sessionForVerifiedPhone(phone: string, request?: Request, account?: VerifiedPartner) {
       const number = normalizePhone(phone)
       if (!number) return null
-      return store.transaction((tx) => openByPhone(tx, number, account, request))
+      return store.transaction(async (tx) => {
+        const opened = await openByPhone(tx, number, account, request)
+        return opened?.cookie ?? null
+      })
     },
   }
 }

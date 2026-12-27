@@ -18,6 +18,7 @@
 import { z } from 'zod'
 import type { AccountType } from './business'
 import { phoneHandoff } from './phone'
+import { TAWALLAHA_NUMBER } from './registration'
 
 export type PhoneCodeSend = {
   state: string
@@ -38,8 +39,11 @@ export type PhoneCodeSend = {
 export const phoneCodeSent = z.strictObject({
   accepted: z.literal(true),
   challengeId: z.string().regex(/^[\w-]{16,128}$/),
-  /** The number the message was sent from, so the person can save it. */
-  from: z.string().regex(/^[1-9]\d{7,14}$/),
+  /**
+   * The number the message was sent from: always Tawallaha's own, in digits. Any other value, or
+   * none, is outside the contract, and the portal does not say the code went.
+   */
+  from: z.literal(TAWALLAHA_NUMBER),
   expiresAt: z.number().int().positive(),
   resendAt: z.number().int().positive(),
 })

@@ -190,6 +190,10 @@ export const en: Dictionary = {
     welcomeSave: 'Save the Tawallaha number to your contacts to recognise our messages.',
     saveNumber: 'Save the number',
     welcomeDone: 'Done',
+    otherAccount:
+      'Your number is verified, but this browser is now on another account. Sign out, then in with your number.',
+    sessionNotKept:
+      'Your number is verified, but the sign-in did not stay in this browser, perhaps because of another tab. Sign in with your number again.',
     welcomeEmail: 'You typed an email. It signs you in only after you verify it with its own code.',
     codeError: {
       phone: 'That mobile number is not valid. Example: 05XXXXXXXX or +9665XXXXXXXX.',

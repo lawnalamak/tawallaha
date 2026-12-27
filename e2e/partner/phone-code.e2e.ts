@@ -8,6 +8,9 @@ import { apiServer, type ApiServer } from './api-server'
 import { noSideScroll, press } from './helpers'
 
 const PHONE = '966500000021'
+const OTHER = '966500000022'
+/** Tawallaha's own number, written out so the page is held to it and not to its own constant. */
+const TAWALLAHA = '966530999475'
 const account = {
   name: 'ورشة قائمة',
   city: 'جدة',
@@ -100,7 +103,7 @@ test('a partner registers with its number on one page, without sending any messa
   expect(file.suggestedFilename()).toBe('tawallaha.vcf')
   const card = await readFile(await file.path(), 'utf8')
   expect(card).toContain('FN:تولاها')
-  expect(card).toContain('TEL;TYPE=CELL:+966500009999')
+  expect(card).toContain(`TEL;TYPE=CELL:+${TAWALLAHA}`)
 
   await welcome(page).getByRole('button', { name: 'تم' }).click()
   await expect(welcome(page)).toHaveCount(0)
@@ -209,4 +212,249 @@ test('a number with no account is sent to registration', async ({ page, api }) =
   await expect(page.getByText('لا يوجد حساب شريك محفوظ لهذا الرقم')).toBeVisible()
   await press(page, 'غيّر الرقم')
   await expect(permission(page)).toBeVisible()
+})
+
+const stored = (page: Page, key: string) =>
+  page.evaluate((k) => sessionStorage.getItem(`tawallaha.partner.${k}`), key)
+/** Changes what the tab kept, as a script or a hand in the developer tools could. */
+const tamper = (page: Page, key: string, from: string | null) =>
+  page.evaluate(
+    ([k, value]) => {
+      const name = `tawallaha.partner.${k}`
+      const kept = JSON.parse(sessionStorage.getItem(name)!)
+      if (value === null) delete kept.from
+      else kept.from = value
+      sessionStorage.setItem(name, JSON.stringify(kept))
+    },
+    [key, from] as const,
+  )
+const saveLink = (page: Page) => page.getByRole('link', { name: 'احفظ الرقم' })
+
+test('the card is offered only for Tawallaha’s own number, whatever the tab holds', async ({
+  page,
+  api,
+}) => {
+  await register(page, api)
+  await typeCode(page, code(api))
+  await expect(saveLink(page)).toBeVisible()
+  for (const from of ['966500000099', `+${TAWALLAHA}`, '', null]) {
+    await tamper(page, 'welcome', from)
+    await page.reload()
+    await expect(welcome(page)).toContainText('ورشة الرمز')
+    await expect(saveLink(page)).toHaveCount(0)
+    await expect(page.locator('a[download="tawallaha.vcf"]')).toHaveCount(0)
+    await expect(welcome(page)).not.toContainText('احفظ')
+  }
+  await tamper(page, 'welcome', TAWALLAHA)
+  await page.reload()
+  await expect(saveLink(page)).toBeVisible()
+})
+
+for (const [name, from] of [
+  ['another number', '966500000099'],
+  ['no number', null],
+] as const)
+  test(`a waiting step changed to ${name} signs in and offers no card`, async ({ page, api }) => {
+    await register(page, api)
+    await tamper(page, 'code.register', from)
+    await page.reload()
+    await typeCode(page, code(api))
+    await expect(welcome(page)).toContainText('ورشة الرمز')
+    await expect(saveLink(page)).toHaveCount(0)
+  })
+
+test('a code sent from another number is not called sent', async ({ page, api }) => {
+  api.wa.sentAnswer = (answer) => ({ ...answer, from: '966500000099' })
+  await fillRegistration(page, api)
+  await permission(page).check()
+  await press(page, sendButton)
+  await expect(page.getByText('لم نتأكد من إرسال الرمز')).toBeVisible()
+  await expect(codeTitle(page)).toHaveCount(0)
+})
+
+/** A second tab of the same browser, waiting at the code step for another partner's number. */
+async function otherTab(first: Page, api: ApiServer) {
+  api.wa.accounts.set(OTHER, account)
+  const page = await first.context().newPage()
+  await page.goto(`${api.url}/#/login`)
+  await expect(permission(page)).toBeVisible()
+  await page.getByLabel('رقم الجوال').fill(`0${OTHER.slice(3)}`)
+  await permission(page).check()
+  await press(page, sendButton)
+  await expect(codeTitle(page)).toBeVisible()
+  const sent = api.wa.sent.filter((m) => m.to === OTHER).at(-1)!.code
+  return {
+    page,
+    async signIn() {
+      await typeCode(page, sent)
+      await expect(home(page)).toBeVisible()
+    },
+  }
+}
+const codeFor = (api: ApiServer, phone: string) => api.wa.sent.filter((m) => m.to === phone).at(-1)!.code
+
+async function registerWithEmail(page: Page, api: ApiServer) {
+  await fillRegistration(page, api)
+  await page.getByLabel(/البريد الإلكتروني \(اختياري\)/).fill('code-owner@demo.example')
+  await permission(page).check()
+  await press(page, sendButton)
+  await expect(codeTitle(page)).toBeVisible()
+}
+
+test('another tab signs in before the answer is read: no greeting or email for its account', async ({
+  page,
+  api,
+}) => {
+  await registerWithEmail(page, api)
+  const second = await otherTab(page, api)
+  // The answer reaches the first tab, with its cookie, and only then the other tab signs in.
+  await page.route('**/partner/v1/phone/code/verify', async (route) => {
+    const response = await route.fetch()
+    await second.signIn()
+    const headers = response.headers()
+    delete headers['set-cookie']
+    await route.fulfill({ response, headers })
+  })
+  await typeCode(page, codeFor(api, PHONE))
+
+  await expect(home(page)).toBeVisible()
+  await expect(page.getByText('المتصفح صار على حساب آخر')).toBeVisible()
+  await expect(welcome(page)).toHaveCount(0)
+  await expect(page.getByText('code-owner@demo.example')).toHaveCount(0)
+  expect(await stored(page, 'welcome')).toBeNull()
+  const shown = await workspaceOf(page, api)
+  expect([shown.business.contacts.whatsapp, shown.loginEmail]).toEqual([OTHER, null])
+  expect(api.mailer.sent).toHaveLength(0)
+})
+
+for (const when of ['before asking for its code', 'before typing its code'] as const)
+  test(`the email is not linked to an account another tab brought, ${when}`, async ({ page, api }) => {
+    await registerWithEmail(page, api)
+    const second = await otherTab(page, api)
+    await typeCode(page, codeFor(api, PHONE))
+    await expect(welcome(page)).toContainText('code-owner@demo.example')
+    const ask = welcome(page).getByRole('button', { name: 'أرسل رمز التحقق' })
+    const typed = when === 'before typing its code'
+    if (typed) {
+      await ask.click()
+      await expect(welcome(page).getByLabel('رمز التحقق')).toBeVisible()
+    }
+    await second.signIn()
+    if (typed) {
+      await welcome(page).getByLabel('رمز التحقق').fill(api.mailer.sent.at(-1)!.code)
+      await welcome(page).getByRole('button', { name: 'تأكيد الرمز' }).click()
+    } else await ask.click()
+
+    await expect(welcome(page)).toHaveCount(0)
+    const shown = await workspaceOf(page, api)
+    expect([shown.business.contacts.whatsapp, shown.loginEmail]).toEqual([OTHER, null])
+    expect(api.mailer.sent).toHaveLength(typed ? 1 : 0)
+  })
+
+test('two tabs confirming together never greet one account with the other’s name', async ({
+  page,
+  api,
+}) => {
+  await registerWithEmail(page, api)
+  const second = await otherTab(page, api)
+  await Promise.all([typeCode(page, codeFor(api, PHONE)), typeCode(second.page, codeFor(api, OTHER))])
+  for (const [tab, own, foreign] of [
+    [page, 'ورشة الرمز', account.name],
+    [second.page, account.name, 'ورشة الرمز'],
+  ] as const) {
+    // Home, or back at the form if the other tab replaced the session before it was read.
+    await expect(home(tab).or(permission(tab))).toBeVisible()
+    await expect(codeTitle(tab)).toHaveCount(0)
+    for (const text of await welcome(tab).allInnerTexts()) {
+      expect(text).toContain(own)
+      expect(text).not.toContain(foreign)
+    }
+  }
+  await expect(second.page.getByText('code-owner@demo.example')).toHaveCount(0)
+  expect(api.mailer.sent).toHaveLength(0)
+})
+
+test('a session gone before it is read: no greeting, and no claim that nothing was opened', async ({
+  page,
+  context,
+  api,
+}) => {
+  await registerWithEmail(page, api)
+  // The code is accepted, and the session is replaced or ended before the page reads it.
+  await page.route('**/partner/v1/phone/code/verify', async (route) => {
+    const response = await route.fetch()
+    await context.clearCookies({ name: 'tw_partner' })
+    const headers = response.headers()
+    delete headers['set-cookie']
+    await route.fulfill({ response, headers })
+  })
+  await typeCode(page, codeFor(api, PHONE))
+
+  await expect(page.getByText('لم يثبت الدخول في هذا المتصفح')).toBeVisible()
+  await expect(codeTitle(page)).toHaveCount(0)
+  await expect(permission(page)).toBeVisible()
+  await expect(page.getByText('لم يُفتح أي دخول')).toHaveCount(0)
+  await expect(welcome(page)).toHaveCount(0)
+  expect(await stored(page, 'welcome')).toBeNull()
+  expect(await stored(page, 'code.register')).toBeNull()
+  expect(api.mailer.sent).toHaveLength(0)
+})
+
+test('the number cannot be changed while its code is being checked', async ({ page, api }) => {
+  await register(page, api)
+  let release!: () => void
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/partner/v1/phone/code/verify', async (route) => {
+    await held
+    await route.continue()
+  })
+  await typeCode(page, code(api))
+  await expect(page.getByRole('button', { name: 'غيّر الرقم' })).toBeDisabled()
+  release()
+  await expect(welcome(page)).toContainText('ورشة الرمز')
+})
+
+test('a session replaced just after it is read leaves no spent step behind', async ({
+  page,
+  context,
+  api,
+}) => {
+  await register(page, api)
+  await page.route('**/partner/v1/phone/code/verify', async (verify) => {
+    let reads = 0
+    // The code step reads the session and finds its account; the screen's own read comes too late.
+    await page.route('**/partner/v1/session', async (route) => {
+      if (++reads === 2) await context.clearCookies({ name: 'tw_partner' })
+      await route.continue()
+    })
+    await verify.continue()
+  })
+  await typeCode(page, code(api))
+
+  await expect(page.getByText('لم يثبت الدخول في هذا المتصفح')).toBeVisible()
+  await expect(codeTitle(page)).toHaveCount(0)
+  await expect(permission(page)).toBeVisible()
+  await expect(welcome(page)).toHaveCount(0)
+})
+
+test('a spent code cannot be sent again while the screen is still opening', async ({ page, api }) => {
+  await register(page, api)
+  let release!: () => void
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/partner/v1/phone/code/verify', async (verify) => {
+    let reads = 0
+    await page.route('**/partner/v1/session', async (route) => {
+      if (++reads === 2) await held
+      await route.continue()
+    })
+    await verify.continue()
+  })
+  const secondRead = page.waitForRequest((r) => r.url().endsWith('/partner/v1/session'))
+  await typeCode(page, code(api))
+  await secondRead
+  await expect.poll(() => stored(page, 'welcome')).not.toBeNull()
+  await expect(page.getByRole('button', { name: 'تأكيد الرمز' })).toBeDisabled()
+  release()
+  await expect(welcome(page)).toContainText('ورشة الرمز')
+  expect(api.wa.verifications).toBe(1)
 })

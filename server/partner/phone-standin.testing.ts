@@ -4,6 +4,7 @@
  * The link it returns carries the state, so a test can read what the browser was given.
  */
 import { PartnerError } from '../../shared/contracts/partner'
+import { TAWALLAHA_NUMBER } from '../../shared/contracts/partner/registration'
 import type { PhoneHandoff, PhoneStart, PhoneStarted } from '../../shared/contracts/partner/phone'
 import type {
   PhoneCodeProof,
@@ -13,8 +14,6 @@ import type {
 } from '../../shared/contracts/partner/phone-code'
 
 export const STANDIN_LINK = 'https://wa.me/966530999475?text='
-/** The number the stand-in says its codes come from. No such message exists. */
-export const STANDIN_FROM = '966500009999'
 
 type Challenge = {
   state: string
@@ -120,7 +119,7 @@ export function phoneStandIn(now: () => number = Date.now, { codes = false } = {
         const answer: PhoneCodeSent = {
           accepted: true,
           challengeId: id,
-          from: STANDIN_FROM,
+          from: TAWALLAHA_NUMBER,
           expiresAt: held.expires,
           resendAt: held.resendAt,
         }

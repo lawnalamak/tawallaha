@@ -7,8 +7,9 @@
  * a link's public host name is swapped for the local one.
  *
  * The WhatsApp worker is the tree's own once it is merged, and intelligence-engine at d0fd6f9
- * until then. Without either the suite is skipped, not passed. WhatsApp invitations are behind
- * that worker's own switch, which these tests open only where they test invitations.
+ * until then; the sign-in by code (TA-19, on the worker's TA-23 and TA-24) takes it at 29e4ed0.
+ * Without them a suite is skipped, not passed. WhatsApp invitations are behind that worker's own
+ * switch, which these tests open only where they test invitations.
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -24,30 +25,31 @@ import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contrac
 import { switchboardStandIn } from './switchboard-standin.testing'
 import { keep, ORIGIN } from './testing'
 
-const COMMIT = 'd0fd6f9'
 const ENTRY = 'server/wa/partner-requests.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
+type Sources = { dir?: string; skip?: string }
+
 /** The directory holding the WhatsApp worker's sources, or why there is none. */
-function whatsappSources(): { dir?: string; skip?: string } {
-  if (existsSync(join(root, ENTRY))) return { dir: root }
+function whatsappSources(commit: string, entry: string): Sources {
+  if (existsSync(join(root, entry))) return { dir: root }
   const dir = mkdtempSync(join(tmpdir(), 'partner-wa-'))
   try {
-    const tar = execFileSync('git', ['-C', root, 'archive', COMMIT, 'server', 'shared'], {
+    const tar = execFileSync('git', ['-C', root, 'archive', commit, 'server', 'shared'], {
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     execFileSync('tar', ['-x', '-C', dir], { input: tar })
+    after(() => rmSync(dir, { recursive: true, force: true }))
     return { dir }
   } catch {
     rmSync(dir, { recursive: true, force: true })
-    return { skip: `needs ${ENTRY}: run "git fetch origin intelligence-engine" for ${COMMIT}` }
+    return { skip: `needs ${entry}: run "git fetch origin intelligence-engine" for ${commit}` }
   }
 }
 
-const sources = whatsappSources()
-if (sources.dir && sources.dir !== root)
-  after(() => rmSync(sources.dir!, { recursive: true, force: true }))
+const sources = whatsappSources('d0fd6f9', ENTRY)
+const withCodes = whatsappSources('29e4ed0', 'server/wa/partner-otp.ts')
 
 const CUSTOMER = '966511111111'
 const OTHER_CUSTOMER = '966511111112'
@@ -120,14 +122,21 @@ const bundle = async (options: BuildOptions) =>
     })
   ).outputFiles![0].text
 
-let scripts: Promise<{ wa: string; portal: string }> | undefined
-const built = () =>
-  (scripts ??= (async () => ({
-    wa: await bundle({ stdin: { contents: ROOM, resolveDir: sources.dir!, loader: 'ts' } }),
-    portal: await bundle({
-      entryPoints: [fileURLToPath(new URL('./wa-live.testing.ts', import.meta.url))],
-    }),
-  }))())
+const scripts = new Map<string, Promise<{ wa: string; portal: string }>>()
+function built(dir: string) {
+  let made = scripts.get(dir)
+  if (!made)
+    scripts.set(
+      dir,
+      (made = (async () => ({
+        wa: await bundle({ stdin: { contents: ROOM, resolveDir: dir, loader: 'ts' } }),
+        portal: await bundle({
+          entryPoints: [fileURLToPath(new URL('./wa-live.testing.ts', import.meta.url))],
+        }),
+      }))()),
+    )
+  return made
+}
 
 type Port = { fetch(url: string, init?: RequestInit): Promise<Response> }
 type Rooms = { idFromName(name: string): unknown; get(id: unknown): Port }
@@ -143,9 +152,21 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 
 type Switchboard = ReturnType<typeof switchboardStandIn>
 
-async function world(t: TestContext, over: Record<string, string> = {}, board?: Switchboard) {
-  const script = await built()
-  const sent: { to: string; text: { body: string } }[] = []
+type Message = {
+  to: string
+  text?: { body: string }
+  template?: { components: { parameters: { text: string }[] }[] }
+}
+
+async function world(
+  t: TestContext,
+  over: Record<string, string> = {},
+  board?: Switchboard,
+  codes = false,
+) {
+  const script = await built((codes ? withCodes : sources).dir!)
+  const sent: Message[] = []
+  const failing = new Set<string>()
   const mailed: { to: string[]; text: string }[] = []
   const mf = new Miniflare({
     workers: [
@@ -159,7 +180,9 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
         outboundService: async (req: { url: string; json(): Promise<unknown> }) => {
           if (!req.url.startsWith('https://graph.facebook.com/'))
             return Response.json({ status: 'completed', output: [] })
-          sent.push((await req.json()) as (typeof sent)[number])
+          const message = (await req.json()) as Message
+          if (failing.has(message.to)) return new Response('{}', { status: 500 })
+          sent.push(message)
           return Response.json({ messages: [{ id: 'wamid.' + sent.length }] })
         },
       },
@@ -176,6 +199,7 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
         modules: true,
         compatibilityDate: '2025-12-01',
         durableObjects: { PORTAL: { className: 'LivePortal', useSQLite: true } },
+        ...(codes && { bindings: { PHONE_CODES: 'on' } }),
         serviceBindings: {
           WHATSAPP: 'link',
           ...(board && {
@@ -207,7 +231,10 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
     ((await (await link.fetch('https://test.internal/count')).json()) as { applies: number }).applies
   const loseNextApply = async () => void (await link.fetch('https://test.internal/lose'))
 
-  const texts = (to: string) => sent.filter((m) => m.to === to).map((m) => m.text.body)
+  const texts = (to: string) => sent.flatMap((m) => (m.to === to && m.text ? [m.text.body] : []))
+  /** The sign-in codes sent to this number, oldest first. */
+  const codesTo = (to: string) =>
+    sent.flatMap((m) => (m.to === to && m.template ? [m.template.components[0].parameters[0].text] : []))
   /** Waits until nothing is queued, being sent or due for this number. */
   const settle = async (number: string) => {
     await until(async () => {
@@ -395,6 +422,9 @@ async function world(t: TestContext, over: Record<string, string> = {}, board?: 
     link,
     sent,
     texts,
+    codesTo,
+    failing,
+    rooms,
     mailed,
     say,
     form,
@@ -791,3 +821,92 @@ function registration(challengeId: string) {
     challengeId,
   }
 }
+
+describe('TA-19: sign-in by code on the real WhatsApp worker', { skip: withCodes.skip }, () => {
+  const on = {
+    PARTNER_WHATSAPP_OUTREACH: 'off',
+    PARTNER_OTP: 'on',
+    PARTNER_OTP_TEMPLATE: 'tawallaha_login_code',
+    PARTNER_OTP_SENDER_ID: '22',
+  }
+  const business = {
+    type: 'company',
+    name: 'ورشة الرمز',
+    city: 'الرياض',
+    service: 'فني تكييف',
+    consent: true,
+  }
+  type World = Awaited<ReturnType<typeof world>>
+  type Tab = ReturnType<World['browser']>
+  const ask = (tab: Tab, phone: string) => tab.call('/phone/code', { phone, consent: true })
+  const enter = (tab: Tab, challengeId: string, code: string, register?: object) =>
+    tab.call('/phone/code/verify', { challengeId, code, ...(register && { register }) })
+  /** The account a verify named is the one its own cookie signs in. */
+  async function signsIn(tab: Tab, answer: { body: any }) {
+    const session = (await tab.whoAmI())!
+    assert.deepEqual(answer.body.account, {
+      businessId: session.businessId,
+      employeeId: session.employeeId,
+    })
+    return session
+  }
+
+  test('the number it sends from is accepted, and a new one registers and signs in', async (t) => {
+    const w = await world(t, on, undefined, true)
+    const tab = w.browser()
+    const asked = await ask(tab, PARTNER_A)
+    assert.equal(asked.status, 200, JSON.stringify(asked.body))
+    assert.equal(asked.body.from, '966530999475')
+    assert.deepEqual([w.codesTo(PARTNER_A).length, w.sent.length], [1, 1])
+    assert.ok(!JSON.stringify(asked.body).includes(w.codesTo(PARTNER_A)[0]))
+    const done = await enter(tab, asked.body.challengeId, w.codesTo(PARTNER_A)[0], business)
+    assert.deepEqual([done.status, done.body.existing], [200, false], JSON.stringify(done.body))
+    await signsIn(tab, done)
+    assert.equal((await tab.call('/workspace')).body.business.contacts.whatsapp, PARTNER_A)
+  })
+
+  test('one code verified twice at once opens one account, and is dead after', async (t) => {
+    const w = await world(t, on, undefined, true)
+    const tab = w.browser()
+    const { challengeId } = (await ask(tab, PARTNER_A)).body
+    const code = w.codesTo(PARTNER_A)[0]
+    const both = await Promise.all([
+      enter(tab, challengeId, code, business),
+      enter(tab, challengeId, code, business),
+    ])
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 410], JSON.stringify(both))
+    await signsIn(
+      tab,
+      both.find((r) => r.status === 200)!,
+    )
+    assert.equal((await enter(tab, challengeId, code)).body.error, 'code_expired')
+  })
+
+  test('one browser holds one code: a later number’s replaces it, and accounts stay apart', async (t) => {
+    const w = await world(t, on, undefined, true)
+    const tab = w.browser()
+    const first = (await ask(tab, PARTNER_A)).body.challengeId
+    const second = (await ask(tab, PARTNER_B)).body.challengeId
+    const [late, now] = await Promise.all([
+      enter(tab, first, w.codesTo(PARTNER_A)[0], business),
+      enter(tab, second, w.codesTo(PARTNER_B)[0], { ...business, name: 'ورشة ثانية' }),
+    ])
+    assert.deepEqual([late.status, late.body.error], [410, 'code_expired'])
+    assert.equal(now.status, 200, JSON.stringify(now.body))
+    await signsIn(tab, now)
+    assert.equal((await tab.call('/workspace')).body.business.contacts.whatsapp, PARTNER_B)
+  })
+
+  test('closed, from another sender, or unconfirmed: nothing is called sent', async (t) => {
+    for (const over of [{}, { ...on, PARTNER_OTP_SENDER_ID: '23' }]) {
+      const w = await world(t, over, undefined, true)
+      const refused = await ask(w.browser(), PARTNER_A)
+      assert.deepEqual([refused.status, refused.body], [503, { error: 'code_disabled' }])
+      assert.equal(w.sent.length, 0)
+    }
+    const w = await world(t, on, undefined, true)
+    w.failing.add(PARTNER_A)
+    const answer = await ask(w.browser(), PARTNER_A)
+    assert.deepEqual([answer.status, answer.body], [503, { error: 'send_unconfirmed' }])
+  })
+})

@@ -80,7 +80,9 @@
 | ------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------- |
 | `GET /partner/v1/phone/availability` |                                        | `{enabled, code: true}`                                                   |
 | `POST /partner/v1/phone/code`        | `{phone, consent: true, challengeId?}` | `{challengeId, expiresIn, resendIn, from}` (ثوان) وكوكي `tw_partner_flow` |
-| `POST /partner/v1/phone/code/verify` | `{challengeId, code, register?}`       | `{existing}` وكوكي الجلسة                                                 |
+| `POST /partner/v1/phone/code/verify` | `{challengeId, code, register?}`       | `{existing, account}` وكوكي الجلسة                                        |
+
+`account` = `{businessId, employeeId}` لصاحب الكوكي، ولا ترحيب لغيره. `from` لا يُقبل إلا `966530999475`.
 
 `register` = `{type, name, city, service, consent: true}`. الأخطاء: `phone`، `consent_required`، `code_disabled`، `no_whatsapp`، `send_unconfirmed`، `send_limit`، `resend_wait`، `rate_limited`، `other_browser`، `code_expired`، `code_format`، `wrong_code`، `too_many_attempts`، `short_field`، `invalid`، `no_partner`، `member_disabled`، `unavailable`.
 

@@ -3,7 +3,13 @@
  * page, with nothing for them to send. "Sent" is said only once the server says it was.
  */
 import { useState, type FormEvent } from 'react'
-import { CODE_LENGTH, toLatinDigits, type AccountType } from '../../../../shared/contracts/partner'
+import {
+  CODE_LENGTH,
+  toLatinDigits,
+  type AccountType,
+  type Session,
+} from '../../../../shared/contracts/partner'
+import { TAWALLAHA_NUMBER } from '../../../../shared/contracts/partner/registration'
 import { useApp, useWorkspace } from '../app/context'
 import type { Dictionary } from '../i18n'
 import { fill } from '../i18n'
@@ -32,8 +38,10 @@ export type CodePending = {
   email?: string
 }
 
-type Welcome = {
-  businessId: string
+type Account = { businessId: string; employeeId: string }
+
+type Welcome = Account & {
+  /** The number the code came from, as the step kept it. */
   from: string
   existing: boolean
   registered: boolean
@@ -128,7 +136,8 @@ export function PhoneCodeStep({
   pending: CodePending
   onPending: (next: CodePending) => void
   onBack: () => void
-  onSignedIn: () => void
+  /** Has the app read the session again, and answers with it. */
+  onSignedIn: () => Promise<Session | null>
 }) {
   const { t, gateway, toast } = useApp()
   const [code, setCode] = useState('')
@@ -152,18 +161,32 @@ export function PhoneCodeStep({
     })
     // A session counts only once the server reports it, so a lost cookie never looks signed in.
     const current = typeof answer === 'string' ? null : await gateway.session().catch(() => null)
-    setBusy(false)
-    if (typeof answer === 'string') return setError(failure(t, answer))
-    if (!current) return setError(failure(t, 'unavailable'))
+    if (typeof answer === 'string') {
+      setBusy(false)
+      return setError(failure(t, answer))
+    }
+    // Stays busy from here: the code is spent, and this step leaves the screen either way.
     forgetStored()
-    keepWelcome({
-      businessId: current.businessId,
-      from: pending.from,
-      existing: answer.existing === true,
-      registered: pending.register !== undefined,
-      ...(pending.email ? { email: pending.email } : {}),
-    })
-    onSignedIn()
+    // The greeting and the email belong to the account this code opened. Another tab may have
+    // signed in since, or replaced the session, before either read of it.
+    const opened = answer.account as Partial<Account> | undefined
+    const isOpened = (session: Session | null): session is Session =>
+      !!session && session.businessId === opened?.businessId && session.employeeId === opened.employeeId
+    if (isOpened(current))
+      keepWelcome({
+        businessId: current.businessId,
+        employeeId: current.employeeId,
+        from: pending.from,
+        existing: answer.existing === true,
+        registered: pending.register !== undefined,
+        ...(pending.email ? { email: pending.email } : {}),
+      })
+    const shown = await onSignedIn()
+    if (isOpened(shown)) return
+    if (shown) return toast(t.auth.otherAccount, true)
+    // The code is spent: leave its step rather than invite a second try with it.
+    toast(t.auth.sessionNotKept, true)
+    onBack()
   }
 
   async function again() {
@@ -209,7 +232,7 @@ export function PhoneCodeStep({
           {t.auth.resend}
           {wait > 0 && <span className="ltr">({clock(wait)})</span>}
         </Button>
-        <Button compact variant="ghost" onClick={onBack}>
+        <Button compact variant="ghost" disabled={busy} onClick={onBack}>
           {t.auth.changeNumber}
         </Button>
       </div>
@@ -227,8 +250,8 @@ function keepWelcome(welcome: Welcome) {
   }
 }
 
-/** A contact card for the number the code came from, so its messages arrive with a name. */
-const contactCard = (from: string) =>
+/** A contact card for Tawallaha's own number, so its messages arrive with a name. */
+const contactCard =
   'data:text/vcard;charset=utf-8,' +
   encodeURIComponent(
     [
@@ -236,7 +259,7 @@ const contactCard = (from: string) =>
       'VERSION:3.0',
       'N:;تولاها;;;',
       'FN:تولاها',
-      `TEL;TYPE=CELL:+${from.replace(/\D/g, '')}`,
+      `TEL;TYPE=CELL:+${TAWALLAHA_NUMBER}`,
       'URL:https://tawallaha.com',
       'END:VCARD',
       '',
@@ -246,20 +269,24 @@ const contactCard = (from: string) =>
 /** Shown once after a code proved the number: for this account, in this tab, until closed. */
 export function WelcomeAfterCode() {
   const { t } = useApp()
-  const { ws } = useWorkspace()
+  const { ws, employeeId } = useWorkspace()
   const [welcome, setWelcome] = useStored<Welcome>('welcome')
-  if (welcome?.businessId !== ws.business.id) return null
+  if (welcome?.businessId !== ws.business.id || welcome.employeeId !== employeeId) return null
+  // The tab's storage can be changed by hand or by a script: no card unless it still names us.
+  const ours = welcome.from === TAWALLAHA_NUMBER
   return (
     <section className="panel stack tight" aria-labelledby="welcome-title">
       <h2 id="welcome-title">{fill(t.auth.welcomeTitle, { name: ws.business.name })}</h2>
       {welcome.registered && welcome.existing && (
         <Notice tone="attention">{t.auth.welcomeExisting}</Notice>
       )}
-      <p>{t.auth.welcomeSave}</p>
+      {ours && <p>{t.auth.welcomeSave}</p>}
       <div className="row">
-        <a className="btn primary" href={contactCard(welcome.from)} download="tawallaha.vcf">
-          {t.auth.saveNumber}
-        </a>
+        {ours && (
+          <a className="btn primary" href={contactCard} download="tawallaha.vcf">
+            {t.auth.saveNumber}
+          </a>
+        )}
         <Button variant="ghost" onClick={() => setWelcome(null)}>
           {t.auth.welcomeDone}
         </Button>
