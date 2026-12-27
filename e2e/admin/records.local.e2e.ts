@@ -321,6 +321,10 @@ test('when the source is refused the owner reads why on every screen that shows 
     // How to put it right, and that the new source is not simply taken.
     await expect(stopped, path).toContainText('أزل السطر منه')
     await expect(stopped, path).toContainText('لا يُقبل مصدر جديد تلقائيًا')
+    // Nothing of the reader's says which is right, so it is not called a wrong pin; how to find out is said.
+    await expect(stopped, path).toContainText('ADMIN_SOURCE_NAME')
+    await expect(stopped, path).not.toContainText('المصدر المثبت')
+    await expect(stopped, path).not.toContainText('ADMIN_INDEX_NAME')
   }
   await page.goto('/admin/#/users')
   await expect(rows(page)).toHaveCount(3)
@@ -375,6 +379,9 @@ for (const [mode, account, happened, remedy] of WRONG_PRODUCER)
       await expect(stopped, path).toContainText(happened)
       await expect(stopped, path).toContainText('لم يُمسح شيء')
       await expect(stopped, path).toContainText(remedy)
+      // A setting to correct, not a source taken before: no second index is offered for it.
+      await expect(stopped, path).toContainText('خطأ في الإعداد')
+      await expect(stopped, path).not.toContainText('ADMIN_INDEX_NAME')
     }
     await page.setViewportSize({ width: 412, height: 915 })
     expect(await overflow(page)).toBeLessThanOrEqual(1)
@@ -401,4 +408,58 @@ test('a wrong name on the first binding shows others neither the reason nor any 
     await expect(page.locator('.content'), path).not.toContainText('locl')
     await expect(page.locator('.content'), path).not.toContainText('ADMIN_SOURCE_NAME')
   }
+})
+
+test('a source pinned before is told apart from a setting error, with the way back to it and away from it', async ({ page }) => {
+  await sources(page, { requests: 'pinned', users: 'pinned' })
+  await signIn(page, 'pinned')
+  const stopped = page.getByTestId('stopped')
+  for (const path of ['', 'users', 'requests', 'urgent']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(stopped, path).toContainText('المصدر المثبت مختلف')
+    await expect(stopped, path).not.toContainText('خطأ في الإعداد')
+    await expect(stopped, path).toContainText('local-typo')
+    await expect(stopped, path).toContainText('لم يُمسح شيء')
+    // Which of the two is right comes first, then the separate index and how to go back.
+    await expect(stopped, path).toContainText('تأكد أولًا')
+    await expect(stopped, path).toContainText('ADMIN_INDEX_NAME')
+    await expect(stopped, path).toContainText('للرجوع احذف السطر')
+    await expect(stopped, path).toContainText('لا يُنقل شيء بين الفهرسين')
+  }
+  await page.goto('/admin/#/users')
+  await expect(rows(page)).toHaveCount(3)
+  await page.setViewportSize({ width: 412, height: 915 })
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
+})
+
+test('a pinned producer identity is explained with no name and no identity', async ({ page }) => {
+  await sources(page, { requests: 'pinnedid', users: 'pinnedid' })
+  await signIn(page, 'pinnedid')
+  await page.goto('/admin/#/users')
+  const stopped = page.getByTestId('stopped')
+  await expect(stopped).toContainText('المصدر المثبت مختلف')
+  await expect(stopped).toContainText('ADMIN_INDEX_NAME')
+  await expect(stopped).not.toContainText('sr_')
+})
+
+test('others see nothing of a wrong pin: no reason, no name, no setting', async ({ page }) => {
+  await sources(page, { requests: 'pinned', users: 'pinned' })
+  await signIn(page, 'pinread')
+  for (const path of ['', 'users', 'requests', 'urgent']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(page.locator('.content h2, .content table, .content .empty').first(), path).toBeVisible()
+    await expect(page.getByTestId('stopped'), path).toHaveCount(0)
+    for (const secret of ['local-typo', 'ADMIN_INDEX_NAME', 'المصدر المثبت']) await expect(page.locator('.content'), path).not.toContainText(secret)
+  }
+  await page.goto('/admin/#/requests')
+  await expect(page.getByTestId('partial')).toBeVisible()
+})
+
+test('a separate index is shown as a part, whatever its producer promises', async ({ page }) => {
+  await sources(page, { requests: 'recovered', users: 'recovered' })
+  await signIn(page, 'recovered')
+  await page.goto('/admin/#/users')
+  await expect(rows(page)).toHaveCount(3)
+  await expect(total(page)).toContainText('قراءة جزئية')
+  await expect(page.getByTestId('stopped')).toHaveCount(0)
 })

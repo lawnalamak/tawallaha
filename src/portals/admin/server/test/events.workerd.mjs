@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util'
 import { precheck } from './source-rules.mjs'
 import { parseJsonc } from './staging-rules.mjs'
 import { NEED, PARTNER, uses, whatsapp, whatsappEntry } from './whatsapp-kit.mjs'
-import { isolated, jsonc, server, signedIn, toolsIn } from './workerd-kit.mjs'
+import { consoleWithRoles, isolated, jsonc, server, signedIn, toldOwnerOnly, toolsIn } from './workerd-kit.mjs'
 import { upload, wranglerIn } from './wrangler-kit.mjs'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { tools: { type: 'string' } } })
@@ -53,6 +53,7 @@ const untouched = (await digest(checkout)).digest('hex')
 const theirs = await jsonc(checkout + '/wrangler.tawallaha.jsonc')
 const readerFile = await jsonc(server + '../wrangler.admin-read.events.jsonc')
 const stand = await isolated(tools)
+const withRoles = await consoleWithRoles(tools)
 const READER = stand.reader.name
 const PRODUCER = 'tawallaha-wa-events-test'
 
@@ -68,6 +69,11 @@ const said = /```jsonc\n("vars": \{ "ADMIN_SOURCE_NAME"[\s\S]*?)\n```/.exec(guid
 assert.ok(said, 'SOURCE_BINDING.md does not show the name the reader declares')
 const expects = parseJsonc(`{${said[1]}}`).vars
 assert.equal(expects.ADMIN_SOURCE_NAME, documented.props.source, 'the guide declares one name and binds another')
+// And the recovery as written: a second index, with the same expected name.
+const recovers = /```jsonc\n("vars": \{ "ADMIN_INDEX_NAME"[\s\S]*?)\n```/.exec(guide)
+assert.ok(recovers, 'SOURCE_BINDING.md does not show the recovery settings')
+const recovery = parseJsonc(`{${recovers[1]}}`).vars
+assert.equal(recovery.ADMIN_SOURCE_NAME, documented.props.source)
 const LINES = {
   right: line,
   wrong: { ...line, props: { source: documented.props.source + '-old' } },
@@ -130,6 +136,10 @@ try {
     ...readerFile, name: READER, main: './entry.mjs', entry: READER_ENTRY, vars: { ...readerFile.vars, ...expects },
   })
   assert.equal(named.worker.bindings.ADMIN_SOURCE_NAME, documented.props.source)
+  const separate = await settingsFile('reader-separate', {
+    ...readerFile, name: READER, main: './entry.mjs', entry: READER_ENTRY, vars: { ...readerFile.vars, ...recovery },
+  })
+  assert.equal(separate.worker.bindings.ADMIN_INDEX_NAME, recovery.ADMIN_INDEX_NAME)
   const { account_id: _, ...copy } = theirs
   const producers = {}
   for (const [label, binding] of Object.entries(LINES)) {
@@ -148,15 +158,15 @@ try {
   async function deployment(first, run, readerAs = reader) {
     const { owner, list: [site] } = stand.workers()
     const source = whatsapp({ theirs, script: '', events: READER, customers: ['966511111160', '966511111161'], name: PRODUCER })
-    const workers = (label) => [
-      site,
-      { name: READER, ...readerAs.worker },
+    const workers = (label, settings) => [
+      { ...site, script: withRoles },
+      { name: READER, ...settings.worker },
       {
         ...source.definition, ...producers[label].worker, outboundService: source.definition.outboundService,
         bindings: { ...producers[label].worker.bindings, ...source.definition.bindings },
       },
     ]
-    const mf = new tools.Miniflare({ workers: workers(first) })
+    const mf = new tools.Miniflare({ workers: workers(first, readerAs) })
     try {
       const [a, b] = ['966511111160', '966511111161']
       const { api } = await signedIn(mf, owner, [a, b, PARTNER.number, NEED, 'fixture-', source.idKey])
@@ -166,7 +176,7 @@ try {
         say: chat.say,
         a,
         b,
-        deploy: (label) => mf.setOptions({ workers: workers(label) }),
+        deploy: (label, settings = readerAs) => mf.setOptions({ workers: workers(label, settings) }),
         /** What has reached the events door since the last deployment. */
         log: async () => (await (await mf.getWorker(READER)).fetch('https://log/')).json(),
         /** What their Worker still holds for the console. */
@@ -178,6 +188,9 @@ try {
             .sort((x, y) => x.key.localeCompare(y.key))
         },
         stopped: async () => (await api('list/users', {})).body.stopped?.reason,
+        page: async () => (await api('list/users', {})).body,
+        /** The owner's notice, checked as given to no other role. */
+        told: (reason, never) => toldOwnerOnly(mf, api, reason, never),
       })
     } finally {
       await mf.dispose()
@@ -265,6 +278,53 @@ try {
     assert.equal(after.find((r) => r.key.startsWith('requests/')).status, 'cancelled', 'the change made while refused is missing')
     console.log('PASS reader declaring the name: a mistyped first binding is refused as "misnamed" and pins nothing; mended, the held records arrive once')
   }, named)
+
+  // A wrong name pinned before the reader declared any, and the way out of it (TA-25).
+  await deployment('typo', async (d) => {
+    const wrong = LINES.typo.props.source
+    await d.join()
+    await d.say(d.a, NEED)
+    await d.say(d.a, 'أرسل لهم')
+    await eventually(async () => (await d.rows()).length === 2 && !(await d.held()).length, 'the mistyped name being taken')
+    const first = await d.rows()
+
+    // The line is put right and the reader now says whose records these should be: the two disagree with what is held.
+    await d.deploy('right', named)
+    await d.say(d.b, NEED)
+    await eventually(async () => (await d.log()).length >= 2 && (await d.held()).length === 2, 'the right name being refused')
+    refusedAs(await d.log(), 'pinned')
+    assert.deepEqual(await d.rows(), first, 'a refused source changed what the console holds')
+    assert.equal((await d.told('pinned', [wrong, 'ADMIN_'])).held, wrong)
+    const waiting = await d.held()
+    console.log(`PASS a wrong name pinned before: the right one is refused as "pinned", the owner alone is told the held name, ${waiting.length} records held`)
+
+    // The recovery as the guide writes it. No new message: what is held must come by itself.
+    await d.deploy('right', separate)
+    await eventually(async () => !(await d.held()).length, 'the held records arriving in the separate index')
+    await sleep(7000)
+    assert.deepEqual(takenOnce(await d.log(), 'into the separate index'), waiting)
+    const second = await d.rows()
+    assert.deepEqual(keys(second), waiting, 'the two indexes were mixed')
+    const page = await d.page()
+    assert.deepEqual([page.partial, page.total, page.stopped], [true, undefined, undefined])
+    console.log('PASS a separate index by the reader settings: the held records arrive once, none of the first index is in it, and it is read as a part')
+
+    // Back: the first index as it was, and it still takes nothing from the corrected line.
+    await d.deploy('right', named)
+    assert.deepEqual(await d.rows(), first, 'the first index changed')
+    await d.say(d.b, 'أرسل لهم')
+    await eventually(async () => (await d.log()).length >= 2 && (await d.held()).length >= 1, 'the change being refused again')
+    refusedAs(await d.log(), 'pinned')
+    assert.deepEqual(await d.rows(), first, 'the first index took a refused change')
+    const later = await d.held()
+    await d.deploy('right', separate)
+    await eventually(async () => !(await d.held()).length, 'the change arriving after going forward again')
+    await sleep(7000)
+    assert.deepEqual(takenOnce(await d.log(), 'forward again'), later)
+    const last = await d.rows()
+    assert.deepEqual(keys(last), [...new Set([...keys(second), ...later])].sort(), 'a record was lost, added or listed twice')
+    console.log('PASS back to the first index and forward again: each as it was left, and a change made meanwhile arrives once')
+  })
 
   const judged = (binding, vars) => precheck([
     { where: 'temporary', config: { name: theirs.name, account_id: theirs.account_id, services: [binding] } },

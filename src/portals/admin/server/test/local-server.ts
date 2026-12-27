@@ -35,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'], ['misnamed', 'owner'], ['unset', 'owner'], ['misread', 'support'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'], ['misnamed', 'owner'], ['unset', 'owner'], ['misread', 'support'], ['pinned', 'owner'], ['pinread', 'support'], ['pinnedid', 'owner'], ['recovered', 'owner'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -73,9 +73,14 @@ interface Refused {
   expected?: string
   /** The first binding there ever was: nothing is held when this batch arrives. */
   first?: boolean
+  /** Who the records held came from, where that was not the source the settings now mean. */
+  held?: { door: string; said?: string }
 }
-async function summaryIndex(promised: boolean, refused?: Refused): Promise<OverviewSources> {
-  const index = recordIndex(memoryIndex().storage, Date.now, { strict: refused?.strict, expected: refused?.expected })
+async function summaryIndex(promised: boolean, refused?: Refused, separate?: { expected: string }): Promise<OverviewSources> {
+  const store = memoryIndex()
+  const index = recordIndex(store.storage, Date.now, separate
+    ? { separate: true, expected: separate.expected }
+    : { strict: refused?.strict, expected: refused?.held ? undefined : refused?.expected })
   const version = Date.now() - 60_000
   const at = (i: number) => version - 60_000 + i * 10
   const events = [
@@ -90,18 +95,20 @@ async function summaryIndex(promised: boolean, refused?: Refused): Promise<Overv
     ...['bn-Latn', 'bn', 'ar-SA'].map((language, i) => ({ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(i)}`, createdAt: at(i), language } })),
     ...(promised ? ['requests', 'users'].map((resource) => ({ type: 'coverage', resource, version, complete: true, since: 0 })) : []),
   ]
-  const send = ({ door, declared, said }: Refused, batch: object[]) => index.events(new Request('https://index/v1/events', {
+  let judge = index
+  const send = ({ door, declared, said }: Refused, batch: object[]) => judge.events(new Request('https://index/v1/events', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(door && { 'x-admin-source': door }), ...(declared && { 'x-admin-producer': declared }) },
     body: JSON.stringify({ events: batch, ...(said && { source: said }) }),
   }))
   // A strict reader takes the records only from the producer its binding declares.
-  const own = refused?.strict ? { door: 'local', declared: PRODUCER, said: PRODUCER } : { door: 'local' }
+  const own = refused?.held ?? (refused?.strict ? { door: 'local', declared: PRODUCER, said: PRODUCER } : { door: 'local' })
   if (!refused?.first && !(await send(own, events)).ok) throw new Error('the fixture index refused its events')
+  if (refused?.held) judge = recordIndex(store.storage, Date.now, { expected: refused.expected })
   // The same conversations from somewhere else, under other ids: what a source that has moved would send.
   if (refused && (await send(refused, [{ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(40)}` } }])).status !== 409)
     throw new Error('the fixture index took another source')
-  return bindingSources({ fetch: (request) => index.read(request) }, 'requests,users')
+  return bindingSources({ fetch: (request) => judge.read(request) }, 'requests,users')
 }
 const PRODUCER = `sr_${letters(1)}`
 const indexed = {
@@ -112,6 +119,9 @@ const indexed = {
   unconfirmed: await summaryIndex(true, { door: 'local', said: PRODUCER, strict: true, expected: 'local' }),
   misnamed: await summaryIndex(true, { door: 'locl', expected: 'local', first: true }),
   unset: await summaryIndex(true, { door: 'local', declared: PRODUCER, said: PRODUCER, strict: true, first: true }),
+  pinned: await summaryIndex(true, { door: 'local', expected: 'local', held: { door: 'local-typo' } }),
+  pinnedid: await summaryIndex(true, { door: 'local', declared: PRODUCER, said: PRODUCER, expected: 'local', held: { door: 'local', said: `sr_${letters(2)}` } }),
+  recovered: await summaryIndex(true, undefined, { expected: 'local' }),
 }
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }

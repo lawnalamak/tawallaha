@@ -199,7 +199,7 @@ export const consoleWithRoles = ({ bundle }) =>
   })
 
 /** The owner is told why the import is stopped; the others who may see the list are not, and see a part. */
-export async function toldOwnerOnly(mf, api, reason) {
+export async function toldOwnerOnly(mf, api, reason, never = []) {
   const asRole = async (role) => assert.equal((await mf.dispatchFetch(origin + '/api/admin/__role?role=' + role)).status, 204)
   const answers = [await api('list/users', {}), await api('snapshot')]
   for (const { body } of answers) assert.equal(body.stopped?.reason, reason)
@@ -209,6 +209,7 @@ export async function toldOwnerOnly(mf, api, reason) {
     const home = await api('snapshot')
     assert.deepEqual([list.body.partial, list.body.stopped, home.body.stopped], [true, undefined, undefined], role)
     assert.ok(!JSON.stringify([list.body, home.body]).includes('sr_'), role + ' was given a producer identity')
+    for (const word of never) assert.ok(!JSON.stringify([list.body, home.body]).includes(word), role + ' was given ' + word)
   }
   await asRole('owner')
   return answers[0].body.stopped
