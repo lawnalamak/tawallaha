@@ -3,6 +3,7 @@ import type { Request, Snapshot } from '../../../../shared/contracts/personal'
 import { useStore } from '../data/store'
 import { normalizeText } from '../lib/format'
 import { RequestRow } from '../ui/cards'
+import { live } from '../ui/offers'
 import { Empty, Page } from '../ui/common'
 import { usePrefs } from '../ui/prefs'
 
@@ -21,7 +22,7 @@ export type Filter = (typeof FILTERS)[number]
 export function filterRequests(data: Snapshot, filter: Filter, now = Date.now()): Request[] {
   const has = {
     approval: new Set(data.approvals.filter((a) => a.state === 'pending').map((a) => a.requestId)),
-    offers: new Set(data.offers.filter((o) => o.state === 'active').map((o) => o.requestId)),
+    offers: new Set(data.offers.filter(live).map((o) => o.requestId)),
     upcoming: new Set(
       data.appointments
         .filter((a) => !['cancelled', 'done'].includes(a.state) && Date.parse(a.start) > now)

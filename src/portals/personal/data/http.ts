@@ -86,6 +86,8 @@ export function httpGateway(
     if (response.status === 401) throw new GatewayError('unauthorized', 'auth')
     if (response.status === 408 || response.status === 429 || response.status >= 500)
       throw new GatewayError('server ' + response.status, 'network')
+    if (response.status === 400 && (await response.json().catch(() => null))?.error === 'changed')
+      throw new GatewayError('changed', 'rejected')
     if (!response.ok) throw new GatewayError('rejected ' + response.status, 'rejected')
     return response.status === 204 ? null : response.json()
   }

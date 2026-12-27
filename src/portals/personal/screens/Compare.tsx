@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Bookmark } from 'lucide-react'
-import type { Offer } from '../../../../shared/contracts/personal'
+import { offerVersion, type Offer } from '../../../../shared/contracts/personal'
 import { useStore } from '../data/store'
 import { shareText } from '../lib/device'
 import { latinDigits, offerTotal } from '../lib/format'
 import { go } from '../lib/router'
 import { useAct } from '../ui/actions'
-import { ApprovalCard, Simulate } from '../ui/cards'
+import { ApprovalCard, OfferState, Simulate } from '../ui/cards'
 import { Empty, Page, Sheet } from '../ui/common'
+import { live, offerState, useExpiry } from '../ui/offers'
 import { usePrefs } from '../ui/prefs'
 
 export function Compare({ id }: { id: string }) {
@@ -19,8 +20,12 @@ export function Compare({ id }: { id: string }) {
   const [confirming, setConfirming] = useState(false)
   const offers = data?.offers.filter((o) => o.requestId === id) ?? []
   const request = data?.requests.find((r) => r.id === id)
+  useExpiry(offers)
+  // النافذة لا تبقى لعرض ليس في بيانات صاحب الجلسة، ولا ترسل على غير ما فُتحت عليه.
+  const current = target && offers.find((o) => o.id === target.offer.id)
+  const changed = !!current && (!live(current) || offerVersion(current) !== offerVersion(target!.offer))
   const approvals = data?.approvals.filter((a) => a.requestId === id && a.state === 'pending') ?? []
-  const active = offers.filter((o) => o.state === 'active' || o.state === 'negotiating')
+  const active = offers.filter((o) => live(o) || o.state === 'negotiating')
   const lowest = active.length > 1 ? Math.min(...active.map(offerTotal)) : null
   const list = (items: string[]) => (items.length ? items.join('، ') : t('notProvided'))
   const open =
@@ -86,7 +91,13 @@ export function Compare({ id }: { id: string }) {
     amount?: number,
   ) => {
     setBusy(true)
-    const ok = await act({ type: 'offer.action', offerId: offer.id, action, target: amount })
+    const ok = await act({
+      type: 'offer.action',
+      offerId: offer.id,
+      action,
+      target: amount,
+      seen: offerVersion(offer),
+    })
     // التأكيد يظهر أمام المستخدم فورًا، لا في أعلى الصفحة خارج نظره.
     if (ok && action === 'accept') setConfirming(true)
     setBusy(false)
@@ -117,17 +128,9 @@ export function Compare({ id }: { id: string }) {
                 <tr>
                   <td />
                   {offers.map((o) => (
-                    <th key={o.id} scope="col" className={'offer-' + o.state}>
+                    <th key={o.id} scope="col" className={'offer-' + offerState(o)}>
                       <span dir="auto">{o.provider.name}</span>
-                      {o.state !== 'active' && (
-                        <small>
-                          {t(
-                            o.state === 'expired'
-                              ? 'offerExpired'
-                              : (o.state as 'negotiating' | 'accepted' | 'rejected' | 'withdrawn'),
-                          )}
-                        </small>
-                      )}
+                      <OfferState offer={o} />
                     </th>
                   ))}
                 </tr>
@@ -137,7 +140,7 @@ export function Compare({ id }: { id: string }) {
                   <tr key={label}>
                     <th scope="row">{label}</th>
                     {offers.map((o) => (
-                      <td key={o.id} className={'offer-' + o.state}>
+                      <td key={o.id} className={'offer-' + offerState(o)}>
                         {cell(o)}
                       </td>
                     ))}
@@ -147,7 +150,7 @@ export function Compare({ id }: { id: string }) {
                   <td />
                   {offers.map((o) => (
                     <td key={o.id}>
-                      {o.state === 'active' && open && (
+                      {live(o) && open && (
                         <>
                           <button
                             className="button small"
@@ -216,30 +219,36 @@ export function Compare({ id }: { id: string }) {
           ))}
         </Sheet>
       )}
-      {target && (
+      {target && current && (
         <Sheet title={t('discount')} onClose={() => setTarget(null)}>
-          <label className="field">
-            {t('targetPrice')}
-            <input
-              inputMode="decimal"
-              dir="ltr"
-              value={target.value}
-              onChange={(e) => setTarget({ ...target, value: latinDigits(e.target.value) })}
-            />
-          </label>
-          <button
-            className="button"
-            onClick={() => {
-              void run(
-                target.offer,
-                'discount',
-                Number(target.value) > 0 ? Number(target.value) : undefined,
-              )
-              setTarget(null)
-            }}
-          >
-            {t('askProvider')}
-          </button>
+          {changed ? (
+            <p role="alert">{t('offerChanged')}</p>
+          ) : (
+            <>
+              <label className="field">
+                {t('targetPrice')}
+                <input
+                  inputMode="decimal"
+                  dir="ltr"
+                  value={target.value}
+                  onChange={(e) => setTarget({ ...target, value: latinDigits(e.target.value) })}
+                />
+              </label>
+              <button
+                className="button"
+                onClick={() => {
+                  void run(
+                    target.offer,
+                    'discount',
+                    Number(target.value) > 0 ? Number(target.value) : undefined,
+                  )
+                  setTarget(null)
+                }}
+              >
+                {t('askProvider')}
+              </button>
+            </>
+          )}
         </Sheet>
       )}
     </Page>

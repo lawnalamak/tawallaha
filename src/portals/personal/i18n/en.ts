@@ -245,6 +245,8 @@ const en: Dict = {
   accepted: 'Chosen',
   rejected: 'Rejected',
   offerExpired: 'Offer expired',
+  offerChanged:
+    'This offer changed or is no longer available, so nothing was done with it. Check the offers and choose again.',
   withdrawn: 'Withdrawn',
   shareComparison: 'Share comparison',
   shareComparisonNote: 'Only prices and timing are shared. No name, number or request text.',

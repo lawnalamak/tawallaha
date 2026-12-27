@@ -242,6 +242,7 @@ const hi: Dict = {
   accepted: 'आपने चुना',
   rejected: 'अस्वीकृत',
   offerExpired: 'ऑफ़र खत्म',
+  offerChanged: 'यह ऑफ़र बदल गया है या अब उपलब्ध नहीं है, इसलिए इस पर कुछ नहीं किया गया। ऑफ़र देखकर फिर चुनें।',
   withdrawn: 'वापस लिया',
   shareComparison: 'तुलना साझा करें',
   shareComparisonNote: 'सिर्फ़ दाम और समय साझा होते हैं। नाम, नंबर या अनुरोध नहीं।',

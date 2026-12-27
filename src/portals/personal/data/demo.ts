@@ -3,6 +3,7 @@
  * يحاكي أحداث الخادم فقط عندما يضغط المستخدم زر المحاكاة، وكل بياناته أمثلة.
  */
 import {
+  offerVersion,
   PROTOCOL_VERSION,
   type Account,
   type Command,
@@ -191,6 +192,15 @@ export function demoGateway(
     return request
   }
 
+  const live = (offer: Offer) =>
+    offer.state === 'active' && !(offer.validUntil && Date.parse(offer.validUntil) < now())
+
+  /** تغير العرض يبطل ما طُلبت الموافقة عليه منه. */
+  function expireApprovals(state: State, offerId: string) {
+    for (const a of state.approvals)
+      if (a.offerId === offerId && a.state === 'pending') a.state = 'expired'
+  }
+
   function addOffers(state: State, request: Request) {
     const make = (name: string, price: number, extra: Partial<Offer>): Offer => ({
       id: uid(),
@@ -265,6 +275,7 @@ export function demoGateway(
       negotiating.previousPrice = negotiating.price
       negotiating.price = Math.round(negotiating.price * 0.9)
       negotiating.state = 'active'
+      expireApprovals(state, negotiating.id)
       event(request, 'offer_updated', 'offers', negotiating.provider.name)
       notify(
         state,
@@ -505,7 +516,8 @@ export function demoGateway(
         if (approval.action === 'contact_provider') event(request, 'sent', 'contacting')
         if (approval.action === 'book' && approval.offerId) {
           const offer = find(state.offers, approval.offerId)
-          if (offer.state !== 'active') throw new GatewayError('offer unavailable', 'rejected')
+          if (!live(offer) || offerVersion(offer) !== approval.offerVersion)
+            throw new GatewayError('changed', 'rejected')
           for (const other of state.offers)
             if (other.requestId === request.id)
               other.state = other.id === offer.id ? 'accepted' : 'rejected'
@@ -537,8 +549,8 @@ export function demoGateway(
       case 'offer.action': {
         const offer = find(state.offers, command.offerId)
         const request = find(state.requests, offer.requestId)
-        if (offer.state !== 'active' || (offer.validUntil && Date.parse(offer.validUntil) < now()))
-          throw new GatewayError('offer unavailable', 'rejected')
+        if (!live(offer) || offerVersion(offer) !== command.seen)
+          throw new GatewayError('changed', 'rejected')
         if (command.action === 'reject') offer.state = 'rejected'
         else if (command.action === 'accept') {
           if (state.approvals.some((a) => a.offerId === offer.id && a.state === 'pending')) break
@@ -552,6 +564,7 @@ export function demoGateway(
             id: approvalId,
             requestId: request.id,
             offerId: offer.id,
+            offerVersion: offerVersion(offer),
             action: 'book',
             summary: say(
               'تأكيد الحجز مع ' +
@@ -578,6 +591,7 @@ export function demoGateway(
           })
         } else {
           offer.state = 'negotiating'
+          expireApprovals(state, offer.id)
           reply(
             state,
             say(

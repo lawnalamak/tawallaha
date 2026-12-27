@@ -16,7 +16,8 @@ import { outboxBox } from './box'
 import { ENDED, nextToSend, owns, unclaimed, visible, type Queued } from './outbox'
 
 /** 'unsaved': تنتظر الإرسال في ذاكرة الصفحة فقط. */
-export type SendResult = 'ok' | 'queued' | 'unsaved' | 'network' | 'rejected'
+/** changed: العرض غير الذي رآه المستخدم. stale: تبدّل صاحب الشاشة قبل وصول الرد. */
+export type SendResult = 'ok' | 'queued' | 'unsaved' | 'network' | 'rejected' | 'changed' | 'stale'
 
 type Store = {
   gateway: Gateway
@@ -76,6 +77,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   /** يزيد عند الخروج، فتُهمل ردود الحساب السابق المتأخرة. */
   const epoch = useRef(0)
   const loads = useRef(0)
+  const applied = useRef(0)
   const hydrated = useRef<Promise<void> | null>(null)
 
   /** عملية واحدة في كل مرة على صندوق الإرسال، ثم نعرض ما فيه. دون تغيير: قراءة فقط. */
@@ -159,6 +161,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const loseIdentity = useCallback(() => {
     const ended = identityRef.current
     if (ended) {
+      // ما ينتظر رده باسمه لا يُعرض بعد الآن.
+      epoch.current++
       void idb.set(ENDED, ended)
       setDraftAfter(ended)
     }
@@ -176,6 +180,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const apply = useCallback(
     (next: Snapshot) => {
       const owner = next.account?.id ?? null
+      // تبدّل صاحب الشاشة: ما طُلب للسابق ولم يصل رده يُهمل.
+      if (identityRef.current && owner !== identityRef.current) epoch.current++
       identify(owner)
       void setDraftOwner(owner)
       // بعد نقل المسودة: من تأكد الآن هو صاحب الجهاز، فيعود الضيف ضيفًا.
@@ -213,6 +219,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           await commit(() => box.remove(item, gateway.mode !== 'server'))
           peers.current?.postMessage('sent')
         } catch (error) {
+          // فشل إرسال لحساب سابق لا يمس جلسة من بعده، وتبقى الرسالة لصاحبها.
+          if (started !== epoch.current) break
           // انقطاع أو انتهاء جلسة أو تبدل حساب: تبقى في الانتظار. الفشل النهائي للرفض فقط.
           if (error instanceof GatewayError && error.kind !== 'rejected') {
             if (error.kind === 'auth') loseSession()
@@ -237,14 +245,16 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     await hydrate()
     const ticket = ++loads.current
     const started = epoch.current
-    const stale = () => ticket !== loads.current || started !== epoch.current
     try {
       const next = await gateway.load()
-      if (stale()) return
+      // الأقدم يُقبل ما لم يُطبَّق أحدث منه؛ وإلا حجب تتابعُ الطلبات على شبكة بطيئة كل تحديث.
+      if (started !== epoch.current || ticket < applied.current) return
+      applied.current = ticket
       apply(next)
       setLoadError(false)
     } catch (error) {
-      if (stale()) return
+      // الفشل لا يُعتد به إلا من آخر طلب.
+      if (started !== epoch.current || ticket !== loads.current) return
       if (error instanceof GatewayError && error.kind === 'auth') return loseSession()
       return setLoadError('network')
     }
@@ -306,9 +316,16 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       const started = epoch.current
       try {
         const next = await gateway.send(command, identityRef.current)
-        if (started === epoch.current) apply(next)
+        if (started !== epoch.current) return 'stale'
+        apply(next)
         return 'ok'
       } catch (error) {
+        // فشلُ أمرٍ لحساب سابق لا يمس جلسة من بعده.
+        if (started !== epoch.current) return 'stale'
+        if (error instanceof GatewayError && error.message === 'changed') {
+          void reload()
+          return 'changed'
+        }
         if (error instanceof GatewayError && error.kind === 'auth') loseSession()
         if (error instanceof GatewayError && error.kind === 'identity') {
           loseIdentity()

@@ -253,6 +253,7 @@ export default {
   accepted: 'اخترته',
   rejected: 'مرفوض',
   offerExpired: 'انتهى العرض',
+  offerChanged: 'تغيّر هذا العرض أو لم يعد متاحًا، فلم يُنفَّذ عليه شيء. راجع العروض واختر من جديد.',
   withdrawn: 'مسحوب',
   shareComparison: 'شارك المقارنة',
   shareComparisonNote: 'تُشارك الأسعار والمواعيد فقط. بدون اسمك ولا رقمك ولا وصف طلبك.',

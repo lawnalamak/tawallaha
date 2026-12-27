@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { CalendarPlus, ExternalLink, Star } from 'lucide-react'
-import type { Appointment, Approval, Request, Result } from '../../../../shared/contracts/personal'
+import type {
+  Appointment,
+  Approval,
+  Offer,
+  Request,
+  Result,
+} from '../../../../shared/contracts/personal'
 import { useStore } from '../data/store'
 import type { DemoGateway } from '../data/demo'
 import { download } from '../lib/device'
@@ -9,6 +15,7 @@ import { calendarFile } from '../lib/ics'
 import { go } from '../lib/router'
 import { useAct } from './actions'
 import { Status } from './common'
+import { offerState, outdated, useExpiry } from './offers'
 import { usePrefs } from './prefs'
 
 export function ApprovalCard({ approval, showTitle }: { approval: Approval; showTitle?: boolean }) {
@@ -19,6 +26,10 @@ export function ApprovalCard({ approval, showTitle }: { approval: Approval; show
   const request = data?.requests.find((r) => r.id === approval.requestId)
   const expired =
     approval.state === 'pending' && !!approval.expiresAt && Date.parse(approval.expiresAt) < Date.now()
+  const offers = data?.offers ?? []
+  useExpiry(offers)
+  // تغيّر العرض: لا يُعرض نصها بسعره القديم، ولا يبقى إلا رفضها.
+  const stale = approval.state === 'pending' && !expired && outdated(approval, offers)
   const decide = async (approve: boolean) => {
     setBusy(true)
     await act({ type: 'approval.decide', approvalId: approval.id, approve })
@@ -27,24 +38,32 @@ export function ApprovalCard({ approval, showTitle }: { approval: Approval; show
   return (
     <div className={'card approval' + (approval.state === 'pending' ? ' pending' : '')}>
       <h3>{showTitle && request ? request.title : t('approvalTitle')}</h3>
-      <p dir="auto">{approval.summary}</p>
-      {approval.shares.length > 0 && (
+      {stale ? (
+        <p role="alert">{t('offerChanged')}</p>
+      ) : (
         <>
-          <p className="shares">{t('approvalShares')}</p>
-          <ul>
-            {approval.shares.map((item, i) => (
-              <li key={i} dir="auto">
-                {item}
-              </li>
-            ))}
-          </ul>
+          <p dir="auto">{approval.summary}</p>
+          {approval.shares.length > 0 && (
+            <>
+              <p className="shares">{t('approvalShares')}</p>
+              <ul>
+                {approval.shares.map((item, i) => (
+                  <li key={i} dir="auto">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </>
       )}
       {approval.state === 'pending' && !expired ? (
         <div className="row">
-          <button className="button small" disabled={busy} onClick={() => void decide(true)}>
-            {t('approve')}
-          </button>
+          {!stale && (
+            <button className="button small" disabled={busy} onClick={() => void decide(true)}>
+              {t('approve')}
+            </button>
+          )}
           <button className="button small quiet" disabled={busy} onClick={() => void decide(false)}>
             {t('decline')}
           </button>
@@ -126,17 +145,28 @@ export function ResultCard({ result }: { result: Result }) {
   )
 }
 
+/** حالة العرض بجانب اسمه متى لم يعد قائمًا، فلا يُقرأ سعره على أنه متاح. */
+export function OfferState({ offer }: { offer: Offer }) {
+  const { t } = usePrefs()
+  const state = offerState(offer)
+  if (state === 'active') return null
+  return <small>{t(state === 'expired' ? 'offerExpired' : state)}</small>
+}
+
 export function OffersSummary({ requestId }: { requestId: string }) {
   const { t, fmt } = usePrefs()
   const { data } = useStore()
   const offers = data?.offers.filter((o) => o.requestId === requestId) ?? []
+  useExpiry(offers)
   if (!offers.length) return null
   return (
     <div className="card offers-summary">
       <ul>
         {offers.map((offer) => (
-          <li key={offer.id} className={'offer-' + offer.state}>
-            <span dir="auto">{offer.provider.name}</span>
+          <li key={offer.id} className={'offer-' + offerState(offer)}>
+            <span>
+              <span dir="auto">{offer.provider.name}</span> <OfferState offer={offer} />
+            </span>
             <b>{fmt.money(offerTotal(offer), offer.currency)}</b>
           </li>
         ))}
@@ -177,7 +207,9 @@ export function RequestRow({ request }: { request: Request }) {
   const { t, fmt } = usePrefs()
   const { data } = useStore()
   const offers =
-    data?.offers.filter((o) => o.requestId === request.id && o.state !== 'withdrawn').length ?? 0
+    data?.offers.filter(
+      (o) => o.requestId === request.id && ['active', 'negotiating', 'accepted'].includes(offerState(o)),
+    ).length ?? 0
   const appointment = data?.appointments.find(
     (a) => a.requestId === request.id && !['cancelled', 'done'].includes(a.state),
   )
