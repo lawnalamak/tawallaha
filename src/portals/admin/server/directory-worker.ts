@@ -9,7 +9,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { DOOR_SOURCE, PRODUCER_SOURCE } from '../../../../shared/contracts/admin/index.js'
 import { directoryReader, type ReadDirectory } from './directory-read.js'
-import { indexNamed, recordIndex, type IndexStorage } from './record-index.js'
+import { indexInUse, indexNamed, recordIndex, type IndexStorage } from './record-index.js'
 
 interface Fetcher {
   fetch(request: Request): Promise<Response>
@@ -82,6 +82,11 @@ async function indexed(env: Env, request: Request) {
 
 export class AdminRead extends WorkerEntrypoint<Env> {
   fetch(request: Request) {
+    // Answered from the settings alone, so it holds for an index nothing has reached yet.
+    if (request.method === 'GET' && new URL(request.url).pathname === '/v1/index') {
+      const answer = indexInUse(this.env.ADMIN_INDEX_NAME)
+      return answer ? Response.json(answer) : new Response(null, { status: 503 })
+    }
     // Only a question goes on to the index, never the events' path, so this door cannot write to it.
     if (request.method === 'POST' && QUESTIONS.test(new URL(request.url).pathname)) return indexed(this.env, request)
     return reader.fetch(request, this.env)

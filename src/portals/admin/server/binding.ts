@@ -75,5 +75,8 @@ export function bindingSources(
     partners: () => get('partners'),
     requestDetail: (id) => get(`requests/${encodeURIComponent(id)}`),
   }
-  return Object.fromEntries(SERVED.filter((name) => names.includes(name)).map((name) => [name, all[name]])) as Sources
+  const sources = Object.fromEntries(SERVED.filter((name) => names.includes(name)).map((name) => [name, all[name]])) as Sources
+  // Which index the records come from is asked only where records do.
+  if (sources.requests || sources.users) sources.index = () => get('index')
+  return sources
 }

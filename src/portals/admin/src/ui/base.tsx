@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, STATUS_INFO, type ActionName, type ApiErrorCode, type RequestStatus, type MessageStatus, type Unavailable, type Stopped } from '../../../../../shared/contracts/admin/index.js'
 import { useI18n } from '../lib/i18n.js'
-import { useApp, type Loaded } from '../lib/store.js'
+import { useApp, useLoad, type Loaded } from '../lib/store.js'
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'mute'
 export const Badge = ({ tone = 'mute', children }: { tone?: Tone; children: ReactNode }) => (
@@ -167,6 +167,24 @@ export function ImportStopped({ stopped }: { stopped: Stopped }) {
       <b>{L('التصحيح:', 'To put it right:')}</b>{' '}
       {why[stopped.reason].remedy}
     </p>
+  )
+}
+
+/**
+ * Stays at the top of every page while the reader's settings put the records in a separate index, so its part of them
+ * is not taken for all of them. The server names it to the owner alone, and there is nothing to close it with.
+ */
+export function SeparateIndex() {
+  const { L } = useI18n()
+  const { api } = useApp()
+  const { data } = useLoad(() => api.indexInUse(), [api], 10_000)
+  if (!data?.separate) return null
+  return (
+    <div className="index-banner" role="status" data-testid="separate-index">
+      <b>{L('فهرس منفصل مستعمل:', 'A separate index is in use:')}</b> <bdi dir="ltr"><code>{data.separate}</code></bdi>.{' '}
+      {L('القراءة جزئية: المعروض من الطلبات والأفراد ما وصل هذا الفهرس فقط. السجلات السابقة لم تنتقل إليه، ولم تُمسح من الفهرس الأول.', 'The reading is partial: requests and people show only what reached this index. The earlier records were not moved to it, and were not removed from the first one.')}{' '}
+      {L('للرجوع إلى الأول احذف ADMIN_INDEX_NAME من إعداد القارئ وانشره.', "To go back to the first, take ADMIN_INDEX_NAME out of the reader's settings and deploy it.")}
+    </div>
   )
 }
 

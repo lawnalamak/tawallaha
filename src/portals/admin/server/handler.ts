@@ -5,7 +5,7 @@ import { login, logout, verify, type Context } from './auth.js'
 import { BASE, failure, fromConsole, json, readBody, readSessionCookie } from './http.js'
 import { accept, cancel, confirm } from './invites.js'
 import { list, LISTABLE, type Listable } from './lists.js'
-import { listRecords, RECORD_LISTS, requestView, unavailable, type RecordList } from './records.js'
+import { indexInUse, listRecords, RECORD_LISTS, requestView, unavailable, type RecordList } from './records.js'
 import { overview } from './snapshot.js'
 import type { AdminServerOptions, StoreTx } from './ports.js'
 
@@ -47,6 +47,8 @@ function route(method: string, path: string, query: URLSearchParams, body: Recor
   // Known to the contract but not connected to any data source: permission first, then `not_found`.
   if (get && path === '/alerts') return { needs: 'dashboard.view' }
   if (get && path === '/system') return { needs: 'system.view' }
+  // Which index is read is the owner's own setting: anyone else gets the same answer whatever it is, and unasked.
+  if (get && path === '/index') return { run: async (_tx, actor) => actor.staff.role === 'owner' ? async () => json(await indexInUse(options)) : json({}) }
   const request = get ? /^\/requests\/([^/]+)$/.exec(path) : null
   if (request) return { needs: 'requests.view', run: async (_tx, actor) => async () => json(await requestView(options, actor.permissions, decoded(request[1]!))) }
   if (!get && /^\/users\/[^/]+\/reveal$/.test(path)) return { needs: 'pii.reveal' }

@@ -7,7 +7,7 @@
 import {
   ApiError, APPOINTMENT_STAGES, ATTENTION, CURSOR, MAX_PAGE, REQUEST_STATUSES,
   type Feature, type Page, type PageAsk, type PartnerRow, type Permission, type Query, type RequestExtras, type RequestRow, type RequestStatus,
-  type RequestView, type SourcePage, type Unavailable, type UserRow, STOP_REASONS, type Stopped, DOOR_SOURCE, PRODUCER_SOURCE,
+  type RequestView, type SourcePage, type Unavailable, type UserRow, STOP_REASONS, type Stopped, type IndexInUse, DOOR_SOURCE, PRODUCER_SOURCE,
 } from '../../../../shared/contracts/admin/index.js'
 import { runQuery, statusCounts } from '../src/api/query.js'
 import { readQuery } from './lists.js'
@@ -327,6 +327,21 @@ export async function requestView(options: AdminServerOptions, permissions: read
   } catch (error) {
     options.onError?.(error)
     return { ...row, detail: 'failed' }
+  }
+}
+
+/** Which index the reader's settings put the records in. Nothing of an answer out of form is passed on. */
+export async function indexInUse(options: AdminServerOptions): Promise<IndexInUse> {
+  const source = options.sources?.index
+  if (!source) return {}
+  try {
+    const { separate, name } = (await within(source, options.sourceTimeoutMs)) as { separate?: unknown; name?: unknown }
+    if (separate === false) return {}
+    if (separate !== true || typeof name !== 'string' || !DOOR_SOURCE.test(name)) bad()
+    return { separate: name as string }
+  } catch (error) {
+    options.onError?.(error)
+    throw new ApiError('unavailable')
   }
 }
 

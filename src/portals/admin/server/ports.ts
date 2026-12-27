@@ -103,6 +103,8 @@ export interface Sources {
   partners?: () => Promise<SourceData<PartnerRow>>
   /** The extra sections of one request's screen. `{}` when there is nothing to add. */
   requestDetail?: (id: string) => Promise<RequestExtras>
+  /** `{ separate, name }`: whether the records above come from an index opened beside the first, and which. */
+  index?: () => Promise<unknown>
   /** Only `at` and `userRating` are used, for the satisfaction figure. */
   aiCalls?: () => Promise<SourceData<AiCall>>
   costs?: () => Promise<SourceData<Cost>>

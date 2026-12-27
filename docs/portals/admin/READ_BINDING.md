@@ -45,7 +45,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers'
 export class AdminRead extends WorkerEntrypoint<Env> {
   async fetch(request: Request): Promise<Response> {
     // POST /v1/requests/query · /v1/requests/figures · /v1/users/query · /v1/users/figures
-    // GET  /v1/partners · /v1/requests/<id>
+    // GET  /v1/partners · /v1/requests/<id> · /v1/index
   }
 }
 ```
@@ -53,7 +53,9 @@ export class AdminRead extends WorkerEntrypoint<Env> {
 المدخل المسمى لا يصله أحد من الإنترنت؛ لا يناديه إلا عامل مربوط به. **لا تضع هذه المسارات في `export default`**: عندها يقرؤها كل من يعرف العنوان. الربط هو المصادقة، فلا مفتاح ولا ترويسة سرية.
 
 2. الرد: `200` و`content-type: application/json`، لا يزيد على **٥ ميغابايت**، خلال **٥ ثوانٍ**. و`501` = لم يُغذَّ هذا المورد بعد، فيُعرض «غير مربوط». غير ذلك (خطأ، تحويل، HTML، JSON مبتور، حجم أكبر، تأخر) = المصدر «غير متاح». لا يتبع خادم الإدارة أي تحويل.
-3. الشركاء بشكل `{ rows, asOf, since }`، والتفاصيل `RequestExtras`، والطلبات والأفراد كما في القسم ١-ج. معرّف لا تفاصيل له يُعاد `200` و`{}`.
+3. `GET /v1/index` (TA-ADMIN-26) يُسأل حيث تُقرأ الطلبات أو الأفراد: `{"separate":false}`، أو `{"separate":true,"name":"<الاسم>"}` حين يفتح الإعداد فهرسًا منفصلًا، و`503` لاسم لا يُفهم. يجيب من الإعداد وحده، ولو لم يصل الفهرس شيء.
+
+   الشركاء بشكل `{ rows, asOf, since }`، والتفاصيل `RequestExtras`، والطلبات والأفراد كما في القسم ١-ج. معرّف لا تفاصيل له يُعاد `200` و`{}`.
 4. الشركاء والتفاصيل `GET` بلا جسم وبترويسة `accept`. أسئلة الطلبات والأفراد `POST` جسمها السؤال وحده، بترويستي `accept` و`content-type`. لا كوكي ولا هوية موظف في أي منها. الصلاحيات تُفرض في الإدارة **بعد** القراءة، فلا يبني المصدر قرارًا على صاحب الطلب.
 5. لا كتابة: المدخل لا يغيّر شيئًا مهما وصله (الـ`POST` هنا سؤال لا تعديل)، وأي مسار أو طريقة أخرى `404`.
 

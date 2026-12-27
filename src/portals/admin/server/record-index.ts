@@ -204,6 +204,12 @@ export function indexNamed(chosen: string | undefined) {
   if (typeof chosen === 'string' && DOOR_SOURCE.test(chosen)) return `summaries/v1/${chosen}`
 }
 
+/** What the reader says of the index its settings name, or nothing where the name reaches none. */
+export function indexInUse(chosen: string | undefined) {
+  if (indexNamed(chosen) === undefined) return
+  return chosen === undefined ? { separate: false } : { separate: true, name: chosen }
+}
+
 /** Why this batch's source may not write here, or nothing. `pin` makes it the source from now on. */
 async function refusal(tx: IndexTx, { door, declared, said }: Claim, { strict, expected, separate }: SourceRules): Promise<Omit<Stopped, 'at'> | undefined> {
   if (!door) return { reason: 'undeclared' }

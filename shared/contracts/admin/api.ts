@@ -93,6 +93,12 @@ export class ApiError extends Error {
   constructor(public code: ApiErrorCode, message: string = code) { super(message) }
 }
 
+/**
+ * The name of the separate index the records are read from: a part of them, without what the first one holds. Empty on
+ * the first index, and for everyone but the owner whichever it is.
+ */
+export interface IndexInUse { separate?: string }
+
 export interface PlaygroundResult { version: string; simulated: boolean; intent: string; reply: string; flags: string[] }
 
 /**
@@ -125,6 +131,7 @@ export interface AdminApi {
    */
   records(): Promise<Records>
   request(id: string): Promise<RequestView>
+  indexInUse(): Promise<IndexInUse>
   act(input: ActionInput): Promise<{ replayed: boolean }>
   revealContact(userId: string, reason: string): Promise<{ name: string; phone: string }>
   alerts(): Promise<Alert[]>
