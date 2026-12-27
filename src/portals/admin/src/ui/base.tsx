@@ -1,0 +1,212 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ApiError, STATUS_INFO, type ActionName, type ApiErrorCode, type RequestStatus, type MessageStatus, type Unavailable } from '../../../../../shared/contracts/admin/index.js'
+import { useI18n } from '../lib/i18n.js'
+import { useApp, type Loaded } from '../lib/store.js'
+
+export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'mute'
+export const Badge = ({ tone = 'mute', children }: { tone?: Tone; children: ReactNode }) => (
+  <span className={`badge ${tone}`}>
+    <span aria-hidden>{tone === 'ok' ? '✓' : tone === 'bad' ? '✕' : tone === 'warn' ? '!' : '•'}</span> {children}
+  </span>
+)
+
+export function StatusBadge({ status }: { status: RequestStatus }) {
+  const { lang } = useI18n()
+  const tone: Tone = status === 'completed' ? 'ok' : status === 'stuck' ? 'bad' : status === 'needs_human' || status === 'awaiting_approval' ? 'warn' : status === 'cancelled' ? 'mute' : 'info'
+  return <Badge tone={tone}>{STATUS_INFO[status][lang]}</Badge>
+}
+
+export const Card = ({ title, aside, children }: { title?: ReactNode; aside?: ReactNode; children: ReactNode }) => (
+  <section className="card">
+    {(title || aside) && (
+      <header className="card-head">
+        <h2>{title}</h2>
+        {aside}
+      </header>
+    )}
+    {children}
+  </section>
+)
+
+export const Facts = ({ items }: { items: [ReactNode, ReactNode][] }) => (
+  <dl className="facts">
+    {items.map(([k, v], i) => (
+      <div key={i}>
+        <dt>{k}</dt>
+        <dd>{v}</dd>
+      </div>
+    ))}
+  </dl>
+)
+
+export function useErrorText() {
+  const { L } = useI18n()
+  return (code: ApiErrorCode) =>
+    ({
+      unauthenticated: L('انتهت الجلسة. سجّل الدخول من جديد', 'Your session ended. Sign in again'),
+      bad_credentials: L('بيانات الدخول غير صحيحة', 'Wrong sign-in details'),
+      bad_code: L('رمز التحقق غير صحيح', 'Wrong verification code'),
+      bad_invite: L('الدعوة غير صالحة', 'Invalid invitation'),
+      weak_password: L('كلمة المرور قصيرة', 'Password too short'),
+      expired: L('انتهت المهلة', 'Expired'),
+      locked: L('محاولات كثيرة. انتظر ثم حاول مجددًا', 'Too many attempts. Wait and try again'),
+      forbidden: L('لا تملك صلاحية هذا الإجراء', 'You do not have permission'),
+      mfa_required: L('يتطلب هذا الإجراء مصادقة متعددة العوامل', 'This action requires multi-factor verification'),
+      not_found: L('السجل غير موجود', 'Record not found'),
+      conflict: L('تغيّر السجل من مستخدم آخر. أغلق النافذة وراجع الحالة الجديدة', 'The record changed. Close and review the new state'),
+      invalid: L('المدخلات أو حالة السجل لا تسمح بهذا الإجراء', 'The input or record state does not allow this'),
+      unsafe_retry: L('إعادة المحاولة غير آمنة: قد تتكرر رسالة لم يتأكد وصولها، أو بلغ الحد', 'Unsafe retry: an unconfirmed message could be duplicated, or the limit was reached'),
+      offline: L('انقطع الاتصال. أعد المحاولة بعد عودته', 'You are offline. Retry once reconnected'),
+      server: L('خطأ في الخادم', 'Server error'),
+      unavailable: L('مصدر البيانات غير متاح أو لا يغطي الفترة المطلوبة', 'The data source is unavailable or does not cover this period'),
+      not_built: L('هذه الشاشة غير مبنية على الخادم بعد', 'This screen is not built on the server yet'),
+      not_connected: L('هذه الشاشة غير متاحة: مصدرها غير مربوط', 'Not available: its source is not connected'),
+      not_provided: L('المصدر لا يوفر هذا الحقل، فلا يمكن التصفية به', 'The source does not provide this field, so it cannot be filtered on'),
+    })[code]
+}
+
+/** A few words for a link or menu entry that leads nowhere in this deployment. */
+export function useShortReason() {
+  const { L } = useI18n()
+  return (why: Unavailable) => (why === 'not_built' ? L('غير مبنية بعد', 'Not built yet') : L('المصدر غير مربوط', 'Source not connected'))
+}
+
+/** Stands in for a screen, or a part of one, that the server says is not there. */
+export function Closed({ why }: { why: Unavailable }) {
+  const text = useErrorText()
+  return <div className="empty" data-testid="unavailable">{text(why)}</div>
+}
+
+/** A control that is visible but leads nowhere, with the reason beside it. */
+export const Off = ({ className = 'chip', reason, children }: { className?: string; reason: string; children: ReactNode }) => (
+  <span className={`${className} off`} role="link" aria-disabled="true">{children} <small>{reason}</small></span>
+)
+
+/** A value the source did not give is unknown, never none or zero. */
+export function Missing({ name }: { name: string }) {
+  const { L } = useI18n()
+  return <p className="muted" data-testid={`missing-${name}`}>{L('غير متوفر من المصدر', 'Not provided by the source')}</p>
+}
+
+export function Gate<T>({ state, children }: { state: Loaded<T>; children: (data: T) => ReactNode }) {
+  const { L } = useI18n()
+  const text = useErrorText()
+  const { refresh } = useApp()
+  if (state.data !== undefined) return <>{children(state.data)}</>
+  if (state.error)
+    return (
+      <div className="empty" role="alert">
+        <p>{text(state.error.code)}</p>
+        {state.error.code !== 'forbidden' && <button onClick={refresh}>{L('إعادة المحاولة', 'Retry')}</button>}
+      </div>
+    )
+  return <div className="empty">{L('جارٍ التحميل…', 'Loading…')}</div>
+}
+
+export interface ActionSpec {
+  action: ActionName
+  targetId: string
+  label: string
+  expectedVersion?: number
+  value?: string
+  /** Dialog heading when the button label is only a symbol. */
+  title?: string
+  danger?: boolean
+  /** Extra field whose content becomes the action value. */
+  input?: { label: string; options?: { value: string; label: string }[] }
+}
+
+/** Every mutation goes through one confirmation dialog: reason required, one idempotency key per intent. */
+export function ActionButton({ spec, onDone }: { spec: ActionSpec; onDone?: () => void }) {
+  const { api, refresh } = useApp()
+  const { L } = useI18n()
+  const text = useErrorText()
+  const ref = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [value, setValue] = useState('')
+  const [key, setKey] = useState('')
+  const [version, setVersion] = useState<number>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<ApiErrorCode>()
+
+  useEffect(() => {
+    if (open) ref.current?.showModal()
+  }, [open])
+
+  const start = () => {
+    setReason('')
+    setValue(spec.input?.options?.[0]?.value ?? '')
+    // Kept for the life of the dialog, so retrying after a lost response cannot execute twice.
+    setKey(crypto.randomUUID())
+    setError(undefined)
+    // The version the person was looking at when deciding; background refreshes must not move it.
+    setVersion(spec.expectedVersion)
+    setOpen(true)
+  }
+  const submit = async () => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await api.act({ action: spec.action, targetId: spec.targetId, expectedVersion: version, value: spec.input ? value : spec.value, reason, idempotencyKey: key })
+      setOpen(false)
+      refresh()
+      onDone?.()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.code : 'server')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <button className={spec.danger ? 'danger' : ''} onClick={start} aria-label={spec.title}>
+        {spec.label}
+      </button>
+      {open && (
+        <dialog ref={ref} onClose={() => setOpen(false)}>
+          <h2>{spec.title ?? spec.label}</h2>
+          <p className="muted">{spec.targetId}</p>
+          {spec.input && (
+            <label>
+              {spec.input.label}
+              {spec.input.options ? (
+                <select value={value} onChange={(e) => setValue(e.target.value)}>
+                  {spec.input.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input value={value} onChange={(e) => setValue(e.target.value)} />
+              )}
+            </label>
+          )}
+          <label>
+            {L('السبب (يُسجَّل في سجل التدقيق)', 'Reason (recorded in the audit log)')}
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
+          </label>
+          {error && (
+            <p className="error" role="alert">
+              {text(error)}
+            </p>
+          )}
+          <div className="row end">
+            <button onClick={() => setOpen(false)}>{L('إلغاء', 'Cancel')}</button>
+            <button className={spec.danger ? 'danger solid' : 'primary'} disabled={busy || reason.trim().length < 5} onClick={submit}>
+              {L('تأكيد', 'Confirm')}
+            </button>
+          </div>
+        </dialog>
+      )}
+    </>
+  )
+}
+
+/** "Accepted" must never read like "delivered": the provider took it, the device has not confirmed. */
+export function useMessageNames(): Record<MessageStatus, string> {
+  const { L } = useI18n()
+  return { accepted: L('مقبولة (لم تُرسل بعد)', 'Accepted'), sent: L('مرسلة (لم يتأكد وصولها)', 'Sent, unconfirmed'), delivered: L('وصلت للجهاز', 'Delivered'), read: L('مقروءة', 'Read'), failed: L('فاشلة', 'Failed'), received: L('واردة', 'Inbound') }
+}

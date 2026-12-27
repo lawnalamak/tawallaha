@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dist-demo/
+dist-file/
+.e2e-results/
+dist-local/

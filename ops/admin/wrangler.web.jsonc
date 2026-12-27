@@ -1,0 +1,13 @@
+{
+  "name": "tawallaha-web",
+  "main": "web-gateway.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-12-26",
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "../../release/tawallaha-independent",
+    "run_worker_first": ["/admin", "/admin/*", "/api/admin/*"],
+  },
+  "services": [{ "binding": "ADMIN", "service": "tawallaha-admin" }],
+}

@@ -1,0 +1,161 @@
+// @ts-nocheck: the repository root type-checks e2e/ even when this package is not installed; Playwright runs these as they are.
+/** Lists and details read through the real server layer, with invented records. Nothing is faked in the browser. */
+import { expect, test, type Page } from './deps'
+import { signIn, sources } from './local'
+
+const NAV = (page: Page) => page.getByRole('navigation', { name: 'الأقسام' })
+const off = (page: Page, label: string) => NAV(page).locator('[aria-disabled=true]').filter({ hasText: label })
+const rows = (page: Page) => page.locator('.content tbody tr')
+const total = (page: Page) => page.getByTestId('total')
+const alert = (page: Page) => page.locator('.content [role=alert]').first()
+const closed = (page: Page) => page.getByTestId('unavailable')
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+
+test.afterEach(async ({ page }) => void (await sources(page, {})))
+
+test('the lists open from the overview, page on the server and show identity masked', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await sources(page, { requests: 'many' })
+  await signIn(page, 'lists')
+  await page.locator('a.kpi').filter({ has: page.getByText('الطلبات الحالية', { exact: true }) }).click()
+  await expect(total(page)).toContainText('60')
+  await expect(rows(page)).toHaveCount(25)
+  // Stage counts are the server's; where its records begin is stated.
+  await expect(page.locator('.stage').first()).toContainText('60')
+  await expect(page.getByTestId('covered-since')).toBeVisible()
+  await page.getByRole('button', { name: 'التالي' }).click()
+  await page.getByRole('button', { name: 'التالي' }).click()
+  await expect(rows(page)).toHaveCount(10)
+  await expect(page.getByRole('button', { name: 'التالي' })).toBeDisabled()
+
+  await page.goto('/#/users')
+  await expect(rows(page)).toHaveCount(2)
+  await expect(rows(page).first()).toContainText('P•••')
+  await expect(page.locator('.content')).not.toContainText('PRIVATE-FIXTURE-TEXT')
+  await rows(page).first().getByRole('link').click()
+  await expect(page.locator('.content')).toContainText('U-1')
+  await expect(page.locator('.content')).not.toContainText('PRIVATE-FIXTURE-TEXT')
+  // Operations the server cannot do are not offered.
+  await expect(page.getByRole('button', { name: /كشف|حظر/ })).toHaveCount(0)
+  await expect(page.getByTestId('read-only')).toBeVisible()
+
+  await page.goto('/#/partners')
+  await expect(rows(page)).toHaveCount(5)
+  await rows(page).first().getByRole('link').click()
+  await expect(page.getByRole('button', { name: /إيقاف|اعتماد/ })).toHaveCount(0)
+  await expect(page.getByTestId('read-only')).toBeVisible()
+  await page.setViewportSize({ width: 412, height: 915 })
+  for (const path of ['requests', 'requests/R-100', 'users', 'partners', 'partners/P-1']) {
+    await page.goto(`/#/${path}`)
+    await expect(page.locator('.content .empty')).toHaveCount(0)
+    expect(await overflow(page), path).toBeLessThanOrEqual(1)
+  }
+  expect(errors).toEqual([])
+})
+
+test('a request shows what its source holds and says what it does not', async ({ page }) => {
+  await signIn(page, 'detail')
+  await page.goto('/#/requests/R-2')
+  const content = page.locator('.content')
+  await expect(content).toContainText('جهة وهمية: 150 SAR')
+  await expect(content).toContainText('وصلت للجهاز')
+  // Sections nothing provides are unknown, not empty.
+  await expect(page.getByTestId('missing-understanding')).toHaveText('غير متوفر من المصدر')
+  await expect(page.getByTestId('missing-timeline')).toHaveText('غير متوفر من المصدر')
+  await expect(page.getByRole('button', { name: /تدخل يدوي|إلغاء الطلب/ })).toHaveCount(0)
+  await page.goto('/#/requests/R-1')
+  await expect(page.getByTestId('missing-offers')).toHaveText('غير متوفر من المصدر')
+  await page.goto('/#/requests/R-999')
+  await expect(alert(page)).toContainText('السجل غير موجود')
+  for (const [mode, text] of [['absent', 'تفاصيل الطلب غير مربوطة'], ['broken', 'تعذر قراءة تفاصيل الطلب']]) {
+    await sources(page, { requestDetail: mode })
+    await page.goto('/#/requests')
+    await page.goto('/#/requests/R-2')
+    await expect(page.getByTestId('detail-gap')).toContainText(text)
+    await expect(page.locator('.content')).toContainText('R-2')
+  }
+})
+
+test('each role reaches only its own resources, also by address', async ({ page }) => {
+  await signIn(page, 'sup')
+  await expect(NAV(page).getByRole('link', { name: 'الأفراد' })).toBeVisible()
+  await expect(NAV(page)).not.toContainText('الشركاء')
+  await page.goto('/#/partners')
+  await expect(alert(page)).toContainText('لا تملك صلاحية')
+  await expect(rows(page)).toHaveCount(0)
+  await page.goto('/#/requests/R-2')
+  await expect(page.locator('.content')).toContainText('150 SAR')
+  await expect(page.locator('.content')).not.toContainText('جهة وهمية')
+})
+
+test('without a source, the way in is closed with the reason', async ({ page }) => {
+  await sources(page, { requests: 'absent' })
+  await signIn(page, 'off')
+  for (const label of ['العمليات المباشرة', 'يحتاج تدخلًا']) {
+    await expect(off(page, label)).toContainText('المصدر غير مربوط')
+    await expect(NAV(page).locator('a').filter({ hasText: label })).toHaveCount(0)
+  }
+  for (const label of ['الذكاء الاصطناعي', 'الاتصالات', 'المالية', 'الدعم والجودة', 'النظام']) await expect(off(page, label)).toContainText('غير مبنية بعد')
+  await expect(NAV(page).getByRole('link', { name: 'الشركاء' })).toBeVisible()
+  for (const path of ['requests', 'urgent', 'requests/R-1']) {
+    await page.goto(`/#/${path}`)
+    await expect(closed(page), path).toContainText('مصدرها غير مربوط')
+    await expect(rows(page)).toHaveCount(0)
+  }
+  for (const path of ['ai', 'comms', 'finance', 'support', 'system', 'coverage']) {
+    await page.goto(`/#/${path}`)
+    await expect(closed(page), path).toContainText('غير مبنية على الخادم')
+  }
+  // A person's page still opens; the history it cannot read says why.
+  await page.goto('/#/users/U-1')
+  await expect(closed(page)).toContainText('مصدرها غير مربوط')
+  // The search box leaves out what has no source instead of failing.
+  await page.goto('/#/search?q=U-1')
+  await expect(page.locator('.content')).toContainText('المستخدمون')
+  await expect(page.locator('.content [role=alert]')).toHaveCount(0)
+})
+
+test('a broken source shows no rows and no count', async ({ page }) => {
+  await sources(page, { users: 'broken' })
+  await signIn(page, 'broken')
+  await page.goto('/#/users')
+  await expect(alert(page)).toContainText('مصدر البيانات غير متاح')
+  await expect(rows(page)).toHaveCount(0)
+  await expect(total(page)).toHaveCount(0)
+  await expect(page.getByText('fixture failure')).toHaveCount(0)
+})
+
+test('a source with few fields: the rest reads as unknown, and what cannot be filtered is closed', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await sources(page, { requests: 'sparse', users: 'sparse', partners: 'sparse' })
+  await signIn(page, 'sparse')
+  const card = page.locator('.kpi').filter({ has: page.getByText('عدد الطلبات', { exact: true }) })
+  await expect(card.locator('strong')).toHaveText('المصدر لا يوفر هذا الحقل')
+  await page.goto('/#/requests')
+  await expect(rows(page)).toHaveCount(2)
+  await expect(rows(page).first()).toContainText('—')
+  await expect(page.locator('.content')).not.toContainText('NaN')
+  await expect(page.getByLabel('المدينة', { exact: true })).toBeDisabled()
+  await page.goto('/#/urgent')
+  await expect(rows(page)).toHaveCount(1)
+  // Whether anyone has it is not known, which is not the same as nobody.
+  await expect(rows(page).first()).not.toContainText('غير مسند')
+  await page.goto('/#/users')
+  await expect(page.locator('.content [aria-disabled=true]').filter({ hasText: 'رصد إساءة' })).toBeVisible()
+  await page.goto('/#/users/U-1')
+  await expect(page.locator('.content')).not.toContainText('undefined')
+  await page.goto('/#/partners')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(page.locator('.content')).not.toContainText('NaN')
+  await rows(page).first().getByRole('link').click()
+  await expect(page.locator('.content')).not.toContainText('NaN')
+  await expect(page.locator('.content')).not.toContainText('لا ملاحظات جودة')
+  await expect(page.locator('.content')).not.toContainText('فرد')
+  // A shared address with a filter the source cannot answer is refused, not shown as empty.
+  await page.goto('/#/requests?city=Riyadh')
+  await expect(alert(page)).toContainText('لا يوفر')
+  await expect(total(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
