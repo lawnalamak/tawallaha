@@ -14,7 +14,7 @@ import { RequestDetail } from './screens/RequestDetail'
 import { Requests } from './screens/Requests'
 import { SignIn } from './screens/SignIn'
 import { LinkPhone, Welcome } from './screens/Welcome'
-import { Empty, Mark, Page } from './ui/common'
+import { Empty, Friend, Page } from './ui/common'
 import { usePrefs } from './ui/prefs'
 
 const NAV: [string, Key, typeof House][] = [
@@ -186,7 +186,7 @@ export function App() {
         {t('navHome')}
       </a>
       <nav className="nav" aria-label={t('appName')}>
-        <Mark size={40} className="nav-mark" />
+        <Friend size={56} className="nav-mark" />
         {NAV.map(([path, key, Icon]) => {
           const active = path === '/' ? route === '/' || route === '/chat' : route.startsWith(path)
           return (

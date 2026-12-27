@@ -34,7 +34,7 @@
 ## المواد
 في `store/`: ‏`icon-512.png`، ‏`feature-1024x500.png`، وأربع لقطات `phone-*.png` ‏(1080×1920).
 تُعاد بـ `npx tsx e2e/personal/store.shots.ts` بعد بناء نسخة الخادم (`dist/personal-e2e-server`).
-أيقونة المتجر وأيقونة أندرويد من الشعار المعتمد TW-BRAND-01 كاملًا دون قص: `npx tsx e2e/personal/android.icons.ts`.
+أيقونات المتجر وأندرويد والويب من الشعار المعتمد TW-BRAND-01 كاملًا دون قص: `npx tsx e2e/personal/brand.icons.ts`.
 
 ## محتوى التطبيق (Play Console)
 | البند | المقترح |

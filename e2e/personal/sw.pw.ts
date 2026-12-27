@@ -108,8 +108,8 @@ test('يحترم no-store في التخزين المسبق وعند الطلب',
 
   // من يطلب no-store لا يأخذ من المخبأ.
   await context.setOffline(true)
-  expect((await get(page, '/app/icons/mark.svg')).status).toBe(200)
-  expect((await get(page, '/app/icons/mark.svg', { cache: 'no-store' })).status).toBe(0)
+  expect((await get(page, '/app/icons/favicon.png')).status).toBe(200)
+  expect((await get(page, '/app/icons/favicon.png', { cache: 'no-store' })).status).toBe(0)
 })
 
 test('يقرأ من مخبأ التطبيق وحده، وينظف مخابئه القديمة دون غيرها', async ({ page }) => {

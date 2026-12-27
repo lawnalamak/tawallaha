@@ -183,7 +183,7 @@ main:focus-visible {
   color: var(--link);
   font-weight: 600;
 }
-.nav-mark {
+.friend.nav-mark {
   display: none;
 }
 .demo-banner,
@@ -201,17 +201,6 @@ main:focus-visible {
   display: flex;
   gap: 8px;
   align-items: center;
-}
-
-/* الشعار */
-.mark {
-  flex: none;
-}
-.mark-dot {
-  fill: var(--orange);
-}
-.mark-curve {
-  fill: var(--blue);
 }
 
 /* الأزرار والحقول */
@@ -1222,7 +1211,7 @@ main.app.bare {
   .nav a {
     min-height: 64px;
   }
-  .nav-mark {
+  .friend.nav-mark {
     display: block;
     margin: 0 auto 18px;
   }

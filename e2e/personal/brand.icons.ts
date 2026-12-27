@@ -1,6 +1,6 @@
 /**
- * أيقونات أندرويد والمتجر من الشعار المعتمد (TW-BRAND-01) كما هو: تصغير ووضع في المنتصف
- * فقط، دون قص أو إعادة رسم. التشغيل: `npx tsx e2e/personal/android.icons.ts`.
+ * أيقونات الويب وأندرويد والمتجر من الشعار المعتمد (TW-BRAND-01) كما هو: تصغير ووضع في
+ * المنتصف فقط، دون قص أو إعادة رسم. التشغيل: `npx tsx e2e/personal/brand.icons.ts`.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,10 +9,17 @@ import { chromium } from '@playwright/test'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const res = join(root, 'src/portals/personal/android/app/src/main/res/drawable-xxxhdpi')
+const web = join(root, 'src/portals/personal/public/icons')
 const logo = readFileSync(join(root, 'src/portals/personal/public/brand/friend.webp'))
 
 /** `radius`: نصف قطر أصغر دائرة تضم الشخصية، نسبةً إلى ضلع الصورة الناتجة. */
 const outputs = [
+  { file: join(web, 'favicon.png'), side: 64, radius: 0.5, fill: null },
+  { file: join(web, 'icon-192.png'), side: 192, radius: 0.48, fill: null },
+  { file: join(web, 'icon-512.png'), side: 512, radius: 0.48, fill: null },
+  // الأيقونة المقنعة: المنطقة المضمونة دائرة نصف قطرها 40٪.
+  { file: join(web, 'maskable-512.png'), side: 512, radius: 0.398, fill: '#ffffff' },
+  { file: join(web, 'apple-touch.png'), side: 180, radius: 0.44, fill: '#ffffff' },
   // الأيقونة التكيفية 108dp، والمنطقة المضمونة تحت أي قناع دائرة قطرها 66dp.
   { file: join(res, 'ic_launcher_foreground.png'), side: 432, radius: 33 / 108, fill: null },
   { file: join(res, 'splash.png'), side: 768, radius: 0.46, fill: null },

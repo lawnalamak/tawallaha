@@ -14,7 +14,7 @@ const out = join(root, 'docs/portals/personal/store')
 const assets = mkdtempSync(join(tmpdir(), 'tw-shots-'))
 mkdirSync(out, { recursive: true })
 cpSync(join(root, 'dist/personal-e2e-server'), join(assets, 'app'), { recursive: true })
-// أيقونة المتجر يصنعها android.icons.ts من الشعار المعتمد نفسه.
+// أيقونة المتجر يصنعها brand.icons.ts من الشعار المعتمد نفسه.
 
 const srv = await server(defaults, { assets })
 const site = (await srv.mf.ready).origin

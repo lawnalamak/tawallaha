@@ -25,4 +25,4 @@ gradle :app:bundleRelease
 ## الفحص دون SDK
 
 `npx tsx --test e2e/personal/android.unit.ts` يطابق الإعدادات مع `STORE.md` وmanifest التطبيق.
-الأيقونات تُعاد بـ `npx tsx e2e/personal/android.icons.ts`.
+الأيقونات تُعاد بـ `npx tsx e2e/personal/brand.icons.ts`.

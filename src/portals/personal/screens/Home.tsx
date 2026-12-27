@@ -3,7 +3,7 @@ import type { DemoGateway } from '../data/demo'
 import { useStore } from '../data/store'
 import { go } from '../lib/router'
 import { ApprovalCard, RequestRow } from '../ui/cards'
-import { Mark } from '../ui/common'
+import { Friend } from '../ui/common'
 import { setDraft } from '../data/draft'
 import { Composer } from '../ui/Composer'
 import { usePrefs } from '../ui/prefs'
@@ -28,7 +28,7 @@ export function Home() {
     <section className="page home">
       <header className="topbar">
         <span className="brand">
-          <Mark size={30} /> {t('appName')}
+          <Friend size={44} /> {t('appName')}
         </span>
         <button
           className="icon bell"

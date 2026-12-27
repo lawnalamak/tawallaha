@@ -6,7 +6,7 @@ import { useStore } from '../data/store'
 import { LANGUAGES, type Lang } from '../i18n'
 import { normalizePhone } from '../lib/format'
 import { go } from '../lib/router'
-import { Friend, Mark, Page } from '../ui/common'
+import { Friend, Page } from '../ui/common'
 import { usePrefs } from '../ui/prefs'
 
 export const markWelcomed = () => {
@@ -211,7 +211,7 @@ export function SignedIn({ account }: { account: Account }) {
   return (
     <Page title={t(account.phoneMasked ? 'linked' : 'signedInTitle')} back="/">
       <div className="linked">
-        <Mark size={72} />
+        <Friend size={96} />
         <p>
           <AccountLabel account={account} />
         </p>
