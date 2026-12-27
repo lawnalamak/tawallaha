@@ -18,6 +18,7 @@ import * as market from './market.js'
 import * as net from './network.js'
 import { bidResponse } from './provider-bids.js'
 import * as portal from './partner-requests.js'
+import * as registry from './partner-registry.js'
 import { digits, minute } from './tasks.js'
 import {
   copy,
@@ -56,6 +57,7 @@ interface StoragePort {
   setAlarm(time: number): Promise<void>
   getAlarm(): Promise<number | null>
   delete?(key: string): Promise<boolean>
+  list?<T>(): Promise<Map<string, T>>
   deleteAll(): Promise<void>
 }
 export interface Environment extends voice.VoiceConfig {
@@ -81,6 +83,7 @@ export interface Environment extends voice.VoiceConfig {
   ENABLE_SEARCH?: string
   TASKS_ORIGIN?: string
   PARTNER_NETWORK?: string
+  PARTNER_REGISTRATION?: string
   INTELLIGENCE?: string
 }
 const day = 86400000
@@ -420,6 +423,18 @@ export class PilotChat {
     }
     return value
   }
+  // An account saved before the registry existed, or whose listing failed, is listed here. It calls
+  // another object, so the alarm runs it before reading the thread it is going to save.
+  private async listAccount() {
+    if (!net.networkOn(this.env)) return
+    const account = await this.account()
+    if (!account || account.listed) return
+    if (!(await registry.listEmail(this.env, account.email, this.id, account.expires))) return
+    const latest = await this.db.get<accounts.Account>('partner-account')
+    if (!latest) return registry.unlistEmail(this.env, account.email, this.id)
+    if (latest.email === account.email && latest.expires === account.expires)
+      await this.db.put<accounts.Account>('partner-account', { ...latest, listed: true })
+  }
   private async openAccount(item: Incoming, text: string) {
     const code = text.match(accounts.accessCommand)?.[1]
     const denied =
@@ -518,6 +533,7 @@ export class PilotChat {
         delete s.profile
         if (action === 'delete') await this.db.delete!('partner-account')
         await this.save(s)
+        if (action === 'delete') await registry.unlistEmail(this.env, access.email, this.id)
         if (prior)
           await net.registry(this.env, { op: 'leave', id: this.id, key: prior.key }).catch(() => {})
         return accounts.receipt(
@@ -540,6 +556,9 @@ export class PilotChat {
       await this.save(s)
       try {
         await net.registry(this.env, { op: 'join', candidate: { ...active, id: this.id } })
+        // Listed before the account is written, so no registration slips in between the two.
+        const expires = Date.now() + accounts.retention
+        const listed = !!access && (await registry.listEmail(this.env, access.email, this.id, expires))
         const updated = await this.db.get<Thread>(key)
         if (updated?.profile?.active?.key === active.key) {
           if (access) {
@@ -549,11 +568,14 @@ export class PilotChat {
               city,
               service,
               email: access.email,
-              expires: Date.now() + accounts.retention,
+              expires,
+              listed,
             })
           }
           return net.profilePage(201)
         }
+        if (listed && !(await this.db.get('partner-account')))
+          await registry.unlistEmail(this.env, access!.email, this.id)
         await net.registry(this.env, { op: 'leave', key: active.key, id: this.id })
       } catch {
         const current = await this.db.get<Thread>(key)
@@ -937,6 +959,11 @@ export class PilotChat {
       if (url.pathname === '/receipt') return this.receipt(req)
       if (url.pathname === '/invite-status') return this.inviteStatus(req)
     }
+    if (this.id === String(registry.registryId(this.env))) {
+      if (!net.networkOn(this.env) || url.hostname !== 'chat.internal' || url.pathname !== '/registry')
+        return response(404)
+      return Response.json(await registry.registryStore(this.db, (await req.json()) as registry.Op))
+    }
     if (this.id === String(accounts.book(this.env))) {
       if (!net.networkOn(this.env) || url.hostname !== 'chat.internal' || url.pathname !== '/access')
         return response(404)
@@ -1315,6 +1342,11 @@ export class PilotChat {
       await net.directory(this.db)
       return
     }
+    if (this.id === String(registry.registryId(this.env))) {
+      await registry.registrySweep(this.db)
+      return
+    }
+    await this.listAccount()
     const thread = await this.db.get<Thread>(key)
     const account = await this.account()
     if (!thread) {

@@ -4,7 +4,8 @@ import { token, validPartner, type Partner } from './network.js'
 import type { Environment } from './worker.js'
 
 export type Details = Pick<Partner, 'name' | 'service' | 'city'>
-export type Account = Details & { email: string; expires: number }
+/** `listed`: the partner registry knows this account carries its email. */
+export type Account = Details & { email: string; expires: number; listed?: boolean }
 export type Entry = { email: string; details?: Details; chat: string; expires: number }
 export const retention = 90 * 24 * 60 * minute
 export const accessCommand = /^(?:دخول|تسجيل) شريك ([a-f0-9]{32})$/iu

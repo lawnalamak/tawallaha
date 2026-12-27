@@ -45,6 +45,7 @@ export class Seeded extends PilotChat {
     const url = new URL(req.url)
     if (url.hostname !== 'test.internal') {
       // Only the first matching call waits; later ones pass, so a test can let a rival win.
+      if (this.failing === url.pathname) return new Response(null, { status: 500 })
       if (this.gate === url.pathname) {
         this.gate = undefined
         this.held = true
@@ -52,8 +53,14 @@ export class Seeded extends PilotChat {
       }
       return super.fetch(req)
     }
+    if (url.pathname === '/raw') {
+      const k = url.searchParams.get('key')
+      if (req.method === 'PUT') { await this.store.put(k, await req.json()); return new Response() }
+      return Response.json(k ? ((await this.store.get(k)) ?? null) : Object.fromEntries(await this.store.list()))
+    }
     if (url.pathname === '/put') { await this.store.put('thread', await req.json()); return new Response() }
     if (url.pathname === '/wake') { await this.store.setAlarm(Date.now()); return new Response() }
+    if (url.pathname === '/fail') { this.failing = await req.text(); return new Response() }
     if (url.pathname === '/hold') { this.gate = await req.text(); this.held = false; this.open = false; return new Response() }
     if (url.pathname === '/held') return Response.json(!!this.held)
     if (url.pathname === '/release') { this.open = true; return new Response() }
@@ -62,6 +69,12 @@ export class Seeded extends PilotChat {
 }`
 // `/burst` sends a list of calls from inside one worker, so they truly overlap.
 export const PROXY = `export default { async fetch(req, env) {
+  const route = new URL(req.url).pathname.match(/\\/burst\\/(.+)$/)?.[1]
+  if (route) return Response.json(await Promise.all((await req.json()).map(async (body) => {
+    const r = await env.WHATSAPP.fetch('https://wa.internal/v1/' + route, { method: 'POST', body: JSON.stringify(body) })
+    const text = await r.text()
+    return { status: r.status, body: text ? JSON.parse(text) : null }
+  })))
   if (!req.url.endsWith('/burst')) return env.WHATSAPP.fetch(req)
   const call = async (body) => {
     const r = await env.WHATSAPP.fetch('https://wa.internal/v1/apply', { method: 'POST', body: JSON.stringify(body) })
@@ -73,7 +86,7 @@ type Reply = { status: number; body: any }
 type Port = { fetch(url: string, init?: RequestInit): Promise<Response> }
 type Rooms = { idFromName(name: string): { toString(): string }; get(id: unknown): Port }
 
-export async function world(t: TestContext, over: Partial<typeof settings> = {}, portal = PROXY) {
+export async function world(t: TestContext, over: Record<string, string> = {}, portal = PROXY) {
   const script = await bundle({ stdin: { contents: SEEDED, resolveDir: resolve('.'), loader: 'ts' } })
   const sent: { to: string; text: { body: string } }[] = []
   const gates: { match: string; arrived: () => void; open: Promise<void> }[] = []
@@ -114,6 +127,16 @@ export async function world(t: TestContext, over: Partial<typeof settings> = {},
   const rooms = (await mf.getDurableObjectNamespace('CHATS', 'wa')) as unknown as Rooms
   const roomId = (number: string) => rooms.idFromName('11/22/' + number).toString()
   const room = (number: string) => rooms.get(rooms.idFromName('11/22/' + number))
+  /** An object that is not a customer or partner thread, by its full name. */
+  const named = (name: string) => rooms.get(rooms.idFromName(name))
+  const raw = async (port: Port, key?: string) =>
+    (await (await port.fetch('https://test.internal/raw' + (key ? '?key=' + key : ''))).json()) as any
+  const writeRaw = async (port: Port, key: string, value: unknown) => {
+    await port.fetch('https://test.internal/raw?key=' + key, {
+      method: 'PUT',
+      body: JSON.stringify(value),
+    })
+  }
   const put = async (number: string, thread: unknown) => {
     await room(number).fetch('https://test.internal/put', {
       method: 'POST',
@@ -156,6 +179,16 @@ export async function world(t: TestContext, over: Partial<typeof settings> = {},
     }
   }
   const wake = (number: string) => internal(number, 'wake')
+  /** As holdRoom, on an object named in full. */
+  const holdNamed = async (name: string, path: string) => {
+    const door = (p: string, body?: string) =>
+      named(name).fetch('https://test.internal/' + p, { method: 'POST', body })
+    await door('hold', path)
+    return {
+      reached: () => until(async () => (await (await door('held')).text()) === 'true', path),
+      release: () => door('release'),
+    }
+  }
 
   let messages = 0
   /** A signed WhatsApp text, exactly as Meta delivers it. */
@@ -197,7 +230,27 @@ export async function world(t: TestContext, over: Partial<typeof settings> = {},
     await sleep(300)
   }
   const texts = (to: string) => sent.filter((m) => m.to === to).map((m) => m.text.body)
-  return { mf, gate, sent, texts, put, read, edit, call, roomId, hold, holdRoom, wake, say, settle }
+  return {
+    mf,
+    gate,
+    sent,
+    texts,
+    put,
+    read,
+    edit,
+    call,
+    roomId,
+    hold,
+    holdRoom,
+    holdNamed,
+    wake,
+    say,
+    settle,
+    room,
+    named,
+    raw,
+    writeRaw,
+  }
 }
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export async function until(check: () => Promise<boolean>, what: string) {
