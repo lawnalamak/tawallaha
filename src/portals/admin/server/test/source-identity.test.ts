@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { COVERAGE_LASTS_MS } from '../../../../../shared/contracts/admin/index.js'
+import { indexNamed } from '../record-index.js'
 import { NOW, rq, setup, T, us } from './index-harness.js'
 
 const person = (c: string, version = T) => ({ type: 'upsert', resource: 'users', version, record: { id: us(c), createdAt: T } })
@@ -263,5 +264,67 @@ test('a name already pinned wrongly is not mended by declaring the right one: no
   index.restart({ expected: 'wa' })
   assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'misnamed'])
   index.from('wa')
-  assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'other'])
+  assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'pinned'])
+})
+
+// TA-ADMIN-25: a source pinned wrongly before is told apart from a setting that is wrong now.
+
+test('right settings that meet records of another name say so, and name the one that is held', async () => {
+  const index = setup()
+  index.from('wa-typo')
+  assert.equal((await index.post({ events: [person('a'), request('a', 'a')] })).status, 200)
+  const held = await everything(index)
+  index.restart({ expected: 'wa' })
+  index.from('wa')
+  index.at(NOW + 1000)
+  const refused = await index.post({ events: [person('b', T + 1)] })
+  assert.deepEqual([refused.status, refused.body], [409, { refused: 'pinned' }])
+  assert.deepEqual((await listed(index)).stopped, { reason: 'pinned', at: NOW + 1000, held: 'wa-typo' })
+  assert.equal(await everything(index), held)
+  // While the setting is still wrong it is the setting that is said, and no held name with it.
+  index.from('wa-typo')
+  await index.post({ events: [person('b', T + 1)] })
+  assert.deepEqual((await listed(index)).stopped, { reason: 'misnamed', at: NOW + 1000 })
+})
+
+test('another producer under the same name is a pinned source only when the binding confirms it', async () => {
+  const [first, second] = [FINGERPRINT, `sr_${'b'.repeat(24)}`]
+  const index = setup({ expected: 'wa' })
+  index.from('wa')
+  assert.equal((await index.post({ events: [person('a')], source: first })).status, 200)
+  const says = async (declared: string | undefined, source: string | undefined) => {
+    index.from('wa', declared)
+    return answer(await index.post({ events: [person('b', T + 1)], ...(source && { source }) }))
+  }
+  assert.deepEqual(await says(second, second), [409, 'pinned'])
+  // No name differs, so none is given; and the producer's identity is not told.
+  assert.deepEqual((await listed(index)).stopped, { reason: 'pinned', at: NOW })
+  // Nothing of the settings vouches for these: it may as well be a line copied to another Worker.
+  assert.deepEqual(await says(undefined, second), [409, 'other'])
+  assert.deepEqual(await says(second, undefined), [409, 'other'])
+  assert.deepEqual(await says(undefined, undefined), [409, 'other'])
+})
+
+test('a separate index takes nothing until the reader says whose it is to be', async () => {
+  const index = setup({ separate: true })
+  index.from('wa')
+  assert.deepEqual(answer(await sends(index)), [409, 'unset'])
+  index.restart({ separate: true, expected: 'wa' })
+  assert.equal((await sends(index)).status, 200)
+})
+
+test('a separate index vouches for no whole: what was delivered to the first one is not in it', async () => {
+  const index = setup({ separate: true, expected: 'wa' })
+  index.from('wa')
+  assert.equal((await index.post({ events: [person('a'), request('a', 'a'), ...promise(T)] })).status, 200)
+  for (const resource of ['requests', 'users']) {
+    const page = await listed(index, resource)
+    assert.deepEqual([page.rows.length, page.partial, page.counts], [1, true, undefined], resource)
+  }
+})
+
+test('which index is used is what the reader says, and a word not understood uses none', () => {
+  assert.equal(indexNamed(undefined), 'summaries/v1')
+  assert.equal(indexNamed('after-typo'), 'summaries/v1/after-typo')
+  for (const chosen of ['', ' ', 'Two', 'a/b', '-x', 'x'.repeat(65), 7]) assert.equal(indexNamed(chosen as string), undefined, JSON.stringify(chosen))
 })

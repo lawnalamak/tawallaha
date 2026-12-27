@@ -265,3 +265,34 @@ test('the offered producer identity reaches the owner alone, with that reason al
     { reason: 'unconfirmed', at: NOW, offered: 7 },
   ]) assert.equal((await (await answering(wrong))('owner')).status, 503, JSON.stringify(wrong))
 })
+
+test('a source pinned before: the owner is told its name, the others not even that there is one', async () => {
+  const h = await setup()
+  h.index.restart({ expected: 'right-source' })
+  h.index.from('right-source')
+  assert.equal((await h.index.post({ events: [request(900)] })).status, 409)
+  const notice = { reason: 'pinned', at: NOW, held: 'test-source' }
+  for (const resource of ['requests', 'users']) assert.deepEqual((await h.list(resource)).body.stopped, notice, resource)
+  assert.deepEqual((await h.owner.get('/snapshot')).body.stopped, notice)
+  for (const role of ['general_manager', 'support', 'viewer'] as const) {
+    for (const reply of [(await h.list('requests', {}, role)).body, (await (await h.as(role)).get('/snapshot')).body]) {
+      assert.equal(reply.stopped, undefined, role)
+      assert.ok(!JSON.stringify(reply).includes('test-source') && !JSON.stringify(reply).includes('pinned'), role)
+    }
+  }
+})
+
+test('a held name is passed on only in the agreed form and only with the one reason it belongs to', async () => {
+  for (const stopped of [
+    { reason: 'pinned', at: NOW, held: 'Has Space' }, { reason: 'pinned', at: NOW, held: 966500000000 },
+    { reason: 'other', at: NOW, held: 'wa' },
+  ]) {
+    const page = { rows: [], asOf: NOW, since: NOW, partial: true, fields: [], dated: [], stopped }
+    const h = await harness({ sources: { users: { page: async () => page as never, figures: async () => ({ asOf: NOW, since: NOW, partial: true, tally: {}, stopped }) as never } } })
+    h.clock.now = NOW
+    await h.addStaff('owner', 'owner')
+    const owner = await h.signIn('owner')
+    assert.equal((await owner.post('/list/users', {})).status, 503, JSON.stringify(stopped))
+    assert.equal((await owner.get('/snapshot')).body.figures.newUsers.state, 'failed', JSON.stringify(stopped))
+  }
+})

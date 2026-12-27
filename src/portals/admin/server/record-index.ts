@@ -11,9 +11,12 @@
  * It holds one source's records. The first batch pins that source's identity, and a batch from another is refused
  * whole (409, so that its producer keeps it): another source names the same people and requests otherwise, so its
  * records would be counted twice or written over these. Nothing held is removed.
+ *
+ * Where the records held are a wrong source's, the reader's settings may open a second index beside the first
+ * (`indexNamed`). The first stays as it was: nothing is copied between them and nothing switches by itself.
  */
 import {
-  COVERAGE_LASTS_MS, MAX_EVENTS, PRODUCER_SOURCE, REQUEST_STATUSES, type EventOutcome, type IndexResource, type Stopped,
+  COVERAGE_LASTS_MS, DOOR_SOURCE, MAX_EVENTS, PRODUCER_SOURCE, REQUEST_STATUSES, type EventOutcome, type IndexResource, type Stopped,
 } from '../../../../shared/contracts/admin/index.js'
 import { figures, windowsAsked } from './record-figures.js'
 import { page, personChanged, question, reindex, type Stored, type Summary } from './record-pages.js'
@@ -191,22 +194,36 @@ const isProducer = (value: unknown): value is string => typeof value === 'string
 /**
  * How the reader judges a source, from its own settings and no producer's. `expected`: the only name a door may carry.
  * `strict`: nothing is taken unless that name is declared, the producer says who it is and its binding declares the same.
+ * `separate`: this index was opened apart from the first one.
  */
-export interface SourceRules { strict?: boolean; expected?: string }
+export interface SourceRules { strict?: boolean; expected?: string; separate?: boolean }
+
+/** The index the reader's settings ask for: the first, or one opened beside it. None for a name not understood. */
+export function indexNamed(chosen: string | undefined) {
+  if (chosen === undefined) return 'summaries/v1'
+  if (typeof chosen === 'string' && DOOR_SOURCE.test(chosen)) return `summaries/v1/${chosen}`
+}
 
 /** Why this batch's source may not write here, or nothing. `pin` makes it the source from now on. */
-async function refusal(tx: IndexTx, { door, declared, said }: Claim, { strict, expected }: SourceRules): Promise<Omit<Stopped, 'at'> | undefined> {
+async function refusal(tx: IndexTx, { door, declared, said }: Claim, { strict, expected, separate }: SourceRules): Promise<Omit<Stopped, 'at'> | undefined> {
   if (!door) return { reason: 'undeclared' }
   // Before anything can be pinned: a name mistyped on the first deployment would otherwise become the source.
   if (expected !== undefined && door !== expected) return { reason: 'misnamed' }
-  if (strict && expected === undefined) return { reason: 'unset' }
+  // An index opened to recover from a wrong source must not take whichever writes first.
+  if ((strict || separate) && expected === undefined) return { reason: 'unset' }
   if (said !== undefined && !isProducer(said)) return { reason: 'other' }
   // What the binding declares is held to even by an empty index: settings copied to another Worker carry it along.
   if (declared !== null && (!isProducer(declared) || (said !== undefined && said !== declared))) return { reason: 'mismatch' }
   const held = await tx.get<Identity>('source/pinned')
-  if (held && held.door !== door) return { reason: 'other' }
+  // `pinned`: the reader's own settings vouch for this source and the records held are another's, so the setting is
+  // not what is wrong. Without that word there is no telling which of the two is right.
+  if (held && held.door !== door) return expected === undefined ? { reason: 'other' } : { reason: 'pinned', held: held.door }
   if (strict && said === undefined) return { reason: 'missing' }
-  if (held?.producer !== undefined && held.producer !== said) return { reason: 'other' }
+  if (held?.producer !== undefined && held.producer !== said) {
+    // The same name: only a binding that declares this producer tells it from a copied line.
+    const confirmed = expected !== undefined && said !== undefined && declared === said
+    return { reason: confirmed ? 'pinned' : 'other' }
+  }
   if (strict && declared === null) return { reason: 'unconfirmed', offered: said as string }
 }
 async function pin(tx: IndexTx, door: string, source: unknown) {
@@ -216,7 +233,7 @@ async function pin(tx: IndexTx, door: string, source: unknown) {
 }
 
 /** What is known of a resource's records as a whole, or nothing while no producer has spoken or been refused. */
-async function source(tx: IndexTx, resource: IndexResource, now: number): Promise<Whole | undefined> {
+async function source(tx: IndexTx, resource: IndexResource, now: number, separate?: boolean): Promise<Whole | undefined> {
   const refused = await tx.get<Stopped>('source/refused')
   const stopped = refused && now - refused.at <= COVERAGE_LASTS_MS ? refused : undefined
   const heard = await tx.get<number>(`heard/${resource}`)
@@ -224,7 +241,9 @@ async function source(tx: IndexTx, resource: IndexResource, now: number): Promis
   if (heard === undefined) return stopped && { asOf: stopped.at, since: stopped.at, partial: true, stopped }
   const claim = await tx.get<Coverage>(`coverage/${resource}`)
   // A promise made before a refusal may be that of a source that has since moved: only a later one counts.
-  const complete = claim?.complete === true && now - claim.version <= COVERAGE_LASTS_MS && (!refused || claim.received > refused.at)
+  // Nor in an index opened later: what the producer had already delivered to the first one is not here.
+  const complete = !separate && claim?.complete === true && now - claim.version <= COVERAGE_LASTS_MS &&
+    (!refused || claim.received > refused.at)
   return { asOf: heard, ...(complete ? { since: claim.since } : { since: heard, partial: true }), ...(stopped && { stopped }) }
 }
 
@@ -286,7 +305,7 @@ export function recordIndex(storage: IndexStorage, now: () => number = Date.now,
         const answer = kind === 'figures' ? numbers(from, body) : list(from, body)
         if (!answer) return reply(400, {})
         return await storage.transaction(async (tx) => {
-          const whole = await source(tx, from, now())
+          const whole = await source(tx, from, now(), rules.separate)
           // No producer yet: an empty list here would read as "none", so it is "not connected".
           return whole ? reply(200, await answer(tx, whole)) : reply(501, {})
         })

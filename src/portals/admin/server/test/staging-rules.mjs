@@ -93,12 +93,14 @@ export function judge({ console: site, reader, source }, { account = STAGING_ACC
 
   if (source.vars?.ADMIN_ID_KEY !== undefined) reject('source', 'ADMIN_ID_KEY belongs in the secret store, not in a file')
   for (const [key, value] of Object.entries(reader.vars ?? {}))
-    if (key === 'ADMIN_SOURCE_NAME') {
-      if (!isName(value)) reject('reader', 'ADMIN_SOURCE_NAME is not a short name in small letters, digits and hyphens')
+    if (key === 'ADMIN_SOURCE_NAME' || key === 'ADMIN_INDEX_NAME') {
+      if (!isName(value)) reject('reader', `${key} is not a short name in small letters, digits and hyphens`)
     } else if (key !== 'ADMIN_SOURCE_CHECK') reject('reader', `vars.${key} is not one the reader takes from a file`)
     else if (value !== 'optional' && value !== 'strict') reject('reader', 'ADMIN_SOURCE_CHECK is neither optional nor strict')
   if (reader.vars?.ADMIN_SOURCE_CHECK === 'strict' && reader.vars.ADMIN_SOURCE_NAME === undefined)
     missing('reader', 'ADMIN_SOURCE_NAME: the strict reader takes nothing while it declares no expected name')
+  else if (reader.vars?.ADMIN_INDEX_NAME !== undefined && reader.vars.ADMIN_SOURCE_NAME === undefined)
+    missing('reader', 'ADMIN_SOURCE_NAME: a separate index takes nothing while the reader declares no expected name')
   for (const key of Object.keys(site.vars ?? {}))
     if (key !== 'ADMIN_SOURCE_SERVES') reject('console', `the variable ${key} belongs in the secret store, not in a file`)
   const serves = String(site.vars?.ADMIN_SOURCE_SERVES ?? '').split(',').map((s) => s.trim()).filter(Boolean)

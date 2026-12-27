@@ -21,16 +21,19 @@ export interface PageAsk {
 
 /**
  * Why events are being refused. `undeclared`: the binding declares no name. `misnamed`: it declares another name than
- * the reader itself expects. `other`: another source than the records held came from. `mismatch`: the producer says it
- * is not the one its binding declares. In the strict mode only: `unset`, the reader declares no expected name;
- * `missing`, the producer says nothing of itself; `unconfirmed`, the binding declares no producer.
+ * the reader itself expects. `other`: another source than the records held came from, and no setting of the reader says
+ * which is right. `pinned`: the settings vouch for this source, and the records held are another's: the wrong one was
+ * taken before, or the source was changed on purpose. `mismatch`: the producer says it is not the one its binding
+ * declares. `unset`: the reader declares no expected name, in the strict mode or with a separate index. In the strict
+ * mode only: `missing`, the producer says nothing of itself; `unconfirmed`, the binding declares no producer.
  */
-export const STOP_REASONS = ['undeclared', 'misnamed', 'unset', 'other', 'mismatch', 'missing', 'unconfirmed'] as const
+export const STOP_REASONS = ['undeclared', 'misnamed', 'unset', 'other', 'pinned', 'mismatch', 'missing', 'unconfirmed'] as const
 /**
- * Said while refusals go on. It names no record and no other source; `at` is the last refusal. `offered`, with
- * `unconfirmed` alone, is what that producer says it is, for the owner to declare on its binding once sure of it.
+ * Said while refusals go on. It names no record; `at` is the last refusal. `offered`, with `unconfirmed` alone, is
+ * what that producer says it is, for the owner to declare on its binding once sure of it. `held`, with `pinned` alone
+ * and only where the two names differ, is the name the held records came in under, for the owner to tell which is right.
  */
-export interface Stopped { reason: (typeof STOP_REASONS)[number]; at: number; offered?: string }
+export interface Stopped { reason: (typeof STOP_REASONS)[number]; at: number; offered?: string; held?: string }
 
 export interface SourcePage<T> {
   rows: T[]

@@ -174,3 +174,28 @@ test('a name only stated to the check is said to be unenforced while the reader 
   assert.deepEqual(report.findings.map((f) => `${f.level} ${f.code}`), ['note unenforced'])
   assert.match(explain(report.findings[0]), /ADMIN_SOURCE_NAME/)
 })
+
+// TA-ADMIN-25: the second index a reader may be told to use.
+
+test('a separate index is clean with the expected name beside it, and refused without it', () => {
+  assert.deepEqual(precheck([sender('tawallaha-wa'), named('tawallaha-wa', { ADMIN_INDEX_NAME: 'after-typo' })]).findings, [])
+  const [finding, ...rest] = precheck([sender('tawallaha-wa'), reader('r:w', { ADMIN_INDEX_NAME: 'after-typo' })]).findings
+  assert.deepEqual([finding.level, finding.code, rest], ['reject', 'unset', []])
+  assert.match(explain(finding), /ADMIN_INDEX_NAME/)
+})
+
+test('an index name the reader would not understand is refused, as it would then use none', () => {
+  for (const bad of ['', 'Has Space', 'a/b', 7]) {
+    const report = precheck([sender('one'), named('one', { ADMIN_INDEX_NAME: bad })])
+    assert.deepEqual(report.findings.map((f) => `${f.level} ${f.code}`), ['reject index_invalid'], String(bad))
+    assert.match(explain(report.findings[0]), /ADMIN_INDEX_NAME/)
+  }
+})
+
+test('reader files that would put the console on different indexes are said', () => {
+  for (const other of [{}, { ADMIN_INDEX_NAME: 'b' }]) {
+    const report = precheck([sender('one'), named('one', { ADMIN_INDEX_NAME: 'a' }), reader('other:w', { ADMIN_SOURCE_NAME: 'one', ...other })])
+    assert.deepEqual(report.findings.map((f) => `${f.level} ${f.code}`), ['note index_differs'], JSON.stringify(other))
+    assert.match(explain(report.findings[0]), /other:w/)
+  }
+})

@@ -177,3 +177,9 @@ test("the reader may name who feeds it, and the source's line is held to that na
   only(after((f) => (f.reader.vars = { ADMIN_SOURCE_NAME: 'Has Space' })), 'reject', 'reader', 'ADMIN_SOURCE_NAME')
   only(after((f) => { f.reader.vars = { ADMIN_SOURCE_CHECK: 'strict' }; declare(f) }), 'missing', 'reader', 'ADMIN_SOURCE_NAME')
 })
+
+test('the reader may be told to use a separate index, only with the name of who is to feed it', () => {
+  assert.deepEqual(after((f) => (f.reader.vars = { ADMIN_INDEX_NAME: 'after-typo', ADMIN_SOURCE_NAME: 'wa-staging' })), [])
+  only(after((f) => (f.reader.vars = { ADMIN_INDEX_NAME: 'Has Space', ADMIN_SOURCE_NAME: 'wa-staging' })), 'reject', 'reader', 'ADMIN_INDEX_NAME')
+  only(after((f) => (f.reader.vars = { ADMIN_INDEX_NAME: 'after-typo' })), 'missing', 'reader', 'ADMIN_SOURCE_NAME')
+})

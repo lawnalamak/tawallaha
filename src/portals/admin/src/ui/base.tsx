@@ -103,11 +103,25 @@ export function Partial({ of }: { of?: string }) {
 export function ImportStopped({ stopped }: { stopped: Stopped }) {
   const { L, when } = useI18n()
   const offered = <bdi dir="ltr"><code>"producer": "{stopped.offered}"</code></bdi>
-  const why: Record<Stopped['reason'], { happened: string; remedy: ReactNode }> = {
+  // Three things the owner must not take for one another: a setting that is wrong, records that are another source's
+  // while the settings are right, and a source that differs with no word of which is right.
+  const kind = stopped.reason === 'pinned' ? L('المصدر المثبت مختلف.', 'Another source is pinned.')
+    : stopped.reason === 'other' ? L('مصدر غير مصدر السجلات.', 'Not the source of these records.')
+    : L('خطأ في الإعداد.', 'A setting is wrong.')
+  const held = <bdi dir="ltr"><code>{stopped.held}</code></bdi>
+  const why: Record<Stopped['reason'], { happened: ReactNode; remedy: ReactNode }> = {
+    pinned: {
+      happened: <>
+        {L('الربط يطابق إعداد القارئ، لكن السجلات المحفوظة من مصدر آخر.', "The binding matches the reader's settings, but the records held came from another source.")}
+        {stopped.held && <> {L('اسمه:', 'Its name:')} {held}</>}
+      </>,
+      remedy: L('تأكد أولًا أيّهما الصحيح. إن كان المحفوظ هو الصحيح فالغلط في الجديد من الإعداد: أعد اسمه أو هويته السابقة في props وفي ADMIN_SOURCE_NAME وانشر. وإن كان المحفوظ هو الخطأ فأضف إلى vars في إعداد القارئ ADMIN_INDEX_NAME باسم لم يُستعمل (مثل after-typo)، وافحصه بـ source-precheck، ثم انشر القارئ: يُفتح فهرس منفصل فارغ للمصدر المتوقع، والقديم يبقى كما هو. للرجوع احذف السطر وانشر. لا يُنقل شيء بين الفهرسين: ما سبق تسليمه إلى القديم لا يظهر في الجديد، فتبقى قراءته جزئية. لا يحدث أي تبديل تلقائيًا.',
+        "First make sure which of the two is right. If the held one is, the new setting is the mistake: put the earlier name or identity back in props and in ADMIN_SOURCE_NAME, and deploy. If the held one is wrong, add ADMIN_INDEX_NAME with a name not used before (such as after-typo) to vars in the reader's settings, check it with source-precheck and deploy the reader: a separate, empty index is opened for the expected source, and the first one stays as it is. To go back, take the line out and deploy. Nothing is copied between the two: what was already delivered to the first is not in the new one, so it is read as a part. Nothing switches by itself."),
+    },
     other: {
       happened: L('وصلت أحداث من مصدر بهوية غير هوية مصدر السجلات المحفوظة.', 'Events arrived from a source with another identity than the one the records came from.'),
-      remedy: L('إن أُضيف سطر ADMIN_EVENTS إلى عامل آخر فأزل السطر منه. وإن تغيّرت قيمة props.source في عاملك فأعد قيمته السابقة، وكذلك مفتاح المنتج ADMIN_ID_KEY ورقم واتساب إن تغيّرا. وإن أُعيد منتج أقدم لا يرسل هويته فأعد الأحدث. لا يُقبل مصدر جديد تلقائيًا.',
-        "If the ADMIN_EVENTS line was added to another Worker, take it out there. If your own Worker's props.source was changed, put the old value back, and the same for the producer's ADMIN_ID_KEY or WhatsApp number. If an older producer that does not send its identity was put back, deploy the newer one. A new source is never accepted by itself."),
+      remedy: L('إن أُضيف سطر ADMIN_EVENTS إلى عامل آخر فأزل السطر منه. وإن تغيّرت قيمة props.source في عاملك فأعد قيمته السابقة، وكذلك مفتاح المنتج ADMIN_ID_KEY ورقم واتساب إن تغيّرا. وإن أُعيد منتج أقدم لا يرسل هويته فأعد الأحدث. وإن ظننت أن المحفوظ هو الخطأ فأعلن ADMIN_SOURCE_NAME في القارئ ليتبيّن ذلك قبل أي تغيير. لا يُقبل مصدر جديد تلقائيًا.',
+        "If the ADMIN_EVENTS line was added to another Worker, take it out there. If your own Worker's props.source was changed, put the old value back, and the same for the producer's ADMIN_ID_KEY or WhatsApp number. If an older producer that does not send its identity was put back, deploy the newer one. If you think the held one is the wrong one, declare ADMIN_SOURCE_NAME on the reader to make that clear before changing anything. A new source is never accepted by itself."),
     },
     misnamed: {
       happened: L('وصلت أحداث من ربط اسمه غير الاسم المتوقع الذي يعلنه القارئ.', 'Events arrived over a binding whose name is not the one the reader expects.'),
@@ -115,7 +129,7 @@ export function ImportStopped({ stopped }: { stopped: Stopped }) {
         "Make props.source on the ADMIN_EVENTS line and ADMIN_SOURCE_NAME in the reader's settings the same, letter for letter, check them with source-precheck, then deploy whichever was wrong. If the sending Worker should not feed the console, take the line out of it. The producer keeps what was refused and sends it again."),
     },
     unset: {
-      happened: L('القارئ في الوضع الصارم ولا يعلن الاسم المتوقع لمصدره.', 'The reader is strict and declares no expected name for its source.'),
+      happened: L('القارئ لا يعلن الاسم المتوقع لمصدره، وهو لازم في الوضع الصارم ومع الفهرس المنفصل.', 'The reader declares no expected name for its source, which the strict mode and a separate index both need.'),
       remedy: L('أضف ADMIN_SOURCE_NAME إلى vars في إعداد القارئ باسم المصدر الذي تقصده، وافحصه بـ source-precheck، ثم انشر القارئ. ما رُفض يحتفظ به المنتج ويعيد إرساله.',
         'Add ADMIN_SOURCE_NAME, the name of the source you mean, to vars in the reader\'s settings, check it with source-precheck, and deploy the reader. The producer keeps what was refused and sends it again.'),
     },
@@ -145,7 +159,7 @@ export function ImportStopped({ stopped }: { stopped: Stopped }) {
   }
   return (
     <p className="callout" role="status" data-testid="stopped">
-      <b>{L('الاستيراد متوقف.', 'Import is stopped.')}</b>{' '}
+      <b>{L('الاستيراد متوقف.', 'Import is stopped.')} {kind}</b>{' '}
       {why[stopped.reason].happened}{' '}
       {L('لم يُستورد منها شيء ولم يُمسح شيء.', 'Nothing of them was imported, and nothing was removed.')}{' '}
       {L('آخر رفض', 'Last refused')}: {when(stopped.at)}

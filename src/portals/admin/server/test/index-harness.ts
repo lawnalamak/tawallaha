@@ -11,11 +11,11 @@ export const us = (c = 'a') => `us_${c.repeat(24)}`
 /** A distinct derived id for every number. */
 export const letters = (n: number) => [...n.toString(16).padStart(24, '0')].map((c) => 'abcdefghijklmnop'[Number.parseInt(c, 16)]).join('')
 
-/** `expected` is the name the reader itself declares for who feeds it. */
-export function setup({ strict = false, expected = undefined as string | undefined } = {}) {
+/** `expected` is the name the reader itself declares for who feeds it; `separate`, an index opened apart from the first. */
+export function setup({ strict = false, expected = undefined as string | undefined, separate = false } = {}) {
   const store = memoryIndex()
   let now = NOW
-  let index = recordIndex(store.storage, () => now, { strict, expected })
+  let index = recordIndex(store.storage, () => now, { strict, expected, separate })
   /** The identity the door is bound under; `undefined` is a binding that declares none. */
   let door: string | undefined = 'test-source'
   /** The producer's identity the binding declares, if it declares one. */
@@ -49,6 +49,6 @@ export function setup({ strict = false, expected = undefined as string | undefin
     ...store, post, send, feed, call, read, rows, at: (time: number) => { now = time },
     from: (identity: string | undefined, producer?: string) => { door = identity; declared = producer },
     /** The same storage behind a new object, as after a restart. */
-    restart: (mode: { strict?: boolean; expected?: string } = { strict, expected }) => { index = recordIndex(store.storage, () => now, mode) },
+    restart: (mode: { strict?: boolean; expected?: string; separate?: boolean } = { strict, expected, separate }) => { index = recordIndex(store.storage, () => now, mode) },
   }
 }

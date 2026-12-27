@@ -19,6 +19,17 @@ function described({ where, config }) {
 /** As the reader reads ADMIN_SOURCE_CHECK: any word but `optional` is strict. */
 const isStrict = ({ ADMIN_SOURCE_CHECK: check }) => check !== undefined && check !== 'optional'
 
+/** A strict reader takes nothing without an expected name, and neither does one on a separate index. */
+const needsName = (vars) => isStrict(vars) || vars.ADMIN_INDEX_NAME !== undefined
+
+/** `ADMIN_INDEX_NAME` picks the index: files of one reader that disagree on it each show another set of records. */
+function checkIndex(own, found) {
+  const set = own.filter((r) => r.vars.ADMIN_INDEX_NAME !== undefined)
+  const bad = set.filter((r) => typeof r.vars.ADMIN_INDEX_NAME !== 'string' || !NAME.test(r.vars.ADMIN_INDEX_NAME))
+  if (bad.length) found('reject', 'index_invalid', { places: bad.map((r) => r.where) })
+  else if (new Set(own.map((r) => r.vars.ADMIN_INDEX_NAME)).size > 1) found('note', 'index_differs', { places: own.map((r) => r.where) })
+}
+
 /**
  * The name each sending line must carry is said by the reader it leads to (`vars.ADMIN_SOURCE_NAME`), or to the check
  * itself (`expect`), never taken from the producer's settings. Answers how many names had nothing to be compared with.
@@ -27,6 +38,7 @@ function compare(readers, workers, { expect, strict }, found) {
   let uncompared = 0
   for (const target of new Set([...workers.values()].flatMap((w) => [...w.readers]))) {
     const own = readers.filter((r) => r.name === target)
+    checkIndex(own, found)
     const declaring = own.filter((r) => r.vars.ADMIN_SOURCE_NAME !== undefined)
     const good = declaring.filter((r) => NAME.test(r.vars.ADMIN_SOURCE_NAME) && typeof r.vars.ADMIN_SOURCE_NAME === 'string')
     const bad = declaring.filter((r) => !good.includes(r))
@@ -36,7 +48,7 @@ function compare(readers, workers, { expect, strict }, found) {
     const lines = senders.flatMap((w) => [...w.sources]).filter(([source]) => typeof source === 'string' && NAME.test(source))
 
     // A strict reader holds to its own file alone: what the check was told does not reach it.
-    const unnamed = own.filter((r) => r.vars.ADMIN_SOURCE_NAME === undefined && isStrict(r.vars))
+    const unnamed = own.filter((r) => r.vars.ADMIN_SOURCE_NAME === undefined && needsName(r.vars))
     if (unnamed.length || (strict && !names.size && !bad.length))
       found('reject', 'unset', { places: unnamed.length ? unnamed.map((r) => r.where) : [...own.map((r) => r.where), ...lines.flatMap(([, at]) => at)] })
     else if (!names.size) uncompared += lines.length
@@ -132,10 +144,12 @@ export function explain({ code, places, source, suggestion, name }) {
     two_producers: `${at}: العامل ${name} تختلف props.producer بين ملفاته. نشر الملف الآخر يغيّر التحقق منه. وحّد القيمة.`,
     misnamed: `${at}: props.source في سطر ADMIN_EVENTS ليس الاسم المتوقع لهذا القارئ. لا تنشر قبل التصحيح إلى: ${line(suggestion)} ` +
       `وإن كان العامل لا ينبغي أن يغذي الفهرس (وهو لا يأخذ إلا من مصدر واحد) فأزل السطر منه.`,
-    unset: `${at}: لا اسم متوقع يُقارن به، والفحص صارم. أضف إلى vars في إعداد القارئ "ADMIN_SOURCE_NAME" بالاسم الذي تقرره أنت، لا منقولًا من سطر المنتج.`,
+    unset: `${at}: لا اسم متوقع يُقارن به، وهو لازم في الفحص الصارم ومع ADMIN_INDEX_NAME. أضف إلى vars في إعداد القارئ "ADMIN_SOURCE_NAME" بالاسم الذي تقرره أنت، لا منقولًا من سطر المنتج.`,
     expected_invalid: `${at}: ADMIN_SOURCE_NAME ليس اسمًا قصيرًا بحروف صغيرة وأرقام و«-»، فسيرفض القارئ كل الأحداث. صحّحه.`,
     expected_conflict: `${at}: أكثر من اسم متوقع لقارئ واحد. وحّد ADMIN_SOURCE_NAME بين ملفاته، ومع --expect إن ذُكر.`,
     expected_partial: `${at}: ملف للقارئ بلا ADMIN_SOURCE_NAME وملف آخر يعلنه. نشر هذا الملف يلغي المقارنة وقت التشغيل.`,
+    index_invalid: `${at}: ADMIN_INDEX_NAME ليس اسمًا قصيرًا بحروف صغيرة وأرقام و«-»، فلن يستعمل القارئ أي فهرس (503). صحّحه، أو احذف السطر للفهرس الأول.`,
+    index_differs: `${at}: ملفات القارئ لا تتفق على ADMIN_INDEX_NAME، فنشر أحدها يبدّل الفهرس الذي تقرأ منه اللوحة. وحّد القيمة.`,
     unenforced: `${at}: الاسم المتوقع ذُكر للفحص وحده، وملف القارئ لا يعلنه، فلا يُفرض وقت التشغيل. أضف ADMIN_SOURCE_NAME إلى vars القارئ قبل نشره.`,
   }[code]
 }
