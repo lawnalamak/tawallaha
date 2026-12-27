@@ -34,7 +34,7 @@ export type Partner = {
 }
 export type Candidate = Partner & { id: string }
 export type Profile = {
-  accountAccess?: { email: string; details: import('./accounts.js').Details; saved: boolean }
+  accountAccess?: { email?: string; details: import('./accounts.js').Details; saved: boolean }
   session: string
   until: number
   number: string

@@ -197,8 +197,9 @@ async function handle(req: Request, env: Environment) {
     'find' | 'register' | undefined
   if (req.method === 'POST' && registry)
     return networkOn(env) ? registryRoute(registry, await readBody(req), env) : unknown()
-  const phone = new URL(req.url).pathname.match(/^\/v1\/partner\/phone\/(start|claim)$/)?.[1] as
-    'start' | 'claim' | undefined
+  const phone = new URL(req.url).pathname.match(
+    /^\/v1\/partner\/phone\/(start|claim|code\/send|code\/verify)$/,
+  )?.[1] as 'start' | 'claim' | 'code/send' | 'code/verify' | undefined
   if (req.method === 'POST' && phone)
     return networkOn(env) ? phoneRoute(phone, await readBody(req), env) : unknown()
   const route = new URL(req.url).pathname.match(/^\/v1\/(list|get|apply)$/)?.[1] as

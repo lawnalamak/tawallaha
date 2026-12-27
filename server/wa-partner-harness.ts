@@ -101,7 +101,12 @@ export async function world(
   const refused: string[] = []
   /** Answers model calls when a test sets it; otherwise the answer is empty. */
   let model: ((body: any) => unknown) | undefined
+  /** Everything the workers print. */
+  const logs: string[] = []
   const mf = new Miniflare({
+    handleRuntimeStdio: (out: NodeJS.ReadableStream, err: NodeJS.ReadableStream) => {
+      for (const stream of [out, err]) stream.on('data', (d: unknown) => logs.push(String(d)))
+    },
     workers: [
       {
         name: 'wa',
@@ -260,11 +265,12 @@ export async function world(
     }, 'settle')
     await sleep(300)
   }
-  const texts = (to: string) => sent.filter((m) => m.to === to).map((m) => m.text.body)
+  const texts = (to: string) => sent.filter((m) => m.to === to && m.text).map((m) => m.text.body)
   return {
     mf,
     gate,
     sent,
+    logs,
     texts,
     put,
     read,

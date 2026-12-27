@@ -1,6 +1,6 @@
 import { digits, type Collection, type Tasks } from './tasks.js'
 
-const number = '966530999475'
+export const number = '966530999475'
 export const chatLink = (text: string, to = number) =>
   'https://wa.me/' + to + '?text=' + encodeURIComponent(text)
 

@@ -1,0 +1,175 @@
+// A sign-in code that Tawallaha itself sends to a partner's WhatsApp, in an approved Authentication
+// template. Closed unless the host sets both PARTNER_OTP=on and PARTNER_OTP_TEMPLATE; closed, the
+// earlier sign-in (the partner sends a ready message) is unchanged. The code is bound to the number
+// it went to and to the browser that asked, is kept only as a digest, and works once.
+import * as accounts from './accounts.js'
+import { networkOn, token } from './network.js'
+import { digits, minute } from './tasks.js'
+import type { Environment } from './worker.js'
+
+export const otpOn = (env: Environment) =>
+  networkOn(env) && env.PARTNER_OTP === 'on' && /^[a-z0-9_]{1,512}$/.test(env.PARTNER_OTP_TEMPLATE ?? '')
+
+export const template = (env: Environment) => ({
+  name: env.PARTNER_OTP_TEMPLATE!,
+  language: env.PARTNER_OTP_LANGUAGE || 'ar',
+})
+
+export const CODE_MINUTES = 10
+const FLOW = '__Host-tw_flow'
+
+/** Six digits, every value equally likely. */
+function newCode() {
+  const draw = new Uint32Array(1)
+  do crypto.getRandomValues(draw)
+  while (draw[0] >= 4294000000)
+  return String(draw[0] % 1000000).padStart(6, '0')
+}
+const digestOf = (state: string, code: string) => accounts.sha256(state + ':' + code)
+
+export type Challenge = { id: string; expires: number; resendAt: number }
+export type Sent =
+  /** WhatsApp took the message, now or earlier for the same request. */
+  | { sent: Challenge }
+  /** It may or may not have gone. */
+  | { unconfirmed: Challenge }
+  /** Nothing was sent. */
+  | { refused: 'resend_wait' | 'send_limit' | 'rate_limited' | 'disabled' }
+
+export async function send(
+  env: Environment,
+  to: { state: string; phone: string; source: string; form?: accounts.Form; replace?: string },
+): Promise<Sent> {
+  const code = newCode()
+  const chat = accounts.chatOf(env, to.phone)
+  const digest = await digestOf(to.state, code)
+  const now = Date.now()
+  const expires = now + CODE_MINUTES * minute
+  const resendAt = now + minute
+  const issued = await accounts.exchange(env, {
+    issue: { chat, phone: to.phone, digest, expires, resendAt, id: token(), form: to.form },
+    state: to.state,
+    source: to.source,
+    replace: to.replace,
+  })
+  const answer = (await issued.json()) as
+    { id: string } | { held: Challenge } | { error: 'resend_wait' | 'send_limit' | 'rate_limited' }
+  if ('error' in answer) return { refused: answer.error }
+  if ('held' in answer) return { sent: answer.held }
+  const challenge = { id: answer.id, expires, resendAt }
+  // Sent by the number's own room, which holds the one path to Graph.
+  const res = await env.CHATS.get(env.CHATS.idFromString(chat))
+    .fetch(
+      new Request('https://chat.internal/otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone: to.phone, code, expires }),
+      }),
+    )
+    .catch(() => undefined)
+  if (res?.status === 204) {
+    await accounts.exchange(env, { accept: to.state, digest })
+    return { sent: challenge }
+  }
+  // Kept, so that a code which did arrive still works.
+  if (!res || res.status === 202) return { unconfirmed: challenge }
+  await accounts.exchange(env, { drop: to.state, digest })
+  return { refused: 'disabled' }
+}
+
+export type Refused = 'wrong_code' | 'expired' | 'too_many_attempts' | 'other_browser'
+
+/** Spends the code of this browser. A wrong entry counts against it. */
+export async function check(env: Environment, state: string, entered: string, id?: string) {
+  const res = await accounts.exchange(env, {
+    check: state,
+    digest: await digestOf(state, entered),
+    id,
+  })
+  if (!res.ok) throw Error('No access')
+  return (await res.json()) as accounts.Pending | { error: Refused }
+}
+
+/** Tells the number's room that its owner proved it: what was saved, or the reason it opens nothing. */
+export async function verified(
+  env: Environment,
+  pending: accounts.Pending,
+  portal?: { register?: accounts.Registration },
+) {
+  return env.CHATS.get(env.CHATS.idFromString(pending.chat)).fetch(
+    new Request('https://chat.internal/verified', {
+      method: 'POST',
+      body: JSON.stringify({ phone: pending.phone, form: pending.form, portal }),
+    }),
+  )
+}
+
+// ---- The web page's two steps ----
+
+const secretIn = (req: Request) =>
+  req.headers.get('cookie')?.match(new RegExp('(?:^|; )' + FLOW + '=([a-f0-9]{64})(?:;|$)'))?.[1]
+const cookie = (secret: string, seconds: number) =>
+  `${FLOW}=${secret}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Strict`
+
+// `same-origin`, because a page that sends no referrer posts its own form with `Origin: null`.
+const codePage = (status: number, message: string, back: string) =>
+  accounts.view(
+    status,
+    `<h1>أدخل رمز التحقق</h1><p>${message}</p><form method="post" action="/partners/access"><input type="hidden" name="mode" value="code"><label>الرمز<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button>تأكيد</button></form><small>لا تعطِ الرمز لأحد. تولاها ما يطلبه منك في مكالمة أو رسالة.</small><p>${back}</p>`,
+    'same-origin',
+  )
+const unavailable = (back: string) =>
+  accounts.view(503, '<h1>تعذّر إرسال الرمز</h1><p>حاول بعد دقائق.</p>' + back)
+
+export async function begin(env: Environment, form: URLSearchParams, origin: string, ip: string) {
+  const asked = accounts.request(form)
+  if (!asked) return accounts.rejected(origin)
+  const { phone, ...entered } = asked
+  // A new secret each time: the website's form is cross-site, so no earlier cookie comes with it.
+  const secret = token() + token()
+  const state = await accounts.sha256(secret)
+  const sent = await send(env, { state, phone, source: 'web/' + ip, form: entered })
+  if ('refused' in sent)
+    return sent.refused === 'disabled' ? unavailable(accounts.goBack(origin)) : accounts.limited(origin)
+  const number = `<bdi>${phone.slice(-4)}</bdi>`
+  const page = codePage(
+    200,
+    'sent' in sent
+      ? `أرسلنا رمزًا من ٦ أرقام على واتساب إلى الرقم المنتهي بـ ${number}. صالح ١٠ دقائق لمرة واحدة.`
+      : `ما تأكدنا أن رسالة الرمز وصلت للرقم المنتهي بـ ${number}. إذا وصلك اكتبه هنا، وإلا ابدأ من جديد بعد دقيقة.`,
+    accounts.goBack(origin),
+  )
+  page.headers.set('Set-Cookie', cookie(secret, CODE_MINUTES * 60))
+  return page
+}
+
+export async function enter(env: Environment, req: Request, form: URLSearchParams) {
+  const back = accounts.goBack(accounts.entryOrigins[0])
+  const over = () =>
+    accounts.view(400, '<h1>انتهى الرمز</h1><p>ابدأ من صفحة الشركاء من جديد.</p>' + back)
+  const secret = secretIn(req)
+  if (!secret) return over()
+  const entered = digits(form.get('code') ?? '').trim()
+  // Not a code at all: ask again without counting it.
+  if (!/^\d{6}$/.test(entered)) return codePage(400, 'الرمز ٦ أرقام.', back)
+  const pending = await check(env, await accounts.sha256(secret), entered)
+  if ('error' in pending)
+    return pending.error === 'wrong_code' ? codePage(400, 'الرمز غير صحيح.', back) : over()
+  const opened = await verified(env, pending)
+  if (!opened.ok)
+    return accounts.view(
+      403,
+      (opened.status === 409
+        ? '<h1>هذا الرقم مرتبط بحساب</h1><p>اختر «دخول الشركاء».</p>'
+        : '<h1>ما قدرت أفتح الحساب</h1><p>تأكد من البيانات وابدأ من صفحة الشركاء من جديد.</p>') + back,
+    )
+  const { path } = (await opened.json()) as { path: string }
+  return new Response(null, {
+    status: 303,
+    headers: {
+      Location: env.TASKS_ORIGIN + path,
+      'Set-Cookie': cookie('', 0),
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    },
+  })
+}

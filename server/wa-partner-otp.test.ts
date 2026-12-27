@@ -1,0 +1,530 @@
+// TA-23: a sign-in code that Tawallaha itself sends in an approved Authentication template.
+// Closed unless both switches are set. Meta is simulated: nothing leaves the machine.
+import { test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { phoneCodeProof, phoneCodeSent, phoneHandoff } from './wa-partner-otp.fixtures'
+import { A, B, OUTSIDE, world, until, sleep, type World } from './wa-partner-harness'
+
+const WORKER = 'https://pilot.example'
+const SITE = 'https://tawallaha.com'
+const ENDPOINT = WORKER + '/partners/access'
+const ON = { PARTNER_OTP: 'on', PARTNER_OTP_TEMPLATE: 'tawallaha_login_code' }
+const open = (t: TestContext, over: Record<string, string> = {}) => world(t, { ...ON, ...over })
+
+const post = (
+  w: World,
+  fields: Record<string, string>,
+  headers: Record<string, string> = {},
+  url = ENDPOINT,
+) =>
+  w.mf.dispatchFetch(url, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { origin: SITE, 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    body: new URLSearchParams(fields).toString(),
+  })
+
+const profile = { name: 'ورشة النور', city: 'الرياض', service: 'صيانة مكيفات' }
+const join = (phone: string, email = '') => ({ ...profile, mode: 'join', save: 'yes', phone, email })
+const login = (phone: string, email = '') => ({ mode: 'login', phone, email })
+
+type Template = {
+  to: string
+  type: string
+  template: {
+    name: string
+    language: { code: string }
+    components: { type: string; sub_type?: string; index?: string; parameters: { text: string }[] }[]
+  }
+}
+const templates = (w: World, to?: string) =>
+  (w.sent as unknown as Template[]).filter((m) => m.type === 'template' && (!to || m.to === to))
+const codeSentTo = (w: World, to: string) =>
+  templates(w, to).at(-1)!.template.components[0].parameters[0].text
+const wrong = (code: string) => String((Number(code) + 1) % 1000000).padStart(6, '0')
+
+const book = (w: World) => w.named('access/11/22')
+const access = (w: World) => w.raw(book(w), 'access')
+/** Lets the next send to a number happen now, without waiting out the minute between sends. */
+async function skipCooldown(w: World) {
+  const state = await access(w)
+  for (const key of Object.keys(state.limits)) if (key.startsWith('otp-wait/')) delete state.limits[key]
+  await w.writeRaw(book(w), 'access', state)
+}
+
+/** The web form's first step, as one browser. */
+async function begin(w: World, fields: Record<string, string>, headers: Record<string, string> = {}) {
+  const r = await post(w, fields, headers)
+  const html = await r.text()
+  const cookie = r.headers.get('set-cookie')?.split(';')[0] ?? ''
+  return { status: r.status, html, cookie, headers: r.headers }
+}
+const enter = (w: World, cookie: string, code: string, origin = WORKER) =>
+  post(w, { mode: 'code', code }, { origin, cookie })
+/** Signs in and returns the private page it redirects to. */
+async function signIn(w: World, phone: string, fields: Record<string, string>) {
+  const started = await begin(w, fields)
+  assert.equal(started.status, 200, started.html)
+  const r = await enter(w, started.cookie, codeSentTo(w, phone))
+  assert.equal(r.status, 303, await r.clone().text())
+  return r.headers.get('location')!
+}
+
+async function say(w: World, from: string, text: string) {
+  const before = w.texts(from).length
+  await w.say(from, text)
+  await until(async () => w.texts(from).length > before, 'a reply to ' + text)
+  await w.settle(from)
+  return w.texts(from).slice(before).join('\n')
+}
+
+const state = (name: string) => createHash('sha256').update(name).digest('hex')
+const start = (w: World, phone: string, name: string) =>
+  w.call('partner/phone/start', { state: state(name), phone, source: 'src-' + name })
+const claim = (w: World, name: string, proof: string) =>
+  w.call('partner/phone/claim', { state: state(name), proof })
+// The portal's code routes, as one browser named `name`.
+const send = (w: World, phone: string, name: string, extra: object = {}) =>
+  w.call('partner/phone/code/send', {
+    state: state(name),
+    phone,
+    source: 'src-' + name,
+    consent: true,
+    ...extra,
+  })
+const verify = (w: World, name: string, challengeId: string, code: string, register?: object) =>
+  w.call('partner/phone/code/verify', {
+    state: state(name),
+    challengeId,
+    code,
+    ...(register ? { register } : {}),
+  })
+const business = { type: 'company', name: 'ورشة النور', city: 'الرياض', service: 'صيانة مكيفات' }
+/** A code asked for and typed, as the portal does it. */
+async function prove(w: World, phone: string, name: string, register?: object) {
+  const asked = await send(w, phone, name)
+  assert.equal(asked.status, 200, JSON.stringify(asked.body))
+  return verify(w, name, asked.body.challengeId, codeSentTo(w, phone), register)
+}
+/** Lets the minute before a new code may be asked for pass. */
+async function age(w: World, name: string) {
+  const held = await access(w)
+  const code = held.codes[state(name)]
+  if (code) code.resendAt = Date.now() - 1
+  await w.writeRaw(book(w), 'access', held)
+  await skipCooldown(w)
+}
+const refusal = async (r: ReturnType<typeof send>, status: number, error: string) => {
+  const answer = await r
+  assert.deepEqual([answer.status, answer.body], [status, { error }])
+}
+
+test('TA-23 closed by default: no template, and the earlier ready-message sign-in stays', async (t) => {
+  const settings: Record<string, string>[] = [
+    {},
+    { PARTNER_OTP: 'on' },
+    { PARTNER_OTP_TEMPLATE: 'tawallaha_login_code' },
+    { ...ON, PARTNER_OTP: 'true' },
+    { ...ON, PARTNER_OTP_TEMPLATE: 'Bad Name' },
+  ]
+  for (const over of settings) {
+    const w = await world(t, over)
+    const page = await begin(w, join(A, 'name@example.org'))
+    assert.match(page.html, /https:\/\/wa\.me\/966530999475\?text=/, JSON.stringify(over))
+    assert.equal(page.cookie, '')
+    const portal = await start(w, A, 'one')
+    assert.match(new URL(portal.body.link).searchParams.get('text')!, /^دخول شريك [a-f0-9]{32}$/)
+    assert.equal((await claim(w, 'one', '123456')).status, 422)
+    await refusal(send(w, A, 'one'), 403, 'disabled')
+    await refusal(verify(w, 'one', 'a'.repeat(32), '123456'), 403, 'disabled')
+    // The code step does not exist while closed.
+    assert.equal((await enter(w, '__Host-tw_flow=' + 'a'.repeat(64), '123456')).status, 403)
+    assert.equal(templates(w).length, 0)
+  }
+})
+
+test('TA-23 the email is optional in both sign-in flows', async (t) => {
+  const w = await world(t)
+  assert.equal((await post(w, join(A))).status, 200)
+  assert.equal((await post(w, login(A))).status, 200)
+  // One that is typed must still be an address.
+  assert.equal((await post(w, join(A, 'bad'))).status, 400)
+})
+
+test('TA-23 a code goes to the number in the template and signs in that browser once', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, join('+' + A))
+  assert.equal(started.status, 200)
+  assert.equal(templates(w).length, 1)
+  const [sent] = templates(w, A)
+  assert.equal(sent.template.name, 'tawallaha_login_code')
+  assert.equal(sent.template.language.code, 'ar')
+  const code = codeSentTo(w, A)
+  assert.match(code, /^\d{6}$/)
+  // The copy-code button carries the same code, as Authentication templates require.
+  assert.deepEqual(sent.template.components[1], {
+    type: 'button',
+    sub_type: 'url',
+    index: '0',
+    parameters: [{ type: 'text', text: code }],
+  })
+  assert.doesNotMatch(started.html, new RegExp(code + '|' + A))
+  assert.match(started.html, /name="code"/)
+  const set = started.headers.get('set-cookie')!
+  for (const attribute of [/^__Host-tw_flow=[a-f0-9]{64};/, /HttpOnly/, /Secure/, /SameSite=Strict/])
+    assert.match(set, attribute)
+  // A page that sends no referrer would send its own form with `Origin: null`.
+  assert.equal(started.headers.get('referrer-policy'), 'same-origin')
+
+  const r = await enter(w, started.cookie, code)
+  assert.equal(r.status, 303)
+  const link = r.headers.get('location')!
+  assert.match(link, /^https:\/\/pilot\.example\/partner\/[a-f0-9]+\/[a-f0-9]{32}$/)
+  assert.equal(r.headers.get('referrer-policy'), 'no-referrer')
+  const saved = await w.raw(w.room(A), 'partner-account')
+  assert.deepEqual(Object.keys(saved).sort(), ['city', 'expires', 'name', 'service'])
+  const dashboard = await w.mf.dispatchFetch(link)
+  assert.equal(dashboard.status, 200)
+  assert.match(await dashboard.text(), /ورشة النور/)
+  // Receiving requests needs a chat that is open, which a template does not open.
+  const activate = await post(
+    w,
+    { ...profile, action: 'activate', agree: 'yes' },
+    { origin: WORKER },
+    link,
+  )
+  assert.equal(activate.status, 409)
+  assert.match(await activate.text(), /أرسل لتولاها/)
+  assert.equal((await enter(w, started.cookie, code)).status, 400)
+})
+
+test('TA-23 the first message after signing in is welcomed, and only that one', async (t) => {
+  const w = await open(t)
+  await signIn(w, A, join(A))
+  const first = await say(w, A, 'السلام عليكم')
+  assert.match(first, /شركاء تولاها/)
+  assert.doesNotMatch(await say(w, A, 'السلام عليكم'), /شركاء تولاها/)
+  // Someone who signed in to nothing is not welcomed.
+  assert.doesNotMatch(await say(w, B, 'السلام عليكم'), /شركاء تولاها/)
+})
+
+test('TA-23 five wrong entries end the code', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, join(A))
+  const code = codeSentTo(w, A)
+  for (let i = 0; i < 5; i++) assert.equal((await enter(w, started.cookie, wrong(code))).status, 400)
+  const r = await enter(w, started.cookie, code)
+  assert.equal(r.status, 400)
+  assert.equal(await w.raw(w.room(A), 'partner-account'), null)
+})
+
+test('TA-23 the code opens nothing outside the browser and the page that asked', async (t) => {
+  const w = await open(t)
+  const mine = await begin(w, join(A))
+  const code = codeSentTo(w, A)
+  const theirs = await begin(w, join(B))
+  assert.equal(
+    (await enter(w, theirs.cookie, code === codeSentTo(w, B) ? wrong(code) : code)).status,
+    400,
+  )
+  assert.equal((await post(w, { mode: 'code', code }, { origin: WORKER })).status, 400)
+  assert.equal((await enter(w, mine.cookie, code, SITE)).status, 403)
+  assert.equal((await enter(w, mine.cookie, code, 'https://untrusted.example')).status, 403)
+  assert.equal((await enter(w, mine.cookie, code)).status, 303)
+})
+
+test('TA-23 an old code is refused', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, join(A))
+  const stored = await access(w)
+  for (const c of Object.values<{ expires: number }>(stored.codes)) c.expires = Date.now() - 1
+  await w.writeRaw(book(w), 'access', stored)
+  assert.equal((await enter(w, started.cookie, codeSentTo(w, A))).status, 400)
+})
+
+test('TA-23 sends are limited per number and in total', async (t) => {
+  const w = await open(t)
+  assert.equal((await begin(w, join(A))).status, 200)
+  // Under a minute later, from either door.
+  assert.equal((await begin(w, join(A))).status, 429)
+  await refusal(send(w, A, 'one'), 429, 'resend_wait')
+  for (let i = 0; i < 4; i++) {
+    await skipCooldown(w)
+    assert.equal((await send(w, A, 'n' + i)).status, 200)
+  }
+  await skipCooldown(w)
+  await refusal(send(w, A, 'late'), 429, 'send_limit')
+  assert.equal(templates(w).length, 5)
+
+  // The total across numbers bounds the cost a script could run up.
+  const held = await access(w)
+  held.limits['otp-all'] = { until: Date.now() + 60_000, count: 60 }
+  await w.writeRaw(book(w), 'access', held)
+  await refusal(send(w, B, 'two'), 429, 'rate_limited')
+  assert.equal(templates(w, B).length, 0)
+})
+
+test('TA-23 the pilot audience bounds who is sent a code', async (t) => {
+  const w = await open(t)
+  await refusal(send(w, OUTSIDE, 'one'), 403, 'disabled')
+  // A send that failed still counts against the number.
+  assert.equal((await begin(w, join(OUTSIDE))).status, 429)
+  await skipCooldown(w)
+  assert.equal((await begin(w, join(OUTSIDE))).status, 503)
+  assert.equal(templates(w).length, 0)
+})
+
+test('TA-23 a template Meta refuses leaves no code behind, and is not called sent', async (t) => {
+  const w = await open(t)
+  w.refuse(A, 400)
+  const page = await begin(w, join(A))
+  assert.equal(page.status, 503)
+  assert.doesNotMatch(page.html, /أرسلنا|name="code"/)
+  assert.deepEqual((await access(w)).codes, {})
+  w.refuse(B, 400)
+  await refusal(send(w, B, 'one'), 403, 'disabled')
+  assert.equal(templates(w).length, 0)
+  await sleep(100)
+  assert.match(w.logs.join(''), /wa_code_rejected 400/)
+})
+
+test('TA-23 an unconfirmed send is never called sent, and is not sent twice', async (t) => {
+  const w = await open(t)
+  w.refuse(A, 500)
+  const first = await send(w, A, 'one')
+  assert.equal(first.status, 503)
+  assert.equal(first.body?.accepted, undefined)
+  // Nothing more goes out within the minute, and it is still not claimed as sent.
+  await refusal(send(w, A, 'one'), 429, 'resend_wait')
+  // The web page says it could not confirm, and takes the code in case it arrived.
+  w.refuse(B, 500)
+  const page = await begin(w, join(B))
+  assert.equal(page.status, 200)
+  assert.match(page.html, /ما تأكدنا/)
+  assert.doesNotMatch(page.html, /أرسلنا/)
+  assert.match(page.html, /name="code"/)
+})
+
+test('TA-23 the portal sends and verifies through the TA-PARTNER-18 contract, once', async (t) => {
+  const w = await open(t)
+  const before = Date.now()
+  const asked = await send(w, A, 'one')
+  assert.equal(asked.status, 200)
+  assert.ok(phoneCodeSent(asked.body), JSON.stringify(asked.body))
+  const { challengeId, from, expiresAt, resendAt } = asked.body
+  assert.equal(from, '966530999475')
+  assert.ok(expiresAt >= before + 9 * 60_000 && expiresAt <= Date.now() + 10 * 60_000)
+  assert.ok(resendAt >= before + 59_000 && resendAt <= Date.now() + 60_000)
+  assert.equal(templates(w).length, 1)
+  const code = codeSentTo(w, A)
+  assert.ok(!JSON.stringify(asked.body).includes(code))
+
+  await refusal(verify(w, 'one', challengeId, wrong(code)), 422, 'wrong_code')
+  await refusal(verify(w, 'two', challengeId, code), 403, 'other_browser')
+  await refusal(verify(w, 'one', 'f'.repeat(32), code), 410, 'expired')
+  const burst = await Promise.all([1, 2, 3, 4].map(() => verify(w, 'one', challengeId, code)))
+  assert.deepEqual(burst.map((r) => r.status).sort(), [200, 410, 410, 410])
+  const done = burst.find((r) => r.status === 200)!.body
+  assert.ok(phoneCodeProof(done), JSON.stringify(done))
+  assert.equal(done.phone, A)
+  assert.equal(done.existing, false)
+  assert.equal(done.account, undefined)
+  assert.equal(done.proof.state, state('one'))
+  assert.ok(!done.proof.id.includes(code))
+  assert.ok(done.proof.expiresAt <= Date.now() + 10 * 60_000)
+  assert.match(await say(w, A, 'السلام عليكم'), /شركاء تولاها/)
+})
+
+test('TA-23 asking again answers the same challenge until a new code is due', async (t) => {
+  const w = await open(t)
+  const first = (await send(w, A, 'one')).body
+  const old = codeSentTo(w, A)
+  const again = await send(w, A, 'one')
+  assert.deepEqual(again.body, first)
+  await refusal(send(w, A, 'one', { challengeId: first.challengeId }), 429, 'resend_wait')
+  assert.equal(templates(w).length, 1)
+
+  await age(w, 'one')
+  const second = await send(w, A, 'one', { challengeId: first.challengeId })
+  assert.equal(second.status, 200)
+  assert.equal(second.body.challengeId, first.challengeId)
+  assert.equal(templates(w).length, 2)
+  const fresh = codeSentTo(w, A)
+  if (old !== fresh) await refusal(verify(w, 'one', first.challengeId, old), 422, 'wrong_code')
+  assert.equal((await verify(w, 'one', first.challengeId, fresh)).status, 200)
+})
+
+test('TA-23 the portal is refused without consent or a well-formed request, sending nothing', async (t) => {
+  const w = await open(t)
+  await refusal(send(w, A, 'one', { consent: false }), 422, 'consent_required')
+  await refusal(send(w, A, 'one', { consent: undefined }), 422, 'consent_required')
+  await refusal(send(w, A, 'one', { phone: 'x' }), 422, 'invalid')
+  await refusal(send(w, A, 'one', { extra: 1 }), 422, 'invalid')
+  await refusal(send(w, A, 'one', { state: 'short' }), 422, 'invalid')
+  assert.equal(templates(w).length, 0)
+})
+
+test('TA-23 five wrong portal entries end the code', async (t) => {
+  const w = await open(t)
+  const { challengeId } = (await send(w, A, 'one')).body
+  const code = codeSentTo(w, A)
+  for (let i = 0; i < 5; i++)
+    await refusal(verify(w, 'one', challengeId, wrong(code)), 422, 'wrong_code')
+  await refusal(verify(w, 'one', challengeId, code), 429, 'too_many_attempts')
+})
+
+test('TA-23 a registration with a code records a new number and changes no other', async (t) => {
+  const w = await open(t)
+  // A form to correct costs no code.
+  const { challengeId } = (await send(w, A, 'one')).body
+  const code = codeSentTo(w, A)
+  for (const bad of [
+    { ...business, type: 'team' },
+    { ...business, city: 'مدينة من أربع كلمات' },
+    { ...business, name: '12345' },
+  ])
+    await refusal(verify(w, 'one', challengeId, code, bad), 422, 'invalid')
+  const made = await verify(w, 'one', challengeId, code, business)
+  assert.equal(made.status, 200)
+  assert.ok(phoneCodeProof(made.body), JSON.stringify(made.body))
+  assert.equal(made.body.existing, false)
+  assert.deepEqual(made.body.account, { ...business, receiving: false, consentedAt: null })
+
+  await age(w, 'one')
+  const again = await prove(w, A, 'other', { ...business, name: 'اسم ثان', type: 'individual' })
+  assert.equal(again.body.existing, true)
+  assert.deepEqual(again.body.account, made.body.account)
+  // The website sees the same account: it signs in, and cannot be registered over.
+  await skipCooldown(w)
+  assert.match((await signIn(w, A, login(A))).toString(), /\/partner\//)
+})
+
+test('TA-23 an account asked about by the older link keeps the portal shape', async (t) => {
+  const w = await open(t)
+  await prove(w, A, 'one', business)
+  const started = await start(w, A, 'two')
+  const ready = new URL(started.body.link).searchParams.get('text')!
+  assert.match(ready, /^دخول شريك [a-f0-9]{32}$/)
+  const before = w.texts(A).length
+  await w.say(A, ready)
+  await until(async () => w.texts(A).length > before, 'the return link')
+  const link = w
+    .texts(A)
+    .at(-1)!
+    .match(/proof=([a-f0-9]{64})/)![1]
+  const claimed = await claim(w, 'two', link)
+  assert.ok(phoneHandoff(claimed.body), JSON.stringify(claimed.body))
+})
+
+test('TA-23 an email is never a way into, or a merge of, another account', async (t) => {
+  const w = await open(t)
+  await signIn(w, A, join(A, 'Owner@example.org'))
+  const account = await w.raw(w.room(A), 'partner-account')
+  assert.equal(account.email, 'owner@example.org')
+  for (const fields of [login(A), login(A, 'else@example.org'), join(A, 'else@example.org')]) {
+    await skipCooldown(w)
+    const started = await begin(w, fields)
+    const r = await enter(w, started.cookie, codeSentTo(w, A))
+    assert.equal(r.status, 403, JSON.stringify(fields))
+  }
+  assert.deepEqual(await w.raw(w.room(A), 'partner-account'), account)
+  await skipCooldown(w)
+  assert.ok(await signIn(w, A, login(A, 'owner@example.org')))
+
+  // The same address on another number is that number's own account, and reaches nothing of A's.
+  await signIn(w, B, { ...join(B, 'owner@example.org'), name: 'ورشة أخرى' })
+  assert.equal((await w.raw(w.room(B), 'partner-account')).name, 'ورشة أخرى')
+  assert.deepEqual(await w.raw(w.room(A), 'partner-account'), account)
+})
+
+test('TA-23 an account saved without an email signs in without one', async (t) => {
+  const w = await open(t)
+  await signIn(w, A, join(A))
+  await skipCooldown(w)
+  const typed = await begin(w, login(A, 'someone@example.org'))
+  assert.equal((await enter(w, typed.cookie, codeSentTo(w, A))).status, 403)
+  await skipCooldown(w)
+  assert.ok(await signIn(w, A, login(A)))
+  // And a number with no account has nothing to sign in to.
+  const none = await begin(w, login(B))
+  assert.equal((await enter(w, none.cookie, codeSentTo(w, B))).status, 403)
+})
+
+test('TA-23 the code is kept nowhere in the clear and never reaches the model', async (t) => {
+  const w = await open(t)
+  let asked = ''
+  w.answer((body) => {
+    asked += JSON.stringify(body)
+    return { status: 'completed', output: [] }
+  })
+  await begin(w, join(A))
+  const code = codeSentTo(w, A)
+  const stored = JSON.stringify([await access(w), await w.raw(w.room(A))])
+  assert.doesNotMatch(stored, new RegExp('[":]' + code + '[",}]'))
+  // Typed into the chat by mistake, it is answered with a fixed line.
+  const reply = await say(w, A, code)
+  assert.match(reply, /لا ترسل الرمز/)
+  assert.doesNotMatch(reply, new RegExp(code))
+  assert.doesNotMatch(asked, new RegExp(code))
+  assert.doesNotMatch(JSON.stringify(await w.read(A)), new RegExp('"content":"' + code))
+  await sleep(100)
+  assert.doesNotMatch(w.logs.join(''), new RegExp(code))
+})
+
+test('TA-23 a browser that asks again enters the newest code', async (t) => {
+  const w = await open(t)
+  const first = await begin(w, join(A))
+  const old = codeSentTo(w, A)
+  await skipCooldown(w)
+  // The website's form is cross-site, so the browser sends no earlier cookie and is given a new one.
+  const second = await begin(w, join(A))
+  assert.notEqual(second.cookie, first.cookie)
+  const fresh = codeSentTo(w, A)
+  if (old !== fresh) assert.equal((await enter(w, second.cookie, old)).status, 400)
+  assert.equal((await enter(w, second.cookie, fresh)).status, 303)
+})
+
+test('TA-23 only a waiting code is held back from the assistant', async (t) => {
+  const w = await open(t)
+  const held = /لا ترسل الرمز/
+  assert.doesNotMatch(await say(w, A, '150000'), held)
+  const { challengeId } = (await send(w, A, 'one')).body
+  assert.match(await say(w, A, '١٥٠٠٠٠'), held)
+  assert.equal((await verify(w, 'one', challengeId, codeSentTo(w, A))).status, 200)
+  assert.doesNotMatch(await say(w, A, '150000'), held)
+})
+
+test('TA-23 the welcome waits for a partner who has never written, then lapses', async (t) => {
+  const w = await open(t)
+  assert.equal((await prove(w, A, 'one')).status, 200)
+  assert.equal((await prove(w, B, 'two')).status, 200)
+  // Waking a room that holds nothing else keeps the mark.
+  await w.wake(A)
+  await sleep(300)
+  assert.match(await say(w, A, 'السلام عليكم'), /شركاء تولاها/)
+  await w.writeRaw(w.room(B), 'partner-flags', { welcomeUntil: Date.now() - 1 })
+  await w.wake(B)
+  await until(async () => (await w.raw(w.room(B), 'partner-flags')) === null, 'the mark to lapse')
+  assert.doesNotMatch(await say(w, B, 'السلام عليكم'), /شركاء تولاها/)
+})
+
+test('TA-23 deleting the account takes its welcome with it', async (t) => {
+  const w = await open(t)
+  const link = await signIn(w, A, join(A))
+  const r = await post(w, { action: 'delete', confirm: 'yes' }, { origin: WORKER }, link)
+  assert.equal(r.status, 200)
+  assert.equal(await w.raw(w.room(A), 'partner-account'), null)
+  assert.doesNotMatch(await say(w, A, 'السلام عليكم'), /شركاء تولاها/)
+})
+
+test('TA-23 saving the account again from the page keeps what the code registration recorded', async (t) => {
+  const w = await open(t)
+  assert.equal((await prove(w, A, 'one', business)).status, 200)
+  await say(w, A, 'السلام عليكم')
+  await skipCooldown(w)
+  const link = await signIn(w, A, login(A))
+  const r = await post(w, { ...profile, action: 'activate', agree: 'yes' }, { origin: WORKER }, link)
+  assert.equal(r.status, 201, await r.clone().text())
+  assert.equal((await w.raw(w.room(A), 'partner-account')).type, 'company')
+})

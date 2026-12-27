@@ -27,6 +27,8 @@ const ar = {
   lateVoided: 'هذا الطلب أقدم من إلغائك، فما فتحته. إذا تبيه أرسله مرة ثانية.',
   lateBudget:
     'ما أقدر أتأكد إن رسالة الميزانية أرسلتها بعد آخر تغيير، فما غيّرت ميزانيتك. إذا تبي تغيّرها أرسلها مرة ثانية.',
+  partnerWelcome: 'أهلًا بك في شركاء تولاها، تأكدنا من رقمك.',
+  codeHere: 'لا ترسل الرمز هنا ولا لأي أحد. اكتبه في صفحة الدخول اللي طلبته منها.',
 }
 const messages: Record<string, typeof ar> = {
   ar,
@@ -59,6 +61,8 @@ const messages: Record<string, typeof ar> = {
       'This request is older than your cancellation, so it was not opened. Send it again if you still want it.',
     lateBudget:
       'I cannot tell that this was sent after your latest change, so your budget was not changed. Send it again.',
+    partnerWelcome: 'Welcome to Tawallaha partners. Your number is confirmed.',
+    codeHere: 'Don’t send the code here or to anyone. Enter it on the sign-in page that asked for it.',
   },
   ur: {
     hello: 'خوش آمدید',
@@ -89,6 +93,8 @@ const messages: Record<string, typeof ar> = {
       'یہ درخواست آپ کی منسوخی سے پرانی ہے، اس لیے نہیں کھولی۔ اگر اب بھی چاہیے تو دوبارہ بھیجیں۔',
     lateBudget:
       'یقین نہیں کہ یہ پیغام آخری تبدیلی کے بعد بھیجا گیا، اس لیے بجٹ تبدیل نہیں کیا۔ دوبارہ بھیجیں۔',
+    partnerWelcome: 'تولاها پارٹنرز میں خوش آمدید۔ آپ کے نمبر کی تصدیق ہو گئی ہے۔',
+    codeHere: 'کوڈ یہاں یا کسی کو نہ بھیجیں۔ اسے اسی سائن اِن صفحے پر درج کریں جہاں سے مانگا تھا۔',
   },
   hi: {
     hello: 'नमस्ते',
@@ -116,6 +122,8 @@ const messages: Record<string, typeof ar> = {
       'पक्का नहीं कि यह चुनाव आपके मौजूदा अनुरोध के बाद भेजा गया, इसलिए कुछ नहीं चुना। “My quotes” लिखकर फिर चुनें।',
     lateVoided: 'यह अनुरोध आपके रद्द करने से पुराना है, इसलिए नहीं खोला। अब भी चाहिए तो दोबारा भेजें।',
     lateBudget: 'पक्का नहीं कि यह संदेश आख़िरी बदलाव के बाद भेजा गया, इसलिए बजट नहीं बदला। इसे दोबारा भेजें।',
+    partnerWelcome: 'तवल्लाहा पार्टनर में आपका स्वागत है। आपका नंबर पक्का हो गया है।',
+    codeHere: 'कोड यहाँ या किसी को न भेजें। उसे उसी साइन-इन पेज पर डालें जहाँ से माँगा था।',
   },
   bn: {
     hello: 'স্বাগতম',
@@ -144,6 +152,8 @@ const messages: Record<string, typeof ar> = {
       'এই পছন্দ আপনার বর্তমান অনুরোধের পরে পাঠানো কি না নিশ্চিত নই, তাই কিছু বাছাই করিনি। “My quotes” লিখে আবার বাছুন।',
     lateVoided: 'এই অনুরোধটি আপনার বাতিলের চেয়ে পুরোনো, তাই খুলিনি। এখনও চাইলে আবার পাঠান।',
     lateBudget: 'এই বার্তাটি শেষ পরিবর্তনের পরে পাঠানো কি না নিশ্চিত নই, তাই বাজেট বদলাইনি। আবার পাঠান।',
+    partnerWelcome: 'তাওয়াল্লাহা পার্টনারে স্বাগতম। আপনার নম্বর নিশ্চিত হয়েছে।',
+    codeHere: 'কোডটি এখানে বা কাউকে পাঠাবেন না। যে সাইন-ইন পেজ থেকে চেয়েছিলেন, সেখানে লিখুন।',
   },
 }
 // Roman Urdu and conversational Hindi share everyday phrasing in Latin script.
@@ -176,6 +186,8 @@ const romanHindustani: typeof ar = {
     'Yeh request aap ke cancel se purani hai, is liye nahi kholi. Ab bhi chahiye to dobara bhejein.',
   lateBudget:
     'Yeh pakka nahi ke message aakhri tabdeeli ke baad bheja gaya, is liye budget nahi badla. Dobara bhejein.',
+  partnerWelcome: 'Tawallaha partners mein khush aamdeed. Aap ka number confirm ho gaya hai.',
+  codeHere: 'Code yahan ya kisi ko na bhejein. Usi sign-in page par likhein jahan se manga tha.',
 }
 const romanBangla: typeof ar = {
   hello: 'Shagotom',
@@ -205,6 +217,8 @@ const romanBangla: typeof ar = {
   lateVoided: 'Ei request apnar cancel-er cheye purono, tai khulini. Ekhono chaile abar pathan.',
   lateBudget:
     'Eta shesh poriborton-er pore pathano kina nishchit noi, tai budget bodlaini. Abar pathan.',
+  partnerWelcome: 'Tawallaha partners-e shagotom. Apnar number confirm hoyeche.',
+  codeHere: 'Code ekhane ba kauke pathaben na. Je sign-in page theke chaisilen sekhane likhun.',
 }
 export function copyFor(language: string) {
   const [base, script] = language.toLowerCase().split('-')

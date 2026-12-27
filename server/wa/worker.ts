@@ -13,6 +13,7 @@ import {
 import { fastest } from './availability.js'
 import { calendarCommand, calendarResponse } from './calendar.js'
 import * as accounts from './accounts.js'
+import * as otp from './partner-otp.js'
 import * as voice from './voice.js'
 import * as admin from './admin-events.js'
 import * as market from './market.js'
@@ -55,6 +56,7 @@ import {
   deliveryEvents,
   receipts,
   incoming,
+  sendCode,
   sendText,
   verifySignature,
   WhatsAppRejection,
@@ -101,9 +103,17 @@ export interface Environment extends voice.VoiceConfig {
   PARTNER_NETWORK?: string
   PARTNER_WHATSAPP_OUTREACH?: string
   PARTNER_REGISTRATION?: string
+  /** 'on' sends partners a sign-in code; needs the approved Authentication template below. */
+  PARTNER_OTP?: string
+  PARTNER_OTP_TEMPLATE?: string
+  PARTNER_OTP_LANGUAGE?: string
   INTELLIGENCE?: string
 }
 const day = 86400000
+/** How long the welcome waits for a partner's first message after signing in. */
+const welcomeWait = 7 * day
+/** Short-lived marks on a partner's room, kept apart from the thread so that they outlive it. */
+type Flags = { codeUntil?: number; welcomeUntil?: number }
 const maxAge = windowMs
 function allowed(env: Environment, item: Incoming) {
   const { from } = item
@@ -164,19 +174,21 @@ export default {
       const origin = req.headers.get('origin') ?? ''
       if (
         req.method !== 'POST' ||
-        !accounts.entryOrigins.includes(origin) ||
         !req.body ||
         !req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')
       )
         return response(403)
       const raw = await boundedBody(req.body, 2048)
       if (!raw) return response(400)
-      return accounts.start(
-        env,
-        new URLSearchParams(new TextDecoder().decode(raw)),
-        origin,
-        req.headers.get('cf-connecting-ip') ?? 'unknown',
-      )
+      const form = new URLSearchParams(new TextDecoder().decode(raw))
+      const sendsCode = otp.otpOn(env)
+      // The code is entered on our own page; the first step comes from the website's form.
+      const entering = sendsCode && form.get('mode') === 'code'
+      if (!(entering ? origin === env.TASKS_ORIGIN : accounts.entryOrigins.includes(origin)))
+        return response(403)
+      if (entering) return otp.enter(env, req, form)
+      const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
+      return sendsCode ? otp.begin(env, form, origin, ip) : accounts.start(env, form, origin, ip)
     }
     if (url.pathname === '/privacy' || url.pathname === '/privacy/') return privacy(req.method)
     if (/^\/(q|bid|partner|calendar)\//.test(url.pathname)) {
@@ -452,6 +464,129 @@ export class PilotChat {
     }
   }
 
+  private async flags(): Promise<Flags | undefined> {
+    const value = await this.db.get<Flags>('partner-flags')
+    if (!value) return
+    const now = Date.now()
+    for (const k of ['codeUntil', 'welcomeUntil'] as const) if ((value[k] ?? 0) <= now) delete value[k]
+    if (value.codeUntil || value.welcomeUntil) return value
+    await this.db.delete!('partner-flags')
+  }
+  private async mark(change: Flags) {
+    const value: Flags = { ...(await this.flags()), ...change }
+    if (value.codeUntil || value.welcomeUntil) await this.db.put('partner-flags', value)
+    else await this.db.delete!('partner-flags')
+    // A room with a thread is already woken by it, and reads the marks then.
+    const until = value.welcomeUntil ?? value.codeUntil
+    if (until && !(await this.db.get<Thread>(key)) && !(await this.db.getAlarm()))
+      await this.db.setAlarm(until)
+  }
+  /** The first reply after signing in carries the welcome, once. */
+  private async greeted(reply: string, text: string, language: string) {
+    if (stopAlerts.test(text) || clear.test(text) || net.leave.test(text)) return reply
+    if (!(await this.flags())?.welcomeUntil) return reply
+    await this.mark({ welcomeUntil: undefined })
+    return (copyFor(language).partnerWelcome + '\n' + reply).slice(0, 4096)
+  }
+  private async sendSignInCode(req: Request) {
+    const env = this.env
+    const { phone, code, expires } = (await req.json()) as {
+      phone: string
+      code: string
+      expires: number
+    }
+    const dest: Incoming = {
+      from: phone,
+      timestamp: Math.floor(Date.now() / 1000),
+      type: 'text',
+      id: 'code',
+      text: '',
+    }
+    // The pilot audience bounds who may be messaged at all.
+    if (!otp.otpOn(env) || !allowed(env, dest)) return response(403)
+    await this.mark({ codeUntil: expires })
+    try {
+      await sendCode(
+        { phoneId: env.PHONE_ID, token: env.WA_ACCESS_TOKEN, version: env.GRAPH_VERSION },
+        phone,
+        otp.template(env),
+        code,
+      )
+    } catch (error) {
+      if (error instanceof WhatsAppRejection && error.status < 500) {
+        console.error(`wa_code_rejected ${error.status} ${error.code} ${error.subcode}`)
+        return response(502)
+      }
+      // It may have arrived: it is not sent again by us.
+      console.error('wa_code_uncertain')
+      return response(202)
+    }
+    return response(204)
+  }
+  /** The number was proven to a browser. Opens the private page, or answers the portal. */
+  private async signedIn(req: Request) {
+    const { phone, form, portal } = (await req.json()) as {
+      phone: string
+      form?: accounts.Form
+      /** Present when the portal asked: no page is opened here. */
+      portal?: { register?: accounts.Registration }
+    }
+    let saved = await this.account()
+    const existing = !!saved
+    const s = await this.db.get<Thread>(key)
+    if (s?.pending.some((i) => stopAlerts.test(i.text) || net.leave.test(i.text) || clear.test(i.text)))
+      return response(403)
+    if (!portal) {
+      if (!form || (form.details && saved)) return response(409)
+      // An account saved with an email still needs it, and one saved without takes none.
+      if (!form.details && (!saved || saved.email !== form.email)) return response(403)
+    }
+    const now = Date.now()
+    await this.mark({ codeUntil: undefined, welcomeUntil: now + welcomeWait })
+    if (portal) {
+      // A registration records a new number, and changes nothing already held for it.
+      if (!saved && portal.register) {
+        saved = { ...portal.register, expires: now + accounts.retention }
+        await this.db.put<accounts.Account>('partner-account', saved)
+      }
+      return Response.json({
+        existing,
+        account: saved && {
+          name: saved.name,
+          city: saved.city,
+          service: saved.service,
+          ...(saved.type ? { type: saved.type } : {}),
+          receiving: net.outreachOn(this.env) && !!s?.profile?.active && s.profile.active.expires > now,
+          consentedAt: null,
+        },
+      })
+    }
+    const { name, city, service } = (form!.details ?? saved)!
+    // The website's consent box was ticked: the account is kept without waiting for a chat.
+    if (form!.details)
+      await this.db.put<accounts.Account>('partner-account', {
+        name,
+        city,
+        service,
+        ...(form!.email ? { email: form!.email } : {}),
+        expires: now + accounts.retention,
+      })
+    const thread: Thread =
+      s && s.expires > now ? s : { pending: [], seen: [], history: [], expires: now + day }
+    const session = net.token()
+    const until = now + 15 * minute
+    thread.profile = {
+      session,
+      number: phone,
+      until,
+      active: thread.profile?.active,
+      invitations: thread.profile?.invitations ?? [],
+      accountAccess: { email: form!.email, details: { name, city, service }, saved: true },
+    }
+    thread.expires = Math.max(thread.expires, until)
+    await this.save(thread)
+    return Response.json({ path: '/partner/' + this.id + '/' + session })
+  }
   private async account() {
     const value = await this.db.get<accounts.Account>('partner-account')
     if (value && value.expires <= Date.now()) {
@@ -596,7 +731,10 @@ export class PilotChat {
           return net.profilePage(400)
         const prior = p.active
         delete s.profile
-        if (action === 'delete') await this.db.delete!('partner-account')
+        if (action === 'delete') {
+          await this.db.delete!('partner-account')
+          await this.db.delete!('partner-flags')
+        }
         await this.save(s)
         if (prior)
           await net.registry(this.env, { op: 'leave', id: this.id, key: prior.key }).catch(() => {})
@@ -607,6 +745,12 @@ export class PilotChat {
         )
       }
       if (access && action !== 'activate') return net.profilePage(400)
+      // Signing in by code opens no chat window, which invitations need.
+      if (access && (s.lastInbound ?? 0) * 1000 + windowMs <= now)
+        return accounts.view(
+          409,
+          '<h1>أرسل لتولاها أولًا</h1><p>أرسل لتولاها أي رسالة على واتساب، ثم فعّل استقبال الطلبات من جديد.</p>',
+        )
       const active = net.validPartner(
         form,
         Math.min(now + 360 * minute, (s.lastInbound ?? 0) * 1000 + windowMs),
@@ -624,10 +768,12 @@ export class PilotChat {
         if (updated?.profile?.active?.key === active.key) {
           if (access) {
             const { name, city, service } = active
+            const type = (await this.account())?.type
             await this.db.put<accounts.Account>('partner-account', {
               name,
               city,
               service,
+              ...(type ? { type } : {}),
               email: access.email,
               expires: Date.now() + accounts.retention,
             })
@@ -1036,6 +1182,8 @@ export class PilotChat {
     if (url.hostname === 'chat.internal' && req.method === 'POST') {
       if (url.pathname === '/receipt') return this.receipt(req)
       if (url.pathname === '/invite-status') return this.inviteStatus(req)
+      if (url.pathname === '/otp') return this.sendSignInCode(req)
+      if (url.pathname === '/verified') return this.signedIn(req)
     }
     if (admin.on(this.env) && this.id === String(admin.relayId(this.env))) {
       if (url.hostname !== 'chat.internal' || url.pathname !== '/admin-events') return response(404)
@@ -1196,13 +1344,19 @@ export class PilotChat {
       thread.outgoing?.next ?? (thread.pending.length ? Date.now() + 100 : wake(thread, thread.expires))
     await Promise.all([this.db.put(key, thread), this.db.setAlarm(at)])
   }
+  /** Wakes a room with no thread when the next thing it holds expires. */
+  private async later(account: accounts.Account | undefined) {
+    const flags = await this.flags()
+    const times = [account?.expires, flags?.codeUntil, flags?.welcomeUntil].filter(Boolean)
+    if (times.length) await this.db.setAlarm(Math.min(...(times as number[])))
+  }
   private async notify(thread: Thread) {
     const now = Date.now()
     if (thread.expires <= now) {
       const account = await this.account()
-      if (!account) return this.db.deleteAll()
+      if (!account && !(await this.flags())) return this.db.deleteAll()
       await this.db.delete!(key)
-      await this.db.setAlarm(account.expires)
+      await this.later(account)
       return
     }
     const from = thread.recipient
@@ -1448,7 +1602,7 @@ export class PilotChat {
     const thread = await this.db.get<Thread>(key)
     const account = await this.account()
     if (!thread) {
-      if (account) await this.db.setAlarm(account.expires)
+      await this.later(account)
       return
     }
     if (thread.outgoing) return this.flush(thread)
@@ -1498,6 +1652,13 @@ export class PilotChat {
         } else if (stale) {
           // A bare command says nothing about the language; words the customer added do
           reply = lateNotice('change', clear.test(text) ? commandLanguage(thread, text) : language)
+        } else if (
+          item.type === 'text' &&
+          /^\s*\d{6}\s*$/.test(digits(text)) &&
+          (await this.flags())?.codeUntil
+        ) {
+          // A code is for the sign-in page: it goes to no model and into no history.
+          reply = copyFor(language).codeHere
         } else if (item.type === 'text' && accounts.privateCommand.test(item.text)) {
           reply = tasks && network ? await this.openAccount(item, text) : 'الدخول غير متاح الآن.'
         } else if (
@@ -1766,6 +1927,7 @@ export class PilotChat {
               }
               const owner = closing && !current.collection ? await this.db.get<Thread>(key) : current
               if (!owner || (closing && !current.collection && !owner.outgoing)) return
+              answer = await this.greeted(answer, text, language)
               owner.outgoing = delivery.queue(item.from, answer, item.timestamp)
               await this.save(owner)
               return this.flush(owner)
@@ -1860,6 +2022,7 @@ export class PilotChat {
       delete latest.early
       delete latest.lastFailure
     }
+    if (reply && allowed(env, item) && fresh(item)) reply = await this.greeted(reply, text, language)
     if (reply && allowed(env, item) && fresh(item))
       latest.outgoing = delivery.queue(
         item.from,

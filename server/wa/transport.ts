@@ -155,21 +155,58 @@ export class WhatsAppRejection extends Error {
   }
 }
 
+type Sender = { phoneId: string; token: string; version: string }
+const invalid = () => new Error('Invalid WhatsApp send parameters')
+
 export async function sendText(
-  cfg: { phoneId: string; token: string; version: string },
+  cfg: Sender,
   to: string,
   text: string,
   request: typeof fetch = fetch,
 ): Promise<string> {
+  if (!text.trim() || text.length > 4096) throw invalid()
+  return post(cfg, to, { type: 'text', text: { preview_url: false, body: text } }, request)
+}
+
+/**
+ * A sign-in code in an approved Authentication template. Meta takes the code twice: for the body and
+ * for its copy-code button.
+ */
+export async function sendCode(
+  cfg: Sender,
+  to: string,
+  template: { name: string; language: string },
+  code: string,
+  request: typeof fetch = fetch,
+): Promise<string> {
+  if (!/^\d{6}$/.test(code)) throw invalid()
+  const parameters = [{ type: 'text', text: code }]
+  return post(
+    cfg,
+    to,
+    {
+      type: 'template',
+      template: {
+        name: template.name,
+        language: { code: template.language },
+        components: [
+          { type: 'body', parameters },
+          { type: 'button', sub_type: 'url', index: '0', parameters },
+        ],
+      },
+    },
+    request,
+  )
+}
+
+async function post(cfg: Sender, to: string, content: object, request: typeof fetch): Promise<string> {
   if (
     !phone.test(to) ||
     !metaId.test(cfg.phoneId) ||
     !/^v\d{1,3}\.\d+$/.test(cfg.version) ||
-    !cfg.token?.trim() ||
-    !text.trim() ||
-    text.length > 4096
+    !cfg.token?.trim()
   )
-    throw new Error('Invalid WhatsApp send parameters')
+    throw invalid()
 
   // A timeout may follow a successful submission. Do not automatically resend.
   let data: unknown
@@ -181,8 +218,7 @@ export async function sendText(
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to,
-        type: 'text',
-        text: { preview_url: false, body: text },
+        ...content,
       }),
       redirect: 'manual',
       signal: AbortSignal.timeout(10000),

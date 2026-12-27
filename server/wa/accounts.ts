@@ -4,19 +4,38 @@ import { outreachNote, token, validPartner, type Partner } from './network.js'
 import type { Environment } from './worker.js'
 
 export type Details = Pick<Partner, 'name' | 'service' | 'city'>
-export type Account = Details & { email: string; expires: number }
+export type Account = Details & { email?: string; type?: string; expires: number }
+/** A registration typed with a code, in the portal. */
+export type Registration = Details & { type: string }
+/** What the web form asked for. An email is optional and never proves who someone is. */
+export type Form = { email?: string; details?: Details }
+/** A code sent in a template, waiting for the browser that asked. Only its digest is kept. */
+export type Pending = {
+  chat: string
+  phone: string
+  digest: string
+  expires: number
+  form?: Form
+  tries?: number
+  /** The challenge the portal names; a new code for the same browser keeps it. */
+  id: string
+  /** Until then, asking again sends nothing. */
+  resendAt: number
+  /** WhatsApp took the message. Without it, nobody is told the code was sent. */
+  accepted?: boolean
+}
 /** A sign-in waiting for its WhatsApp message: from the web form, or from the portal's browser. */
 export type Entry = { chat: string; expires: number } & (
-  { email: string; details?: Details; portal?: undefined } | { portal: string }
+  (Form & { portal?: undefined }) | { portal: string }
 )
 /** A verified phone, waiting to be claimed once by the browser that asked. */
 export type Proof = {
   state: string
   phone: string
-  account?: Details & { receiving: boolean; consentedAt: string | null }
+  account?: Details & { type?: string; receiving: boolean; consentedAt: string | null }
   expires: number
 }
-const sha256 = async (v: string) =>
+export const sha256 = async (v: string) =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))]
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
@@ -25,7 +44,7 @@ export const accessCommand = /^(?:دخول|تسجيل) شريك ([a-f0-9]{32})$/
 export const privateCommand = /(?:دخول|تسجيل) شريك\s+[a-f0-9]{12}/iu
 export const book = (env: Environment) =>
   env.CHATS.idFromName('access/' + env.WABA_ID + '/' + env.PHONE_ID)
-const exchange = (env: Environment, body: object) =>
+export const exchange = (env: Environment, body: object) =>
   env.CHATS.get(book(env)).fetch(
     new Request('https://chat.internal/access', { method: 'POST', body: JSON.stringify(body) }),
   )
@@ -40,6 +59,20 @@ type Operation =
   | { take: string; chat: string }
   | { prove: string; proof: Proof }
   | { redeem: string; state: string }
+  | { issue: Pending; state: string; source: string; replace?: string }
+  | { accept: string; digest: string }
+  | { check: string; digest: string; id?: string }
+  | { drop: string; digest: string }
+/** Sends allowed: to one number, from one source, and in all, so that a script cannot run up cost. */
+const HOUR = 60 * minute
+const sends = (chat: string, source: string): [key: string, window: number, most: number][] => [
+  ['otp-wait/' + chat, minute, 1],
+  ['otp-phone/' + chat, HOUR, 5],
+  ['otp-source/' + source, HOUR, 10],
+  ['otp-all', HOUR, 60],
+]
+/** Wrong entries before a code is dead. */
+const MAX_TRIES = 5
 // Staging contains no account records. Delete the code before returning its contents.
 export async function accessBook(db: EntryPort, op?: Operation) {
   const now = Date.now()
@@ -47,9 +80,12 @@ export async function accessBook(db: EntryPort, op?: Operation) {
     entries: Record<string, Entry>
     limits: Record<string, { until: number; count: number }>
     proofs?: Record<string, Proof>
+    codes?: Record<string, Pending>
   }>('access')) ?? { entries: {}, limits: {} }
   const { entries, limits } = state
   const proofs = (state.proofs ??= {})
+  const codes = (state.codes ??= {})
+  for (const [k, c] of Object.entries(codes)) if (c.expires <= now) delete codes[k]
   for (const [k, p] of Object.entries(proofs)) if (p.expires <= now) delete proofs[k]
   for (const [k, e] of Object.entries(entries)) if (e.expires <= now) delete entries[k]
   for (const [k, l] of Object.entries(limits)) if (l.until <= now) delete limits[k]
@@ -84,8 +120,58 @@ export async function accessBook(db: EntryPort, op?: Operation) {
       proof: { id: op.redeem, state: p.state, expiresAt: p.expires },
     }
     delete proofs[op.redeem]
+  } else if (op && 'issue' in op) {
+    const last = codes[op.state]
+    const held = last?.chat === op.issue.chat ? last : undefined
+    const refuse = (error: string) => Response.json({ error }, { status: 429 })
+    if (held && held.resendAt > now) {
+      // The same request again: the same challenge, and no second message.
+      if (op.replace === held.id || !held.accepted) return refuse('resend_wait')
+      const { id, expires, resendAt } = held
+      return Response.json({ held: { id, expires, resendAt } })
+    }
+    const counted = sends(op.issue.chat, op.source)
+    const full = counted.find(([key, , most]) => (limits[key]?.count ?? 0) >= most)?.[0]
+    if (full)
+      return refuse(
+        full.startsWith('otp-wait/')
+          ? 'resend_wait'
+          : full === 'otp-all'
+            ? 'rate_limited'
+            : 'send_limit',
+      )
+    if (Object.keys(codes).length >= 250 || Object.keys(limits).length >= 500)
+      return refuse('rate_limited')
+    for (const [key, window] of counted) {
+      const rate = (limits[key] ??= { until: now + window, count: 0 })
+      rate.count++
+    }
+    // Keyed by the browser, so one browser's request never cancels another's.
+    codes[op.state] = { ...op.issue, id: held?.id ?? op.issue.id }
+    result = { id: codes[op.state].id }
+  } else if (op && 'accept' in op) {
+    const c = codes[op.accept]
+    if (c?.digest === op.digest) c.accepted = true
+  } else if (op && 'check' in op) {
+    const c = codes[op.check]
+    if (!c || (op.id && c.id !== op.id))
+      result = {
+        error: op.id && Object.values(codes).some((o) => o.id === op.id) ? 'other_browser' : 'expired',
+      }
+    // Kept until it expires, so the answer stays the same however often it is tried.
+    else if ((c.tries ?? 0) >= MAX_TRIES) result = { error: 'too_many_attempts' }
+    else if (c.digest !== op.digest) {
+      c.tries = (c.tries ?? 0) + 1
+      result = { error: 'wrong_code' }
+    } else {
+      result = c
+      delete codes[op.check]
+    }
+  } else if (op && 'drop' in op) {
+    if (codes[op.drop]?.digest === op.digest) delete codes[op.drop]
   }
   const times = [
+    ...Object.values(codes).map((v) => v.expires),
     ...Object.values(entries).map((v) => v.expires),
     ...Object.values(limits).map((v) => v.until),
     ...Object.values(proofs).map((v) => v.expires),
@@ -126,7 +212,7 @@ export function details(form: URLSearchParams): Details | undefined {
 }
 export const escaped = (v: string) =>
   v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-function view(status: number, content: string) {
+export function view(status: number, content: string, referrer = 'no-referrer') {
   return new Response(
     `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>حساب الشريك | تولاها</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f2f7ff;color:#10254a;font:16px/1.75 system-ui,Tahoma}main{background:white;max-width:490px;width:94%;margin:5vh auto;border:1px solid #dce7f9;border-radius:26px;padding:clamp(18px,5vw,32px);box-shadow:0 12px 45px #092d7209}b,a{color:#2055e0}h1{font-size:25px;margin:12px 0}p{color:#435678}label{display:block;margin:14px 0}input,button,.cta{padding:12px;border:1px solid #b9cbe4;border-radius:12px;width:100%;display:block;font:inherit}input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle;accent-color:#2055e0}button,.cta{cursor:pointer;background:#2055e0;color:#fff;font-weight:bold;text-align:center;text-decoration:none;margin:18px 0;border:none}.remove{background:#fff1f1;color:#99222b}.muted{background:#eef4ff;color:#2055e0}small{color:#526988}hr{border:0;border-top:1px solid #e1e9f5;margin:22px 0}summary{cursor:pointer}</style>
@@ -136,7 +222,7 @@ function view(status: number, content: string) {
       headers: {
         'Content-Type': 'text/html;charset=utf-8',
         'Cache-Control': 'no-store',
-        'Referrer-Policy': 'no-referrer',
+        'Referrer-Policy': referrer,
         'X-Robots-Tag': 'noindex, nofollow',
         'Content-Security-Policy':
           "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
@@ -145,34 +231,45 @@ function view(status: number, content: string) {
   )
 }
 export const entryOrigins = ['https://tawallaha.com', 'https://tawallaha.lawnalamak.workers.dev']
-export async function start(env: Environment, form: URLSearchParams, origin: string, ip: string) {
-  const email = form.get('email')?.trim().toLowerCase()
+export const goBack = (origin: string) => '<a href="' + origin + '/partners">العودة لصفحة الشركاء</a>'
+export const chatOf = (env: Environment, phone: string) =>
+  String(env.CHATS.idFromName(env.WABA_ID + '/' + env.PHONE_ID + '/' + phone))
+/** The web form's first step; nothing when a field is wrong. */
+export function request(form: URLSearchParams): (Form & { phone: string }) | undefined {
+  const email = form.get('email')?.trim().toLowerCase() || undefined
   const phone = digits(form.get('phone') ?? '')
     .replace(/[ ()-]/g, '')
     .replace(/^\+|^00/, '')
     .replace(/^05(\d{8})$/, '9665$1')
   const mode = form.get('mode')
   const data = mode === 'join' ? details(form) : undefined
-  const back = '<a href="' + origin + '/partners">العودة لصفحة الشركاء</a>'
   if (
-    !email ||
-    email.length > 120 ||
-    !/^[-a-z0-9._+]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email) ||
+    (email && (email.length > 120 || !/^[-a-z0-9._+]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email))) ||
     !/^[1-9]\d{7,14}$/.test(phone) ||
     phone === '966530999475' ||
     (mode !== 'login' && !(mode === 'join' && data && form.get('save') === 'yes'))
   )
-    return view(
-      400,
-      '<h1>راجع البيانات</h1><p>أدخل بريدًا صحيحًا ورقم واتساب سعوديًا أو دوليًا. اكتب خدمة واحدة حتى أربع كلمات واسم مدينة حتى ثلاث كلمات.</p>' +
-        back,
-    )
-  const chat = String(env.CHATS.idFromName(env.WABA_ID + '/' + env.PHONE_ID + '/' + phone))
+    return
+  return { email, details: data, phone }
+}
+export const rejected = (origin: string) =>
+  view(
+    400,
+    '<h1>راجع البيانات</h1><p>أدخل رقم واتساب سعوديًا أو دوليًا، والبريد اختياري لكن لازم يكون صحيحًا إذا كتبته. اكتب خدمة واحدة حتى أربع كلمات واسم مدينة حتى ثلاث كلمات.</p>' +
+      goBack(origin),
+  )
+export const limited = (origin: string) =>
+  view(429, '<h1>حاول بعد دقائق</h1><p>بلغنا حد محاولات التحقق المؤقتة.</p>' + goBack(origin))
+export async function start(env: Environment, form: URLSearchParams, origin: string, ip: string) {
+  const asked = request(form)
+  if (!asked) return rejected(origin)
+  const { email, details: data, phone } = asked
+  const chat = chatOf(env, phone)
   const code = await stage(env, { email, details: data, chat, expires: Date.now() + 10 * minute }, ip)
-  if (!code) return view(429, '<h1>حاول بعد دقائق</h1><p>بلغنا حد محاولات التحقق المؤقتة.</p>' + back)
+  if (!code) return limited(origin)
   return view(
     200,
-    `<h1>أكّد رقم واتساب النشاط</h1><p>افتح واتساب من الرقم المنتهي بـ <bdi>${phone.slice(-4)}</bdi> وأرسل الرسالة الجاهزة كما هي. راح يوصلك رابط خاص لإكمال ${data ? 'التسجيل' : 'الدخول'} في المحادثة نفسها.</p><a class="cta" rel="noreferrer" href="${chatLink((data ? 'تسجيل' : 'دخول') + ' شريك ' + code)}">متابعة في واتساب</a><small>الرمز صالح ١٠ دقائق لمرة واحدة. لا ترسله إذا ما بدأت العملية بنفسك. ما تم تفعيل استقبال الطلبات بعد.</small><p>${back}</p>`,
+    `<h1>أكّد رقم واتساب النشاط</h1><p>افتح واتساب من الرقم المنتهي بـ <bdi>${phone.slice(-4)}</bdi> وأرسل الرسالة الجاهزة كما هي. راح يوصلك رابط خاص لإكمال ${data ? 'التسجيل' : 'الدخول'} في المحادثة نفسها.</p><a class="cta" rel="noreferrer" href="${chatLink((data ? 'تسجيل' : 'دخول') + ' شريك ' + code)}">متابعة في واتساب</a><small>الرمز صالح ١٠ دقائق لمرة واحدة. لا ترسله إذا ما بدأت العملية بنفسك. ما تم تفعيل استقبال الطلبات بعد.</small><p>${goBack(origin)}</p>`,
   )
 }
 export function dashboard(data: Details, active: boolean, saved: boolean, outreach = true) {
