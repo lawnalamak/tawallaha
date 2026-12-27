@@ -1150,3 +1150,428 @@ test('«الحين» means today only when no other day is written', async () =>
   )
   await made('أبي فني مكيف الحين', [tech({ date: '2026-12-27' })], [{ date: '2026-12-27' }])
 })
+
+// ---- TA-10: origin and destination, and two requests in one message ----
+
+const move = (from: string, to: string, date: string, goal = 'نقل عفش') =>
+  create(goal, { from, to, date }, 'm')
+const sink = (city: string, date: string, goal = 'سباك') => create(goal, { city, date }, 's')
+const TOMORROW = '2026-12-28'
+const TODAY = '2026-12-27'
+
+const LANGUAGES = [
+  {
+    language: 'ar',
+    text: 'أبي أنقل عفش من جدة للرياض بكرة، والمغسلة تسرب بالدمام اليوم',
+    back: 'أبي أنقل عفش من الرياض لجدة بكرة، والمغسلة تسرب بالدمام اليوم',
+    goals: ['نقل عفش', 'سباك'],
+    from: /من أي مدينة/,
+    to: /إلى أي مدينة/,
+  },
+  {
+    language: 'en',
+    text: 'I need to move furniture from Jeddah to Riyadh tomorrow, and the sink is leaking in Dammam today',
+    back: 'I need to move furniture from Riyadh to Jeddah tomorrow, and the sink is leaking in Dammam today',
+    goals: ['Furniture move', 'Plumber'],
+    from: /From which city/,
+    to: /To which city/,
+  },
+  {
+    language: 'ur',
+    text: 'مجھے کل جدہ سے ریاض سامان منتقل کرنا ہے، اور آج دمام میں سنک لیک ہو رہا ہے',
+    back: 'مجھے کل ریاض سے جدہ سامان منتقل کرنا ہے، اور آج دمام میں سنک لیک ہو رہا ہے',
+    goals: ['سامان منتقلی', 'پلمبر'],
+    from: /کس شہر سے/,
+    to: /کس شہر تک/,
+  },
+  {
+    language: 'hi',
+    text: 'मुझे कल जेद्दा से रियाद सामान ले जाना है, और आज दम्माम में सिंक लीक हो रहा है',
+    back: 'मुझे कल रियाद से जेद्दा सामान ले जाना है, और आज दम्माम में सिंक लीक हो रहा है',
+    goals: ['सामान शिफ्टिंग', 'प्लंबर'],
+    from: /किस शहर से/,
+    to: /किस शहर तक/,
+  },
+  {
+    language: 'bn',
+    text: 'আমার কাল জেদ্দা থেকে রিয়াদে মালামাল নিতে হবে, আর আজ দাম্মামে সিঙ্ক লিক করছে',
+    back: 'আমার কাল রিয়াদ থেকে জেদ্দায় মালামাল নিতে হবে, আর আজ দাম্মামে সিঙ্ক লিক করছে',
+    goals: ['মালামাল স্থানান্তর', 'প্লাম্বার'],
+    from: /কোন শহর থেকে/,
+    to: /কোন শহরে/,
+  },
+]
+
+for (const l of LANGUAGES) {
+  const [haul, pipe] = l.goals as [string, string]
+  const options = { language: l.language }
+  const a = (from: string, to: string, date = TOMORROW) => move(from, to, date, haul)
+  const b = (city: string, date = TODAY) => sink(city, date, pipe)
+
+  test(`${l.language}: both directions are saved as written and refused when turned`, async () => {
+    for (const [text, from, to] of [
+      [l.text, 'Jeddah', 'Riyadh'],
+      [l.back, 'Riyadh', 'Jeddah'],
+    ] as const) {
+      await made(
+        text,
+        [a(from, to), b('Dammam')],
+        [
+          { from, to, date: TOMORROW },
+          { city: 'Dammam', date: TODAY },
+        ],
+        options,
+      )
+      const { wa } = await gapped(
+        text,
+        [a(to, from), b('Dammam')],
+        [{ date: TOMORROW }, { city: 'Dammam', date: TODAY }],
+        l.from,
+        /Jeddah|Riyadh|جدة|الرياض/,
+        options,
+      )
+      assert.match(wa.reply, l.to)
+    }
+  })
+
+  test(`${l.language}: details of the two requests are not exchanged`, async () => {
+    await gapped(
+      l.text,
+      [a('Jeddah', 'Dammam'), b('Riyadh')],
+      [{ from: 'Jeddah', date: TOMORROW }, { date: TODAY }],
+      l.to,
+      /Dammam|الدمام/,
+      options,
+    )
+    await gapped(
+      l.text,
+      [a('Jeddah', 'Riyadh', TODAY), b('Dammam', TOMORROW)],
+      [{ from: 'Jeddah', to: 'Riyadh' }, { city: 'Dammam' }],
+      /\n[^\n]*\n/,
+      /2026-12/,
+      options,
+    )
+  })
+}
+
+test('a quote never carries a turned or borrowed city', async () => {
+  const text = LANGUAGES[0]!.text
+  const ops = [move('جدة', 'الرياض', TOMORROW), sink('الدمام', TODAY)]
+  const good = await whatsapp(
+    text,
+    ops,
+    { tasks: [] },
+    quoting('جدة', 'نقل عفش', { publicQuery: 'نقل عفش من جدة إلى الرياض' }),
+  )
+  assert.deepEqual(good.quotes, ['نقل عفش من جدة إلى الرياض'])
+  for (const publicQuery of [
+    'نقل عفش من الرياض إلى جدة',
+    'نقل عفش من جدة إلى الدمام',
+    'نقل عفش الرياض - جدة',
+    'سباك في الرياض',
+  ]) {
+    const wa = await whatsapp(text, ops, { tasks: [] }, quoting('', 'نقل', { publicQuery }))
+    assert.deepEqual(wa.quotes, [], publicQuery)
+    assert.match(wa.reply, /أي مدينة/, publicQuery)
+  }
+  for (const values of [{ route: 'الرياض - جدة' }, { trip: 'من الرياض إلى جدة' }] as Record<
+    string,
+    string
+  >[]) {
+    const wa = await whatsapp(text, [create('نقل عفش', values)], { tasks: [] })
+    assert.deepEqual(wa.after[0]?.constraints, {}, JSON.stringify(values))
+  }
+  const named = await whatsapp(text, [create('نقل عفش من الرياض إلى جدة', {})], { tasks: [] })
+  assert.equal(named.after[0]?.goal, 'نقل عفش')
+})
+
+test('synonyms of cities, fields and services', async () => {
+  await made(
+    'أبي أنقل أثاث من مكة المكرمة للطايف',
+    [create('نقل عفش', { origin: 'Makkah', destination: 'Taif' })],
+    [{ origin: 'Makkah', destination: 'Taif' }],
+  )
+  await gapped(
+    'أبي أنقل أثاث من مكة المكرمة للطايف',
+    [create('نقل عفش', { pickup: 'Taif', dropoff: 'Makkah' })],
+    [{}],
+    /من أي مدينة.*إلى أي مدينة/,
+    /Taif|Makkah/,
+  )
+  await made('أبي سطحة، سيارتي تعطلت في جدة', [create('سطحة', { from: 'جدة' })], [{ from: 'جدة' }])
+  for (const [thing, goal] of [
+    ['الحنفية', 'سباك'],
+    ['السيفون', 'سباك'],
+    ['الأفياش', 'كهربائي'],
+  ] as const)
+    await made(
+      `أبي أنقل عفش من جدة للرياض بكرة، و${thing} خربانة بالدمام اليوم`,
+      [move('جدة', 'الرياض', TOMORROW), sink('الدمام', TODAY, goal)],
+      [
+        { from: 'جدة', to: 'الرياض', date: TOMORROW },
+        { city: 'الدمام', date: TODAY },
+      ],
+    )
+})
+
+test('a detail that could belong to either request is the only one asked about', async () => {
+  const { wa } = await gapped(
+    'أبي أنقل عفش من جدة للرياض، والمغسلة تسرب اليوم',
+    [move('جدة', 'الرياض', TODAY), sink('الرياض', TODAY)],
+    [{ from: 'جدة', to: 'الرياض' }, { date: TODAY }],
+    /نقل عفش»: أي يوم؟\n«سباك»: أي مدينة؟$/,
+    /2026-12/,
+  )
+  assert.doesNotMatch(wa.reply, /من أي|إلى أي/)
+  // A request the words never name takes what is left over
+  await made(
+    'أبي أنقل عفش من جدة للرياض بكرة، وعندي مشكلة بالحمام بالدمام اليوم',
+    [move('جدة', 'الرياض', TOMORROW), sink('الدمام', TODAY, 'صيانة منزلية')],
+    [
+      { from: 'جدة', to: 'الرياض', date: TOMORROW },
+      { city: 'الدمام', date: TODAY },
+    ],
+  )
+})
+
+const saved = (): Task[] =>
+  evalContext('self').tasks.map((t, i) => ({
+    ...t,
+    goal: i ? 'سباك' : 'نقل عفش',
+    constraints: (i
+      ? { city: 'الدمام', date: TODAY }
+      : { from: 'جدة', to: 'الرياض', date: TOMORROW }) as Record<string, string>,
+  }))
+
+async function corrected(text: string, op: TaskOp, expected?: Record<string, string>) {
+  const tasks = saved()
+  const { wa, out } = await both_(text, [op], { tasks })
+  for (const after of [wa.after, out.tasks]) {
+    const target = tasks.find((t) => t.id === (op as { taskId: string }).taskId)!
+    const got = after.find((t) => t.id === target.id)!
+    assert.deepEqual(got.constraints, { ...target.constraints, ...expected }, text)
+    assert.deepEqual(
+      after.filter((t) => t.id !== target.id),
+      tasks.filter((t) => t.id !== target.id),
+      text,
+    )
+  }
+  if (!expected) assert.deepEqual(wa.quotes, [], text)
+}
+
+test('a later message corrects one request, and only as written', async () => {
+  const ends = (from: string, to: string) => set('t1', { from, to })
+  for (const text of [
+    'لا، العفش من الرياض إلى جدة',
+    'No, move the furniture from Riyadh to Jeddah',
+    'نہیں، سامان ریاض سے جدہ',
+    'नहीं, सामान रियाद से जेद्दा',
+    'না, মালামাল রিয়াদ থেকে জেদ্দায়',
+  ]) {
+    await corrected(text, ends('الرياض', 'جدة'), { from: 'الرياض', to: 'جدة' })
+    await corrected(text, ends('جدة', 'الرياض'))
+  }
+  await corrected('غير وجهة العفش للدمام', set('t1', { to: 'الدمام' }), { to: 'الدمام' })
+  await corrected('غير وجهة العفش للدمام', set('t1', { from: 'الدمام' }))
+  await corrected('العفش من الدمام مو من جدة', set('t1', { from: 'الدمام' }), { from: 'الدمام' })
+  await corrected('المغسلة في الخبر مو بالدمام', set('t2', { city: 'الخبر' }), { city: 'الخبر' })
+  await corrected('المغسلة في الخبر مو بالدمام', set('t1', { to: 'الخبر' }))
+  await corrected('the sink is in Khobar, not Dammam', set('t2', { city: 'الخبر' }), {
+    city: 'الخبر',
+  })
+})
+
+test('the answer to a question about one end completes only that end', async () => {
+  const first = await gapped(
+    'أبي أنقل عفش من جدة بكرة',
+    [move('جدة', 'الدمام', TOMORROW)],
+    [{ from: 'جدة', date: TOMORROW }],
+    /إلى أي مدينة/,
+    /الدمام/,
+  )
+  const tasks = first.wa.after
+  const options = {
+    tasks,
+    history: [
+      { role: 'user' as const, content: 'أبي أنقل عفش من جدة بكرة' },
+      { role: 'assistant' as const, content: first.wa.reply },
+    ],
+  }
+  for (const [answer, value] of [
+    ['الرياض', 'الرياض'],
+    ['للرياض', 'الرياض'],
+  ] as const) {
+    const wa = await whatsapp(answer, [set(tasks[0]!.id, { to: value })], options)
+    assert.equal(wa.after[0]?.constraints.to, value, answer)
+  }
+  const turned = await whatsapp('الرياض', [set(tasks[0]!.id, { from: 'الرياض' })], options)
+  assert.equal(turned.after[0]?.constraints.from, 'جدة')
+})
+
+test('everyday ways of saying where a trip starts and ends are not asked about', async () => {
+  for (const text of [
+    'عفشي بجدة وأبيه يوصل الرياض',
+    'أنا من جدة وأبي أنقل عفشي للرياض',
+    'العفش في جدة ودوه الرياض',
+  ])
+    await made(text, [create('نقل عفش', { from: 'جدة', to: 'الرياض' })], [{ from: 'جدة', to: 'الرياض' }])
+  // Where the customer is says nothing about where the furniture goes
+  await gapped(
+    'أنا بالرياض وأبي أنقل عفشي من جدة',
+    [create('نقل عفش', { from: 'جدة', to: 'الرياض' })],
+    [{ from: 'جدة' }],
+    /إلى أي مدينة/,
+    /الرياض/,
+  )
+})
+
+test('two requests with no «و» or comma between them are still told apart', async () => {
+  for (const text of [
+    'أبي أنقل عفش من جدة للرياض بكرة المغسلة تسرب بالدمام اليوم',
+    'move furniture from Jeddah to Riyadh tomorrow the sink is leaking in Dammam today',
+  ]) {
+    await made(
+      text,
+      [move('جدة', 'الرياض', TOMORROW), sink('الدمام', TODAY)],
+      [
+        { from: 'جدة', to: 'الرياض', date: TOMORROW },
+        { city: 'الدمام', date: TODAY },
+      ],
+    )
+    await gapped(
+      text,
+      [move('جدة', 'الرياض', TOMORROW), sink('جدة', TOMORROW)],
+      [{ from: 'جدة', to: 'الرياض', date: TOMORROW }, {}],
+      /أي مدينة.*أي يوم|أي يوم.*أي مدينة/,
+      /2026-12/,
+    )
+  }
+})
+
+test('a short correction about the route reaches the only request that has one', async () => {
+  const ends = (from: string, to: string) => set('t1', { from, to })
+  for (const text of [
+    'لا العكس',
+    'اقصد العكس في العفش',
+    'No, the other way round',
+    'الٹا کر دیں',
+    'उल्टा कर दो',
+    'উল্টো হবে',
+  ]) {
+    await corrected(text, ends('الرياض', 'جدة'), { from: 'الرياض', to: 'جدة' })
+    await corrected(text, ends('الرياض', 'الدمام'))
+    await corrected(text, set('t2', { city: 'جدة' }))
+  }
+  await corrected('خل وجهة العفش مكة بدل الرياض', set('t1', { to: 'مكة' }), { to: 'مكة' })
+  await corrected('خل وجهة العفش مكة بدل الرياض', set('t1', { from: 'مكة' }))
+  await corrected('الوجهة الدمام', set('t1', { to: 'الدمام' }), { to: 'الدمام' })
+  await corrected('الوجهة الدمام', set('t1', { from: 'الدمام' }))
+  await corrected('actually deliver to Dammam', set('t1', { to: 'الدمام' }), { to: 'الدمام' })
+  await corrected('actually deliver to Dammam', set('t2', { city: 'الدمام' }))
+  // Saying it is not the other way round changes nothing
+  await corrected('لا تعكس، مو العكس', ends('الرياض', 'جدة'))
+})
+
+test('a quote that says the route as written is sent even when it names no service', async () => {
+  const text = 'أبي أنقل عفش من جدة للرياض'
+  for (const publicQuery of ['نقل من جدة للرياض', 'أسعار النقل من جدة إلى الرياض']) {
+    const wa = await whatsapp(
+      text,
+      [move('جدة', 'الرياض', '')].map((op) => ({
+        ...op,
+        constraints: { from: 'جدة', to: 'الرياض' },
+      })) as TaskOp[],
+      { tasks: [] },
+      quoting('', 'نقل', { publicQuery }),
+    )
+    assert.deepEqual(wa.quotes, [publicQuery], publicQuery)
+  }
+})
+
+test('districts and addresses are not turned either', async () => {
+  const hood = (from: string, to: string) => create('نقل عفش', { from, to }, 'm')
+  for (const text of [
+    'أبي أنقل عفش من حي النرجس لحي الملقا',
+    'أبي أنقل عفشي من النرجس إلى الملقا',
+    'عفشي في حي النرجس وأبيه يروح الملقا',
+  ]) {
+    await made(text, [hood('النرجس', 'الملقا')], [{ from: 'النرجس', to: 'الملقا' }])
+    await gapped(
+      text,
+      [hood('الملقا', 'النرجس')],
+      [{}],
+      /من أي حي أو موقع؟.*إلى أي حي أو موقع؟/,
+      /الملقا|النرجس/,
+    )
+  }
+  // A place nobody wrote
+  await gapped(
+    'أبي أنقل عفش من حي النرجس',
+    [hood('النرجس', 'العليا')],
+    [{ from: 'النرجس' }],
+    /إلى أي حي أو موقع/,
+    /العليا/,
+  )
+  const text = 'أبي أنقل عفش من حي النرجس لحي الملقا'
+  const good = await whatsapp(
+    text,
+    [hood('النرجس', 'الملقا')],
+    { tasks: [] },
+    quoting('', 'نقل', { publicQuery: 'نقل عفش من النرجس إلى الملقا' }),
+  )
+  assert.equal(good.quotes.length, 1)
+  const bad = await whatsapp(
+    text,
+    [hood('النرجس', 'الملقا')],
+    { tasks: [] },
+    quoting('', 'نقل', { publicQuery: 'نقل عفش من الملقا إلى النرجس' }),
+  )
+  assert.deepEqual(bad.quotes, [])
+  // A later change
+  const tasks: Task[] = [{ ...saved()[0]!, constraints: { from: 'النرجس', to: 'الملقا' } }]
+  for (const [message, change, expected] of [
+    ['غير وجهة العفش لحي العليا', { to: 'العليا' }, { from: 'النرجس', to: 'العليا' }],
+    ['غير وجهة العفش لحي العليا', { from: 'العليا' }, { from: 'النرجس', to: 'الملقا' }],
+    ['العفش من الملقا إلى النرجس', { from: 'الملقا', to: 'النرجس' }, { from: 'الملقا', to: 'النرجس' }],
+    ['العفش من الملقا إلى النرجس', { from: 'النرجس', to: 'الملقا' }, { from: 'النرجس', to: 'الملقا' }],
+    ['لا العكس', { from: 'الملقا', to: 'النرجس' }, { from: 'الملقا', to: 'النرجس' }],
+  ] as [string, Record<string, string>, Record<string, string>][]) {
+    const { wa, out } = await both_(message, [set('t1', change)], { tasks })
+    assert.deepEqual(wa.after[0]?.constraints, expected, `${message} ${JSON.stringify(change)}`)
+    assert.deepEqual(out.tasks[0]?.constraints, expected, `${message} ${JSON.stringify(change)}`)
+  }
+})
+
+test('the old router cannot send a turned route either, in five languages', async () => {
+  for (const l of LANGUAGES) {
+    for (const [publicQuery, sent] of [
+      ['نقل عفش من جدة إلى الرياض', 1],
+      ['نقل عفش من الرياض إلى جدة', 0],
+    ] as const) {
+      let calls = 0
+      const quotes: string[] = []
+      await assist(
+        {
+          key: 'fixture',
+          model: 'test',
+          search: false,
+          tasks: true,
+          network: true,
+          onQuote: (summary) => (quotes.push(summary), 'PREVIEW'),
+          intelligence: { tasks: [], onTasks: () => {}, onDeferred: () => {} },
+        },
+        [],
+        l.text,
+        (async () =>
+          calls++
+            ? message(
+                route(
+                  quoting('', 'نقل', { publicQuery, language: l.language }) as Record<string, string>,
+                ),
+              )
+            : new Response('down', { status: 500 })) as typeof fetch,
+      )
+      assert.equal(quotes.length, sent, `${l.language} ${publicQuery}`)
+    }
+  }
+})

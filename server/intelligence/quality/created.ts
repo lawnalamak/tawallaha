@@ -3,10 +3,32 @@
  * the customer wrote it for that request. What fails is left out and asked for; the rest is kept.
  * The same words decide what a quote request may say.
  */
-import { cities, cityOf, isPlace, nameOf, occurrences, plainValue, same } from './details.js'
+import {
+  cities,
+  cityOf,
+  cityRoles,
+  isPlace,
+  nameOf,
+  occurrences,
+  placeEnd,
+  placeWords,
+  plainValue,
+  same,
+  startsThere,
+} from './details.js'
+import {
+  askedEnd,
+  endOf,
+  endQuestions,
+  markedWords,
+  placeQuestions,
+  supports,
+  type Placed,
+  type Role,
+} from './direction.js'
 import { isMoment, moments, todayIn, type Moment } from './moments.js'
-import { fold } from './target.js'
-import { amounts, phone, segmentsOf, standing, type Request, type Said } from './values.js'
+import { fold, services, servicesIn, subjects, withTopics } from './target.js'
+import { amounts, known, phone, standing, type Request, type Said } from './values.js'
 import { list, tokenize } from './words.js'
 import type { Missing } from '../contracts/index.js'
 
@@ -15,7 +37,7 @@ export type Gap = { goal?: string; kinds: Missing[] }
 type Span = { start: number; end: number }
 type Mention = Span &
   (
-    | { kind: 'city'; city: number }
+    | { kind: 'city'; city: number; role?: Role }
     | { kind: 'day' | 'hour'; moment: Moment }
     | { kind: 'amount'; value: number }
   )
@@ -45,17 +67,30 @@ function read(text: string, today: string): Read {
   }
   for (const { value, start, end } of amounts(numbers))
     if (!phone(tokens[start]!)) found.push({ kind: 'amount', value, start, end })
+  const ends = cityRoles(tokens, found)
+  for (const m of found) if (m.kind === 'city') m.role = ends.get(m.start)
   return { tokens, mentions: found.sort((a, b) => a.start - b.start) }
 }
 
 // «من جدة», "from 20 to 30": where it starts, not what is being replaced
-const source = /^(?:و)?(?:من|from)$/
 const stated = ({ tokens, mentions }: Read) =>
   mentions.filter((m) => {
+    if (m.kind === 'city' && m.role === 'old') return false
     const was = standing(tokens, m)
-    const back = tokens.slice(Math.max(0, m.start - 3), m.start)
-    return !was || (was === 'old' && back.some((t) => source.test(t)))
+    const back = [m.start, m.start - 1, m.start - 2]
+    return !was || (was === 'old' && back.some((i) => startsThere(tokens, i)))
   })
+
+const placedIn = (mentions: readonly Mention[]): Placed[] =>
+  mentions.flatMap((m) => (m.kind === 'city' ? [{ city: m.city, role: m.role }] : []))
+
+/** The ends a model-written text gives a city that the customer did not give it. */
+const turned = (text: string, allowed: Allowed, today: string) =>
+  placedIn(read(text, today).mentions).flatMap(({ city, role }) =>
+    (role === 'from' || role === 'to') && !supports(role, city, placedIn(allowed('city')))
+      ? [role]
+      : [],
+  )
 
 const rightNow = new Set(
   list('الحين الان هالحين حالا دحين now asap immediately ابھی अभी এখন').map(fold),
@@ -87,6 +122,7 @@ type Context = {
   today: string
   urgent: boolean
   said: string[]
+  wanted?: 'from' | 'to' | undefined
 }
 
 /** The mentions of a model-written text that the customer did not write. */
@@ -127,7 +163,19 @@ function field(name: string, value: string, allowed: Allowed, context: Context) 
     return bad.length ? { kinds: bad, keep: day } : { kinds: [] }
   }
   const money = moneyKey.test(name)
-  const kinds: Missing[] = wrong(value, allowed, context, money).map((m) => m.kind)
+  const end = endOf(name)
+  const city = cityOf(value)
+  if (end && city !== undefined)
+    return { kinds: supports(end, city, placedIn(allowed('city'))) ? [] : [end] }
+  if (end && placeWords(value).length) {
+    const fit = placeEnd(end, placeWords(value), said, context.wanted)
+    const missing: Missing = end === 'from' ? 'pickup' : 'dropoff'
+    return { kinds: fit === 'ok' ? [] : [missing] }
+  }
+  const kinds: Missing[] = [
+    ...wrong(value, allowed, context, money).map((m) => m.kind),
+    ...turned(value, allowed, today),
+  ]
   if (!money && countKey.test(name)) {
     const written = allowed('amount').flatMap((m) => (m.kind === 'amount' ? [m.value] : []))
     const saved = amounts(tokenize(value)).map((a) => a.value)
@@ -151,10 +199,15 @@ function cleaned(goal: string, allowed: Allowed, context: Context) {
   const words = goal.split(/\s+/).filter(Boolean)
   const owner: number[] = []
   words.forEach((word, i) => tokenize(word).forEach(() => owner.push(i)))
-  const drop = new Set(
-    wrong(goal, allowed, context, false).flatMap((m) => owner.slice(m.start, m.end + 1)),
-  )
+  let bad: { start: number; end: number }[] = wrong(goal, allowed, context, false)
+  // A turned route cannot be repaired word by word: every city comes out of the name
+  if (turned(goal, allowed, context.today).length)
+    bad = [...bad, ...read(goal, context.today).mentions.filter((m) => m.kind === 'city')]
+  const drop = new Set(bad.flatMap((m) => owner.slice(m.start, m.end + 1)))
   if (!drop.size) return goal
+  const marker = /^(?:من|إلى|الى|from|to|سے|تک|से|तक|থেকে|পর্যন্ত|-|→)$/
+  for (const i of [...drop])
+    for (const k of [i - 1, i + 1]) if (marker.test(words[k] ?? '')) drop.add(k)
   const kept = words.filter((_, i) => !drop.has(i))
   while (kept.length > 1 && /^(?:في|ب|in|at|on|يوم|الساعه|الساعة)$/.test(kept.at(-1)!)) kept.pop()
   return kept.join(' ')
@@ -181,6 +234,7 @@ const contextOf = (message: string, history: readonly Said[], now: string): Cont
   )
   return {
     today,
+    wanted: askedEnd(history),
     urgent: !otherDay && tokenize(message).some((t) => rightNow.has(t)),
     said: [message, ...userTexts(history)],
   }
@@ -190,6 +244,142 @@ const savedValues = (open: readonly Request[]) =>
   open.flatMap((r) => Object.values(r.constraints).map(String))
 
 type Created = { goal: string; constraints: Record<string, string> }
+
+// Words that carry details and name nothing: a stretch made only of them continues the one before
+const glue = new Set(
+  list(
+    'و ثم and اور और আর এবং من الى إلى في ب ل from to in at on يوم بتاريخ الساعة ساعة ريال ميزانيتي ميزانية ' +
+      'بحدود حدود تقريبا سعودي لو سمحت مدينة حي the my budget is sar please مو مب not سے تک میں से तक में থেকে পর্যন্ত',
+  ).map(fold),
+)
+const joiner = new Set(list('and اور और আর এবং ثم').map(fold))
+const stop = /^[.,،؛;!?؟۔।\n]$/
+
+/** The goal as a name to look for: without the cities it mentions. */
+function nameIn(goal: string) {
+  const words = tokenize(goal)
+  const places = new Set(cities(words).flatMap((c) => words.slice(c.start, c.end + 1)))
+  return goal
+    .split(/\s+/)
+    .filter((w) => !tokenize(w).some((t) => places.has(t)))
+    .join(' ')
+}
+
+/**
+ * Which requests each mention of the message was written for. The message is cut where one thought
+ * ends; a stretch belongs to whatever it names, and one that names nothing goes to the single new
+ * request the words never named.
+ */
+function attributed(current: Read, open: readonly Request[], news: readonly Request[]) {
+  const { tokens, mentions } = current
+  // A service nobody asked for here still owns what is written beside it
+  const wanted = new Set([...open, ...news].flatMap((r) => servicesIn(r.goal)))
+  const others = services.flatMap((group, i) =>
+    wanted.has(group) ? [] : [{ id: `other:${i}`, goal: group.join(' '), constraints: {} }],
+  )
+  const requests = [...open, ...withTopics(news), ...others]
+  const inside = (i: number) => mentions.some((m) => i > m.start && i <= m.end)
+  const starts = [0]
+  let named = new Set<string>()
+  let detailed = false
+  tokens.forEach((token, i) => {
+    if (inside(i)) return
+    const ids = subjects(token, requests).ids
+    // «… بكرة المغسلة تسرب»: another request's name after details begins its own stretch
+    const other = detailed && named.size > 0 && ids.size > 0 && ![...ids].some((d) => named.has(d))
+    const broken = stop.test(token) || joiner.has(token) || (/^و.{2}/.test(token) && !known(token))
+    if (i > 0 && (other || broken)) {
+      starts.push(i)
+      named = new Set()
+      detailed = false
+    }
+    if (ids.size) named = new Set([...named, ...ids])
+    if (mentions.some((m) => m.start === i)) detailed = true
+  })
+  const pieces = starts.map((from, k) => {
+    const to = starts[k + 1] ?? tokens.length
+    const own = tokens.slice(from, to)
+    const joined = own.flatMap((t) => (/^و.{3}/.test(t) ? [t.slice(1)] : []))
+    const ids = [...subjects([...own, ...joined].join(' '), requests).ids]
+    const bare =
+      !ids.length &&
+      own.every(
+        (t, i) =>
+          stop.test(t) ||
+          glue.has(t) ||
+          mentions.some((m) => from + i >= m.start && from + i <= m.end),
+      )
+    return { from, to, ids, bare }
+  })
+  // «من جدة، للرياض»: details on their own continue what came before
+  const merged: typeof pieces = []
+  for (const piece of pieces) {
+    const last = merged.at(-1)
+    if (last && piece.bare) last.to = piece.to
+    else if (last?.bare) Object.assign(last, { to: piece.to, ids: piece.ids, bare: false })
+    else merged.push(piece)
+  }
+  const unnamed = news.filter((r) => !merged.some((p) => p.ids.includes(r.id)))
+  const first = merged.findIndex((p) => p.ids.length)
+  if (unnamed.length === 1 && first >= 0)
+    merged.forEach((p, i) => {
+      if (i > first && !p.ids.length) p.ids = [unnamed[0]!.id]
+    })
+  const owners = (start: number) => merged.find((p) => start >= p.from && start < p.to)?.ids ?? []
+  return { owners, mixed: merged.some((p) => p.ids.some((id) => id.startsWith('other:'))) }
+}
+
+/** What each new request may say, from the stretches of the message that are about it. */
+function perRequest(
+  current: Read,
+  history: readonly Said[],
+  open: readonly Request[],
+  news: readonly Request[],
+  today: string,
+) {
+  const { owners, mixed } = attributed(current, open, news)
+  const openOnly = (m: Mention) => {
+    const by = owners(m.start)
+    return by.length > 0 && by.every((id) => open.some((r) => r.id === id))
+  }
+  const usable = stated(current).filter((m) => !openOnly(m))
+  const answering = stated(read(asked(history), today))
+  const cityBefore = [...userTexts(history), ...savedValues(open)].flatMap((t) =>
+    stated(read(t, today)).filter((m) => m.kind === 'city'),
+  )
+  const end = askedEnd(history)
+  // A bare city answering «إلى أي مدينة؟» is the destination
+  const answered = (m: Mention): Mention =>
+    end && m.kind === 'city' && (!m.role || m.role === 'at' || m.role === 'loc')
+      ? { ...m, role: end }
+      : m
+
+  return news.map(({ id }): Allowed => {
+    const bare = !usable.some((m) => owners(m.start).includes(id))
+    return (kind) => {
+      const written = usable.filter((m) => m.kind === kind).map(answered)
+      const own = written.filter((m) => owners(m.start).includes(id))
+      // «أنا من جدة»: an end marked outside its stretch is still its own if no other can claim it
+      const alone = news.length === 1 && !mixed
+      const ends = written.filter(
+        (m) =>
+          m.kind === 'city' &&
+          (m.role === 'from' || m.role === 'to') &&
+          !own.includes(m) &&
+          (alone || !owners(m.start).length),
+      )
+      if (own.length) return [...own, ...ends]
+      if (written.length) {
+        // One request alone: whatever is not another's is its own, such as a range
+        if (news.length === 1 && !mixed) return written
+        // Otherwise only what every request shares: «فني مكيف وسباك بجدة»
+        return single(bare ? written : written.filter((m) => !owners(m.start).length))
+      }
+      const earlier = single(answering.filter((m) => m.kind === kind).map(answered))
+      return earlier.length || kind !== 'city' ? earlier : single(cityBefore)
+    }
+  })
+}
 
 /** Each new request with only what may be saved, and what has to be asked about it. */
 export function checkCreated(
@@ -201,38 +391,15 @@ export function checkCreated(
 ) {
   const context = contextOf(message, history, now)
   const { today } = context
-  const current = read(message, today)
-  const others = creates.map((op, i) => {
-    const words = tokenize(op.goal)
-    const places = new Set(cities(words).flatMap((c) => words.slice(c.start, c.end + 1)))
-    const plain = op.goal
-      .split(/\s+/)
-      .filter((w) => !tokenize(w).some((t) => places.has(t)))
-      .join(' ')
-    return { id: `new:${i}`, goal: plain, constraints: {} }
-  })
-  const owners = segmentsOf(current.tokens, [...open, ...others], current.mentions)
-  const good = stated(current)
-  const openOnly = (m: Mention) => {
-    const by = owners(m.start)
-    return by.length > 0 && by.every((id) => open.some((r) => r.id === id))
-  }
-  const answering = read(asked(history), today)
-  const cityBefore = [...userTexts(history), ...savedValues(open)].flatMap((t) =>
-    stated(read(t, today)).filter((m) => m.kind === 'city'),
-  )
+  const others = creates.map((op, i) => ({
+    id: `new:${i}`,
+    goal: nameIn(op.goal),
+    constraints: {},
+  }))
+  const allow = perRequest(read(message, today), history, open, others, today)
 
   const results = creates.map((op, i) => {
-    const allowed: Allowed = (kind) => {
-      const written = good.filter((m) => m.kind === kind)
-      const own = written.filter((m) => owners(m.start).includes(`new:${i}`))
-      if (own.length) return own
-      const rest = written.filter((m) => !openOnly(m))
-      // With one new request, whatever is not an open request's is its own, such as a range
-      if (written.length) return creates.length === 1 ? rest : single(rest)
-      const earlier = single(stated(answering).filter((m) => m.kind === kind))
-      return earlier.length || kind !== 'city' ? earlier : single(cityBefore)
-    }
+    const allowed = allow[i]!
     const kinds: Missing[] = []
     const constraints: Record<string, string> = {}
     for (const [name, raw] of Object.entries(op.constraints)) {
@@ -243,9 +410,18 @@ export function checkCreated(
     }
     const goal = cleaned(op.goal, allowed, context)
     kinds.push(...wrong(op.goal, allowed, context, false).map((m) => m.kind))
-    return { goal, constraints, kinds: [...new Set(kinds)] }
+    kinds.push(...turned(op.goal, allowed, today))
+    return { goal, constraints, kinds: asksOnce(kinds) }
   })
   return { others, results }
+}
+
+/** «من أي مدينة؟» already asks for the city. */
+const asksOnce = (kinds: readonly Missing[]) => {
+  const all = [...new Set(kinds)]
+  const ends = all.some((k) => k === 'from' || k === 'to')
+  const spots = all.some((k) => k === 'pickup' || k === 'dropoff')
+  return all.filter((k) => !(ends && k === 'city') && !(spots && k === 'place'))
 }
 
 /** What a text built for a provider says that the customer never wrote. */
@@ -258,21 +434,54 @@ export function unwritten(
 ): Missing[] {
   const context = contextOf(message, history, now)
   const { today } = context
-  const current = stated(read(message, today))
-  const earlier = [...userTexts(history), ...savedValues(open)].flatMap((t) =>
-    stated(read(t, today)),
+  const current = read(message, today)
+  const earlier = [
+    ...userTexts(history).flatMap((t) => stated(read(t, today))),
+    ...open.flatMap((r) =>
+      Object.entries(r.constraints).flatMap(([name, value]) => {
+        const end = endOf(name)
+        return stated(read(String(value), today)).map((m) =>
+          m.kind === 'city' && end ? { ...m, role: end } : m,
+        )
+      }),
+    ),
+  ]
+  return asksOnce(
+    texts.flatMap((text) => {
+      const own = { id: 'text', goal: nameIn(text), constraints: {} }
+      const mine = perRequest(current, history, [], [own], today)[0]!
+      const written = stated(current)
+      // Words that name no service cannot be told apart from the only one the message is about
+      const whole = servicesIn(message).length < 2 && !servicesIn(text).length
+      const allowed: Allowed = (kind) => {
+        const now = written.filter((m) => m.kind === kind)
+        if (!now.length) return earlier.filter((m) => m.kind === kind)
+        return whole ? now : mine(kind)
+      }
+      const marks = markedWords(tokenize(message))
+      const swapped = markedWords(tokenize(text)).flatMap(({ word, role }) => {
+        const mine = marks.filter((m) => nameOf(m.word).join() === nameOf(word).join())
+        const other = mine.length > 0 && !mine.some((m) => m.role === role)
+        const missing: Missing = role === 'from' ? 'pickup' : 'dropoff'
+        return other && cityOf(word) === undefined ? [missing] : []
+      })
+      return [
+        ...wrong(text, allowed, context, false).map((m) => m.kind),
+        ...turned(text, allowed, today),
+        ...swapped,
+      ]
+    }),
   )
-  const allowed: Allowed = (kind) => {
-    const written = current.filter((m) => m.kind === kind)
-    return written.length ? written : earlier.filter((m) => m.kind === kind)
-  }
-  return [...new Set(texts.flatMap((t) => wrong(t, allowed, context, false).map((m) => m.kind)))]
 }
 
 const copy = {
   ar: {
     lead: 'قبل ما أكمل أبي أتأكد:',
     quote: (goal: string) => '«' + goal + '»: ',
+    from: endQuestions.from[0]!,
+    to: endQuestions.to[0]!,
+    pickup: placeQuestions.from[0]!,
+    dropoff: placeQuestions.to[0]!,
     city: 'أي مدينة؟',
     place: 'أي حي أو موقع؟',
     day: 'أي يوم؟',
@@ -283,6 +492,10 @@ const copy = {
   en: {
     lead: 'Before I go on, please confirm:',
     quote: (goal: string) => '“' + goal + '”: ',
+    from: endQuestions.from[1]!,
+    to: endQuestions.to[1]!,
+    pickup: placeQuestions.from[1]!,
+    dropoff: placeQuestions.to[1]!,
     city: 'Which city?',
     place: 'Which area?',
     day: 'Which day?',
@@ -293,6 +506,10 @@ const copy = {
   ur: {
     lead: 'آگے بڑھنے سے پہلے بتائیں:',
     quote: (goal: string) => '«' + goal + '»: ',
+    from: endQuestions.from[2]!,
+    to: endQuestions.to[2]!,
+    pickup: placeQuestions.from[2]!,
+    dropoff: placeQuestions.to[2]!,
     city: 'کون سا شہر؟',
     place: 'کون سا علاقہ؟',
     day: 'کون سا دن؟',
@@ -303,6 +520,10 @@ const copy = {
   hi: {
     lead: 'आगे बढ़ने से पहले बताएँ:',
     quote: (goal: string) => '«' + goal + '»: ',
+    from: endQuestions.from[3]!,
+    to: endQuestions.to[3]!,
+    pickup: placeQuestions.from[3]!,
+    dropoff: placeQuestions.to[3]!,
     city: 'कौन सा शहर?',
     place: 'कौन सा इलाका?',
     day: 'कौन सा दिन?',
@@ -313,6 +534,10 @@ const copy = {
   bn: {
     lead: 'এগোনোর আগে জানান:',
     quote: (goal: string) => '«' + goal + '»: ',
+    from: endQuestions.from[4]!,
+    to: endQuestions.to[4]!,
+    pickup: placeQuestions.from[4]!,
+    dropoff: placeQuestions.to[4]!,
     city: 'কোন শহর?',
     place: 'কোন এলাকা?',
     day: 'কোন দিন?',

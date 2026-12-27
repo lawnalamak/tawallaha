@@ -123,7 +123,8 @@ export interface ProposedAction {
   requiresApproval: boolean
 }
 
-export type Missing = 'city' | 'place' | 'day' | 'hour' | 'amount' | 'count'
+export type Missing =
+  'city' | 'from' | 'to' | 'pickup' | 'dropoff' | 'place' | 'day' | 'hour' | 'amount' | 'count'
 
 export interface EngineOutput extends Omit<ModelOutput, 'actions' | 'taskOps'> {
   tasks: Task[]

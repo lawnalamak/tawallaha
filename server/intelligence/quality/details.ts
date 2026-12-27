@@ -3,6 +3,15 @@
  * value are read the same way and compared; a replaced or negated one does not count, what was
  * asked and not saved counts as a mismatch, and anything with two readings is asked about.
  */
+import {
+  askedEnd,
+  asksReversal,
+  endOf,
+  markedWords,
+  roles,
+  supports,
+  type Placed,
+} from './direction.js'
 import { isMoment, moments, todayIn, type Moment } from './moments.js'
 import { fold } from './target.js'
 import { offered, onlyNew, segmentsOf, source, standing, withoutExcluded } from './values.js'
@@ -17,13 +26,13 @@ const CITIES = [
   'الدمام|dammam|دمام|दम्माम|দাম্মাম',
   'الخبر|khobar|al khobar',
   'الظهران|dhahran',
-  'الطائف|taif',
+  'الطائف|الطايف|taif',
   'تبوك|tabuk',
   'أبها|abha',
   'خميس مشيط|khamis mushait',
   'بريدة|buraydah|buraidah',
   'عنيزة|unaizah',
-  'حائل|hail',
+  'حائل|حايل|hail',
   'جازان|جيزان|jazan|jizan',
   'نجران|najran',
   'الأحساء|الهفوف|al ahsa|ahsa|hofuf',
@@ -49,6 +58,20 @@ const spellings = (token: string) => {
   const front = [token, token.replace(/^و/, '')]
   front.push(front[1]!.replace(/^[بل](?=.{3})/, ''), front[1]!.replace(/^لل/, 'ال'))
   return [...front, ...front.map((t) => t.replace(/(?:য|তে|ে)$/, ''))]
+}
+
+const isCityWord = (word: string) => CITIES.some((c) => c.words.length === 1 && c.words[0] === word)
+
+// «مو من جدة», «بدل من الرياض»: turned down, unlike a plain «من جدة»
+const refused = /^(?:مو|مب|مش|ليس|بدل|بدال|عن|not|instead)$/
+/** «من جدة» reads as something being replaced; for the ends of a trip it is where it starts. */
+export const startsThere = (tokens: readonly string[], start: number) =>
+  /^(?:و)?(?:من|from)$/.test(tokens[start - 1] ?? '') && !refused.test(tokens[start - 2] ?? '')
+
+/** The role of every city in the text, keyed by where it starts. */
+export function cityRoles(tokens: string[], found: readonly { start: number; end: number }[]) {
+  const each = roles(tokens, found, isCityWord)
+  return new Map(found.map((span, i) => [span.start, each[i]]))
 }
 
 type Mention = { start: number; end: number } & ({ city: number } | Moment)
@@ -95,6 +118,41 @@ export function occurrences(tokens: string[], words: string[]) {
     : []
 }
 
+/** The words of a district or address saved as an end of a trip, without any city in it. */
+export function placeWords(value: string) {
+  const tokens = tokenize(value)
+  const named = new Set(cities(tokens).flatMap((c) => tokens.slice(c.start, c.end + 1)))
+  const rest = tokens.filter((t) => !named.has(t) && !/^[\d.]+$/.test(t))
+  return nameOf(rest.join(' '))
+}
+
+/**
+ * Whether the texts support a district as that end: 'no' when they never wrote it, 'turned' when
+ * they wrote it as the other end or nothing says which it is.
+ */
+export function placeEnd(
+  end: 'from' | 'to',
+  words: string[],
+  texts: readonly string[],
+  wanted?: 'from' | 'to',
+) {
+  for (const text of texts) {
+    const tokens = tokenize(text)
+    const found = occurrences(tokens, words)
+    if (!found.length) continue
+    const each = roles(tokens, found, () => false).map((role) =>
+      wanted && (!role || role === 'at' || role === 'loc') ? wanted : role,
+    )
+    if (each.includes(end)) return 'ok'
+    const other = end === 'from' ? 'to' : 'from'
+    if (each.includes(other)) return 'turned'
+    // «في النرجس» is where it starts, and an unmarked end is what the marked one leaves
+    if (end === 'from' && each.includes('at')) return 'ok'
+    return markedWords(tokens).some((m) => m.role === other) ? 'ok' : 'turned'
+  }
+  return 'no'
+}
+
 /** The model's «2026-12-27T17:00:00+03:00» as the reader expects it; another zone is not ours. */
 export function plainValue(value: string) {
   const text = fold(value)
@@ -128,6 +186,29 @@ function answered(message: string, history: readonly Said[], today: string) {
   return open ? `${before} ${message}` : message
 }
 
+/** «لا العكس»: one request's two ends change places and nothing else does. */
+function swapped(message: string, open: readonly Request[], changes: readonly Change[]) {
+  if (changes.length !== 1 || !asksReversal(message) || cities(tokenize(message)).length)
+    return false
+  const current = open.find((r) => r.id === changes[0]!.taskId)?.constraints ?? {}
+  const at = (values: Record<string, unknown>, end: 'from' | 'to') => {
+    const hit = Object.entries(values).find(([key]) => endOf(key) === end)
+    if (!hit) return undefined
+    const value = String(hit[1])
+    return cityOf(value) ?? (placeWords(value).join(' ') || undefined)
+  }
+  const next = changes[0]!.constraints
+  const from = at(current, 'from')
+  const to = at(current, 'to')
+  return (
+    Object.keys(next).every((key) => endOf(key)) &&
+    from !== undefined &&
+    to !== undefined &&
+    at(next, 'from') === to &&
+    at(next, 'to') === from
+  )
+}
+
 /**
  * True when a change saves a day, hour or place the customer did not write for that request, or
  * drops one that was asked for. `recorded` holds what goes into new requests from the same message
@@ -144,15 +225,24 @@ export function misstatedDetail(
 ): boolean {
   const entries = changes.flatMap((c) => Object.entries(c.constraints))
   const moving = entries.some(([key, value]) => isMoment(key, String(value)))
-  const placing = entries.some(([key, value]) => isPlace(key, String(value)))
+  const districts = entries.flatMap(([key, value]) =>
+    endOf(key) && cityOf(String(value)) === undefined ? [placeWords(String(value))] : [],
+  )
+  const placing = districts.length > 0 || entries.some(([key, v]) => isPlace(key, String(v)))
   // An update that saves nothing must not be answered as done
   const empty = changes.length > 0 && !entries.length
   if (!moving && !placing && !empty) return false
 
+  if (swapped(message, open, changes)) return false
+
   const today = todayIn(now)
   const has = (text: string) => {
     const tokens = tokenize(text)
-    return moments(tokens, today).length > 0 || cities(tokens).length > 0
+    return (
+      moments(tokens, today).length > 0 ||
+      cities(tokens).length > 0 ||
+      districts.some((words) => occurrences(tokens, words).length > 0)
+    )
   }
   const text = withoutExcluded(source(answered(message, history, today), history, open, has), open)
   const tokens = tokenize(text)
@@ -168,7 +258,21 @@ export function misstatedDetail(
   )
     return true
 
-  const stated = sorted.filter((m) => !standing(tokens, m))
+  // For «from» and «to», «من» says where it starts and a bare answer takes the end we asked for
+  const ends = cityRoles(
+    tokens,
+    sorted.filter((m) => 'city' in m),
+  )
+  const directed = entries.some(([key]) => endOf(key))
+  const wanted = askedEnd(history)
+  if (wanted)
+    for (const [start, role] of ends)
+      if (!role || role === 'at' || role === 'loc') ends.set(start, wanted)
+  const stated = sorted.filter((m) => {
+    const was = standing(tokens, m)
+    if (ends.get(m.start) === 'old') return false
+    return !was || (was === 'old' && directed && 'city' in m && startsThere(tokens, m.start))
+  })
   // «فني اليوم»: a day word that is part of a request's name, beside the day being asked for
   const names = new Set(open.flatMap((r) => tokenize(r.goal)))
   const days = stated.filter((m) => !('city' in m) && m.kind === 'day')
@@ -189,6 +293,17 @@ export function misstatedDetail(
     const places = mine.filter((m): m is Mention & { city: number } => 'city' in m)
     // The city the request already has may be there to say which request
     const savedCities = Object.values(current).map((v) => cityOf(String(v)))
+    const placed: Placed[] = places.map((p) => ({ city: p.city, role: ends.get(p.start) }))
+    // What the request says after the change must agree with every end that was written
+    const merged = Object.entries({ ...current, ...constraints })
+    const turned = placed.some(({ city, role }) => {
+      if (role !== 'from' && role !== 'to') return false
+      const same = merged.filter(
+        ([key, v]) => endOf(key) === role && cityOf(String(v)) !== undefined,
+      )
+      return same.length > 0 && !same.some(([, v]) => cityOf(String(v)) === city)
+    })
+    if (turned) return true
     places.filter((p) => savedCities.includes(p.city)).forEach((p) => optional.add(p))
     // A saved «اليوم» meant the day it was written, so only figures are still reliable
     const saved = Object.entries(current)
@@ -212,12 +327,17 @@ export function misstatedDetail(
         }
         // «مرن»: nothing to compare, so the words themselves must be there
         if (!wanted.length && !unchanged && !occurrences(tokens, nameOf(value)).length) return true
+      } else if (endOf(key) && cityOf(value) === undefined && placeWords(value).length) {
+        if (!unchanged && placeEnd(endOf(key)!, placeWords(value), [text], wanted) !== 'ok')
+          return true
       } else if (isPlace(key, value)) {
         const city = cityOf(value)
         if (city !== undefined) {
           const hits = places.filter((p) => p.city === city)
           hits.forEach((p) => used.add(p))
           if (!hits.length && !unchanged) return true
+          const end = endOf(key)
+          if (end && !unchanged && !supports(end, city, placed)) return true
         } else {
           const spots = occurrences(tokens, nameOf(value)).filter(
             (spot) => !standing(tokens, spot) && beside(spot.start),

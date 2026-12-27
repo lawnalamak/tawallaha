@@ -3,8 +3,9 @@
  * applied only when the message supports that choice, otherwise the customer is asked.
  */
 import { plain } from './cancellation.js'
+import { aboutRoute, endOf } from './route.js'
 
-type Request = { id: string; goal: string }
+type Request = { id: string; goal: string; constraints?: Record<string, string> }
 
 export const fold = (text: string) =>
   plain(text)
@@ -85,6 +86,15 @@ const alike = [
   'سياره car گاڑی कार गाड़ी গাড়ি',
   'سطحه tow',
 ].map(list)
+// The other names of a service, so that «المغسلة» finds the plumber and «العفش» the move
+export const services = [
+  'سباك سباكه plumber plumbing مغسله حنفيه صنبور ماسوره مواسير سيفون بالوعه مجاري سخان sink tap faucet pipe toilet drain پلمبر سنک نل ٹونٹی پائپ प्लंबर प्लम्बर सिंक नल पाइप প্লাম্বার সিঙ্ক পাইপ',
+  'عفش اثاث furniture movers moving سامان शिफ्टिंग सामान फर्नीचर মালামাল আসবাব স্থানান্তর',
+  'مكيف مكيفات تكييف ac एसी এসি',
+  'كهربائي كهرباء افياش فيش لمبه لمبات electrician electrical socket wiring الیکٹریشن بجلی इलेक्ट्रीशियन बिजली ইলেকট্রিশিয়ান বিদ্যুৎ',
+  'سطحه ونش tow towing',
+  'تنظيف نظافه clean cleaning cleaner صفائی सफाई পরিষ্কার',
+].map(list)
 const prepositions = new Set('في من علي عن مع in for at near to on of'.split(' '))
 
 const tokens = (text: string) => text.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
@@ -124,10 +134,11 @@ function pointed(asked: string[], requests: readonly Request[]) {
 }
 
 // The head of a goal names the thing; the rest only describes it («شقة للإيجار بالرياض»).
-function parts({ id, goal }: Request) {
+function parts({ id, goal, topics = [] }: Request & { topics?: readonly string[] }) {
   const all = tokens(fold(goal))
   const cut = all.findIndex((t, i) => i > 0 && (prepositions.has(t) || /^(?:بال|لل)/.test(t)))
-  return { id, head: words(cut < 0 ? all : all.slice(0, cut)), all: words(all) }
+  const head = words(cut < 0 ? all : all.slice(0, cut))
+  return { id, head: [...head, ...topics], all: [...words(all), ...topics] }
 }
 
 /** Requests identified by a word no other request shares. Words naming the thing come first. */
@@ -249,14 +260,24 @@ export function subjects(text: string, open: readonly Request[]) {
 
 type Said = { role: 'user' | 'assistant'; text: string }
 
+/** The services a text names. */
+export const servicesIn = (text: string) => {
+  const own = words(tokens(fold(text))).flatMap(forms)
+  return services.filter((group) => group.some((word) => own.includes(word)))
+}
+
+/** Each request also answering to the other names of its service. */
+export const withTopics = <T extends Request>(requests: readonly T[]) =>
+  requests.map((r) => ({ ...r, topics: servicesIn(r.goal).flat() }))
+
 /** The one request an unanswered question of ours is about, if there is exactly one. */
 function followUp(history: readonly Said[], open: readonly Request[]) {
   const last = history.at(-1)
   if (last?.role !== 'assistant' || !/[?؟]/.test(last.text)) return
-  let { ids } = subjects(fold(last.text), open)
+  let { ids } = subjects(fold(last.text), withTopics(open))
   if (!ids.size) {
     const before = [...history].reverse().find((turn) => turn.role === 'user')
-    ids = subjects(fold(before?.text ?? ''), open).ids
+    ids = subjects(fold(before?.text ?? ''), withTopics(open)).ids
   }
   return ids.size === 1 ? [...ids][0] : undefined
 }
@@ -295,6 +316,7 @@ export function unclearUpdate(
   if (!chosen.length) return false
   // Unknown, closed or repeated ids are never changed
   if (chosen.some((id) => open.filter((r) => r.id === id).length !== 1)) return true
+  const named = withTopics(open)
   const asked: string[] = []
   const kept: string[] = []
   const { spans, rest } = exceptions(fold(message))
@@ -306,20 +328,24 @@ export function unclearUpdate(
   }
   const text = asked.join(' , ')
   const all = allOfThem.test(text)
-  const left = spans.map((span) => subjects(span, open))
+  const left = spans.map((span) => subjects(span, named))
   // An exception we cannot place might be any of them
   if (left.some((s) => s.ambiguous || (all && !s.ids.size))) return true
   const leftOut = new Set(left.flatMap((s) => [...s.ids]))
   if (chosen.some((id) => leftOut.has(id))) return true
-  const excluded = subjects(kept.join(' , '), open).ids
+  const excluded = subjects(kept.join(' , '), named).ids
   const targets = new Set(chosen)
   // «الكل» means every request that was not left out
   if (all) {
     const wanted = open.filter((r) => !leftOut.has(r.id) && !excluded.has(r.id))
     return wanted.length !== targets.size || wanted.some((r) => !targets.has(r.id))
   }
-  const { ids, ambiguous, elsewhere } = subjects(text, open)
+  const { ids, ambiguous, elsewhere } = subjects(text, named)
   if (ambiguous) return true
+  // «لا العكس»، «الوجهة الدمام»: only a request with two ends can be meant
+  const routed = open.filter((r) => Object.keys(r.constraints ?? {}).some(endOf))
+  if (!ids.size && !elsewhere && routed.length === 1 && aboutRoute(message))
+    return chosen.some((id) => id !== routed[0]!.id)
   if (chosen.some((id) => excluded.has(id) && !ids.has(id))) return true
   // Every request named must be the one changed, and no other
   if (ids.size) return targets.size !== ids.size || chosen.some((id) => !ids.has(id))

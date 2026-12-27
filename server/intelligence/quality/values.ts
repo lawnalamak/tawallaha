@@ -4,7 +4,7 @@
  * does not count. Anything that cannot be matched is asked about.
  */
 import { isMoment, moments, todayIn } from './moments.js'
-import { exceptions, fold, isKept, subjects } from './target.js'
+import { exceptions, fold, isKept, subjects, withTopics } from './target.js'
 import { digits, tokenize } from './words.js'
 
 export type Request = { id: string; goal: string; constraints: Record<string, string> }
@@ -81,7 +81,7 @@ const yes = new Set(
 
 const negatedChange = /^(?:ت(?:خل|حط|سو|غير|عدل)|change$|set$|make$|update$|move$)/
 /** A number word, allowing «و» «ب» «ل» «ال» in front of it. */
-function known(token: string) {
+export function known(token: string) {
   const tries = [token, token.replace(/^و/, '')]
   tries.push(tries[1]!.replace(/^(?:لل|ب|ل)?(?:ال)?/, ''))
   for (const word of tries) {
@@ -211,6 +211,7 @@ export function segmentsOf(
   open: readonly Request[],
   spans: readonly { start: number; end: number }[],
 ) {
+  const requests = withTopics(open)
   const segments: { from: number; to: number; ids: string[] }[] = []
   let from = 0
   let carried: string[] = []
@@ -219,7 +220,7 @@ export function segmentsOf(
     const text = tokens.slice(from, to).join(' ')
     // «وسباك» names the plumber as much as «سباك» does
     const joined = tokens.slice(from, to).flatMap((t) => (/^و.{3}/.test(t) ? [t.slice(1)] : []))
-    const named = [...subjects([text, ...joined].join(' '), open).ids]
+    const named = [...subjects([text, ...joined].join(' '), requests).ids]
     const kept = isKept(text)
     const has = spans.some((a) => a.start >= from && a.start < to)
     const ids = named.length ? [...new Set([...carried, ...named])] : previous

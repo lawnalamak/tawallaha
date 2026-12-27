@@ -195,7 +195,58 @@ Limits:
   their values swapped.
 - An invented value is asked about, including a city or day the model assumed. An unnumbered count
   («فني» saved as 1) is kept.
-- From and to are not told apart: a swapped origin and destination passes.
+- From and to were not told apart. Fixed in TA-10 (below), for cities.
 - Only cities, days, hours, amounts, counts and districts are checked. Other text is not.
 - A request is saved when one field is missing; its quote waits for the answer.
 - Word-based; no paid model run, nothing sent, deployed or merged.
+
+## TA-10: origin and destination, and two requests in one message
+
+Reproduced on e00fb71 with «أبي أنقل عفش من جدة للرياض بكرة، والمغسلة تسرب بالدمام اليوم»: a
+reversed route was saved, the two dates could be exchanged, الدمام was accepted as the destination,
+and the plumber was asked for a city that had been written.
+
+Now:
+
+- **Direction** (`quality/direction.ts`): a city is saved as an origin or destination only when the
+  words say so (من، ل، إلى، وجهة، from, to, سے/تک, से/तक, থেকে/পর্যন্ত and a few verbs) or nothing else
+  it could be. Districts in `from`/`to` are held to the same rule. A turned value is left out, not saved and not put in a quote; the customer is asked
+  «من أي مدينة؟» and/or «إلى أي مدينة؟». The same applies to a later change, a goal name and the
+  quote text on both paths.
+- **Two requests** (`quality/created.ts`): the message is cut at «و»، commas and the next request's
+  name. «المغسلة»، «الحنفية»، «العفش»، «sink», «furniture» and their like now name their service
+  (`services` in `quality/target.ts`). A detail that no request owns alone is asked about, and only
+  that detail.
+- **Later corrections**: «لا العكس» swaps the two ends of the one open request that has them;
+  «الوجهة الدمام» and «actually deliver to Dammam» reach it without asking which request.
+
+Evidence (mocked model, fixed clock), in `server/wa-update.test.ts`:
+
+| Case                                               | ar, en, ur, hi, bn |
+| -------------------------------------------------- | ------------------ |
+| Both directions saved as written                   | accepted           |
+| Same message, model turns them                     | asked from and to  |
+| City or date of one request put on the other       | left out and asked |
+| Later correction of the route, as written / turned | applied / refused  |
+| Quote from the old router, as written / turned     | sent / held        |
+
+Project tests 243/243 with `CHECK_TIMER=1`, intelligence tests 18/18, both typechecks and
+`wrangler deploy --dry-run` passed. Prettier passes on `server/wa`, `server/intelligence` and the
+tests; `npm run format:check` also lists `src/Personal.tsx`, `src/personal.css`,
+`server/conversation.ts` and `server/discovery.ts`, which this task did not touch. Development set:
+17 update scenarios, 1 asked about, as before. No held-out scenario was used.
+
+Limits:
+
+- A district or address in `from`/`to` must be written and not marked as the other end. It is read
+  by its words, so a translated or reworded value is asked about. In a quote text only a district
+  that changed ends is caught, not one that was never written.
+- «أنقل عفش جدة الرياض» and «بين جدة والرياض» give no direction, so both ends are asked.
+- The service names are a short list. A second request named by none of them and joined without «و»
+  or a comma may still share the first one's details, or cause a needless question.
+- A word of another service in a one-request message («السخان» while asking for an electrician) can
+  cause a needless question when two cities or days are written.
+- A quote text that names no listed service is checked against the whole message when the message
+  names at most one.
+- The test cases are written, not collected from customers. No paid model run, nothing sent,
+  deployed or merged.
