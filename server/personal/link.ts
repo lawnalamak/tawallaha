@@ -108,6 +108,9 @@ export async function inbound(env: Env, request: Request) {
   if (Math.abs(Date.now() - message.at) > SKEW) return fail(403, 'stale')
   const code = /TW-[A-Z2-9]{8}/i.exec(message.text)?.[0].toUpperCase()
   if (!code) return json({ handled: false })
+  // Meta قد تعيد تسليم الرسالة نفسها: لا تعالج ولا يرد عليها مرتين.
+  if (!(await take(env, 'link-msg:' + (await hashed(raw)), 1)))
+    return json({ handled: true, duplicate: true })
 
   const pending = await read(env, 'link:' + code)
   if (!pending || pending.state !== 'pending')
