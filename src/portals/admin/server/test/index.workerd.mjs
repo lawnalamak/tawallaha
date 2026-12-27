@@ -213,23 +213,66 @@ await scenario('events sent at once, out of order, leave the newest state', asyn
   assert.deepEqual([rows.length, rows[0].status], [1, 'completed'])
 })
 
-await scenario('more records than one storage page all arrive', async (d) => {
-  for (let batch = 0; batch < 30; batch++)
-    await d.send(...Array.from({ length: 100 }, (_, i) => upsert(batch * 100 + i, now - 1000, { city: 'الرياض', createdAt: now - 5000 })))
-  await d.send(coverage('requests', now))
-  assert.equal((await list(d, 'requests')).total, 3000)
-})
+await scenario('ten thousand requests are paged through while they are updated and deleted', async (d) => {
+  const total = 10_000
+  // Ten records share each creation time, so pages are cut inside a tie.
+  const at = (n) => now - 1_000_000 + Math.floor(n / 10)
+  for (let batch = 0; batch < total / 100; batch++)
+    await d.send(...Array.from({ length: 100 }, (_, i) => upsert(batch * 100 + i, now - 1000, { city: 'الرياض', createdAt: at(batch * 100 + i) })))
+  await d.send(coverage('requests', now - 900))
+  const newestFirst = Array.from({ length: total }, (_, n) => ({ n, id: id('rq_', n) }))
+    .sort((a, b) => at(b.n) - at(a.n) || (a.id < b.id ? 1 : -1))
+
+  const seen = []
+  const gone = new Set()
+  let arrived = 0
+  let cursor
+  let pages = 0
+  let slowest = 0
+  do {
+    const started = Date.now()
+    const page = await list(d, 'requests', { pageSize: 200, cursor })
+    slowest = Math.max(slowest, Date.now() - started)
+    assert.equal(page.total, total - gone.size + arrived, `total on page ${pages + 1}`)
+    assert.ok(page.rows.every((r) => !gone.has(r.id)), 'a deleted record was listed')
+    seen.push(...page.rows.map((r) => r.id))
+    cursor = page.cursors.next
+    pages++
+    if (pages % 10 === 1 && pages < 45) {
+      // One already shown, the one the cursor stands on and one still to come are deleted; another changes, one arrives.
+      const doomed = [seen[pages], seen.at(-1), newestFirst[seen.length + 300].id]
+      const version = now - 500 + pages
+      await d.send(...doomed.map((key) => ({ type: 'delete', resource: 'requests', version, id: key })),
+        upsert(newestFirst[seen.length + 400].n, version, { status: 'contacting', createdAt: now }),
+        upsert(total + pages, version, { createdAt: now }))
+      for (const key of doomed) gone.add(key)
+      arrived++
+    }
+  } while (cursor)
+  assert.equal(new Set(seen).size, seen.length, 'a record was listed twice')
+  const listed = new Set(seen)
+  assert.deepEqual(newestFirst.filter((r) => !gone.has(r.id) && !listed.has(r.id)), [], 'a record that stayed was never listed')
+  const asked = Date.now()
+  assert.equal((await d.snapshot()).figures.requests.value, total - gone.size + arrived)
+  console.log(`     ${pages} pages of 200, the slowest ${slowest} ms; the overview over all of them ${Date.now() - asked} ms`)
+}, undefined)
 
 await scenario('each door is one way, and neither is public', async (d) => {
   const event = { events: [upsert(1, now)] }
+  const ask = { filters: {}, order: 'created', dir: 'desc', limit: 1 }
+  const reads = ['/v1/requests/query', '/v1/users/query', '/v1/requests/figures', '/v1/users/figures']
   assert.equal((await d.door('READ', '/v1/events', event)).status, 404)
   assert.equal((await d.door('PUBLIC', '/v1/events', event)).status, 404)
-  assert.equal((await d.door('PUBLIC', '/v1/requests')).status, 404)
-  assert.equal((await d.api('list/requests', {})).body.error, 'not_connected', 'none of the three wrote')
+  for (const path of reads) assert.equal((await d.door('PUBLIC', path, ask)).status, 404, path)
+  assert.equal((await d.api('list/requests', {})).body.error, 'not_connected', 'none of these wrote')
   await d.send(upsert(1, now))
-  for (const path of ['/v1/requests', '/v1/users']) assert.equal((await d.door('EVENTS', path)).status, 404)
+  for (const path of reads) assert.equal((await d.door('EVENTS', path, ask)).status, 404, path)
   assert.equal((await d.door('EVENTS', '/v1/events', undefined, 'DELETE')).status, 404)
   assert.equal((await d.api('v1/events', event)).status, 404)
+  // The read door takes questions, and nothing that would change the index.
+  assert.equal((await d.door('READ', '/v1/requests/query', ask)).body.rows.length, 1)
+  assert.equal((await d.door('READ', '/v1/requests/query', { ...ask, ...event })).status, 400)
+  assert.equal((await d.door('READ', '/v1/requests/query', undefined, 'DELETE')).status, 404)
 })
 
 await scenario('each role reads only its own screens, and who a request belongs to needs the people right', async (d) => {

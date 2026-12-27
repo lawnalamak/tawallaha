@@ -28,9 +28,16 @@ export interface Query {
   dir?: 'asc' | 'desc'
   page?: number
   pageSize?: number
+  /** From `Page.cursors`; where given, it takes the place of `page`. */
+  cursor?: string
 }
 export interface Page<T> {
-  rows: T[]; total: number; page: number; pageSize: number
+  rows: T[]; page: number; pageSize: number
+  /** Left out when a source read a page at a time cannot tell without reading everything. */
+  total?: number
+  /** Set for a source read a page at a time: the way to the neighbouring pages, and the columns it can sort by. */
+  cursors?: { next?: string; prev?: string }
+  sortable?: string[]
   /** Set for records read from a source: when it was right, and from when it is complete (0: all history). */
   asOf?: number; since?: number
   /** The source can see only some of its records: `total` counts what it saw, not what there is. */

@@ -28,11 +28,11 @@ async function rows(tx: StoreTx, resource: Listable, now: number): Promise<objec
 }
 
 export function readQuery(body: Record<string, unknown>): Query {
-  const { q, sort, dir, page, pageSize, filters, from, to, timeField } = body
+  const { q, sort, dir, page, pageSize, filters, from, to, timeField, cursor } = body
   const optional = (value: unknown, type: 'string' | 'number') => value === undefined || (type === 'number' ? Number.isFinite(value) : typeof value === 'string')
   const validFilters = filters === undefined ||
     (typeof filters === 'object' && filters !== null && !Array.isArray(filters) && Object.values(filters).every((v) => typeof v === 'string'))
-  if (![q, sort, timeField].every((v) => optional(v, 'string')) || ![page, pageSize, from, to].every((v) => optional(v, 'number')) ||
+  if (![q, sort, timeField, cursor].every((v) => optional(v, 'string')) || ![page, pageSize, from, to].every((v) => optional(v, 'number')) ||
       !(dir === undefined || dir === 'asc' || dir === 'desc') || !validFilters) throw new ApiError('invalid')
   return body as Query
 }

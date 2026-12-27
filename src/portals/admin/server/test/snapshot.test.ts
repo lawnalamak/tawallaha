@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { REQUEST_STATUSES, type AiCall, type Cost, type Overview, type ServiceRequest } from '../../../../../shared/contracts/admin/index.js'
+import { REQUEST_STATUSES, type AiCall, type Cost, type Overview, type RequestRow, type ServiceRequest } from '../../../../../shared/contracts/admin/index.js'
 import { DemoAdminApi } from '../../src/api/demo.js'
-import type { OverviewSources } from '../ports.js'
+import type { OverviewSources, SourceData } from '../ports.js'
 import { fakeRecords, fakeSources, PRIVATE_TEXT } from './fake-data.js'
 import { harness, HOUR, MINUTE, ORIGIN } from './harness.js'
 
 const utc = (month: number, day: number, hour = 0) => Date.UTC(month > 10 ? 2025 : 2026, month - 1, day, hour)
 /** The harness clock is 1 January 2026, 12:00 in Riyadh: the day began at 21:00 UTC the evening before. */
 const TODAY = utc(12, 31, 21)
+
+type Listed = () => Promise<SourceData<RequestRow>>
 
 async function setup(sources?: OverviewSources, extra: Parameters<typeof harness>[0] = {}) {
   const h = await harness({ sources, ...extra })
@@ -136,7 +138,7 @@ test('no source, a failed source, an empty one and a short history are different
 
   // History that starts yesterday morning covers today, but neither the day before it nor a week.
   const good = fakeSources(() => utc(1, 1, 8))
-  const short = await setup({ ...good, requests: async () => ({ ...(await good.requests()), since: utc(12, 31, 0) }) })
+  const short = await setup({ ...good, requests: async () => ({ ...(await (good.requests as Listed)()), since: utc(12, 31, 0) }) })
   const today = await short.read('owner')
   assert.deepEqual([value(today, 'requests').value, value(today, 'requests').previous], [3, null])
   const week = await short.read('owner', '?preset=week')

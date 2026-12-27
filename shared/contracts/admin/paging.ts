@@ -1,0 +1,39 @@
+/**
+ * How a large source is read: a page at a time, from a cursor, in the order records were created.
+ * A cursor marks a place, not a page number, so what is added or removed elsewhere moves nothing.
+ * docs/portals/admin/EVENTS.md has the whole of it.
+ */
+import type { RequestStatus } from './statuses.js'
+
+export interface PageAsk {
+  /** Exact match; a value with commas matches any of them. */
+  filters: Record<string, string>
+  /** Part of an id, or of a place, kind or language word. */
+  q?: string
+  from?: number; to?: number
+  timeField?: 'createdAt' | 'completedAt'
+  /** `attention`: requests needing action, by how long they have waited. */
+  order: 'created' | 'attention'
+  dir: 'asc' | 'desc'
+  limit: number
+  cursor?: string
+}
+
+export interface SourcePage<T> {
+  rows: T[]
+  asOf: number; since: number; partial?: boolean
+  /** Cursors for the neighbouring pages; absent where there is none. */
+  next?: string; prev?: string
+  /** Only when it is known without reading everything. */
+  total?: number
+  /** Requests only: records in each status, over all of them. Never from a partial reading. */
+  counts?: Partial<Record<RequestStatus, number>>
+  /** The fields at least one record has. */
+  fields: string[]
+  /** The time fields that every record which should have one does have. */
+  dated: string[]
+}
+
+export const MAX_PAGE = 200
+/** `a.` leads on from a record, `b.` back from one. The rest is the record's place: a time and a derived id. */
+export const CURSOR = /^[ab]\.\d{13}:(rq|us)_[a-p]{24}$/

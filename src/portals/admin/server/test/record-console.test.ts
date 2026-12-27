@@ -1,0 +1,210 @@
+/** The console's lists and overview over the real index, joined by the real service binding code. */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Role, Session } from '../../../../../shared/contracts/admin/index.js'
+import { bindingSources } from '../binding.js'
+import type { Sources } from '../ports.js'
+import { harness } from './harness.js'
+import { letters, NOW, setup as indexSetup, T } from './index-harness.js'
+
+const rq = (n: number) => `rq_${letters(n)}`
+const us = (n: number) => `us_${letters(n)}`
+const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i)
+const created = (n: number) => T - 3_600_000 + n * 10
+const request = (n: number) => ({
+  type: 'upsert', resource: 'requests', version: T,
+  record: {
+    id: rq(n), userId: us(n % 3), createdAt: created(n), city: n % 2 ? 'جدة' : 'الرياض', priority: 'normal', offersCount: n % 2,
+    status: n % 10 === 0 ? 'stuck' : n % 10 === 1 ? 'completed' : 'new', ...(n % 10 === 0 && { attentionSince: created(n) }),
+    ...(n % 10 === 1 && { completedAt: created(n) + 5 }),
+  },
+})
+const people = range(0, 3).map((n) => ({ type: 'upsert', resource: 'users', version: T, record: { id: us(n), createdAt: created(n), city: 'أبها' } }))
+const whole = ['requests', 'users'].map((resource) => ({ type: 'coverage', resource, version: T, complete: true, since: 0 }))
+
+async function setup(events: unknown[] = [...range(0, 300).map(request), ...people, ...whole]) {
+  const index = indexSetup()
+  if (events.length) await index.feed(events)
+  const asked: { method: string; path: string; body: string }[] = []
+  const binding = {
+    fetch: async (incoming: Request) => {
+      const path = new URL(incoming.url).pathname
+      const body = incoming.method === 'POST' ? await incoming.text() : ''
+      asked.push({ method: incoming.method, path, body })
+      const answer = await index.call(path.slice('/v1/'.length), body || undefined, incoming.method)
+      return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } })
+    },
+  }
+  const h = await harness({ sources: bindingSources(binding, 'requests,users') })
+  h.clock.now = NOW
+  const signed = new Map<Role, Awaited<ReturnType<typeof h.signIn>>>()
+  const as = async (role: Role) => {
+    if (!signed.has(role)) {
+      await h.addStaff(role, role)
+      signed.set(role, await h.signIn(role))
+    }
+    return signed.get(role)!
+  }
+  const owner = await as('owner')
+  const list = async (resource: string, query: object = {}, role: Role = 'owner') => (await (await as(role)).post(`/list/${resource}`, query))
+  return { ...h, index, asked, as, owner, list }
+}
+const idsOf = (body: any) => body.rows.map((r: any) => r.id as string)
+
+test('a list is read one page at a time and followed by its cursors', async () => {
+  const h = await setup()
+  const first = (await h.list('requests', { pageSize: 25, sort: 'createdAt', dir: 'desc' })).body
+  assert.deepEqual([idsOf(first), first.total, first.pageSize, first.sortable], [range(275, 300).reverse().map(rq), 300, 25, ['createdAt']])
+  assert.deepEqual(first.counts, { new: 240, stuck: 30, completed: 30 })
+  assert.equal(first.cursors.prev, undefined)
+  const second = (await h.list('requests', { pageSize: 25, cursor: first.cursors.next })).body
+  assert.equal(idsOf(second)[0], rq(274))
+  const back = (await h.list('requests', { pageSize: 25, cursor: second.cursors.prev })).body
+  assert.deepEqual(idsOf(back), idsOf(first))
+  assert.deepEqual(idsOf((await h.list('requests', { pageSize: 3, sort: 'createdAt', dir: 'asc' })).body), [0, 1, 2].map(rq))
+  assert.equal((await h.list('requests', { pageSize: 5000 })).body.pageSize, 200)
+  assert.equal((await h.list('users', {})).body.total, 3)
+  // Each question went to the index as one bounded page: nothing ever asked for all.
+  assert.ok(h.asked.every((a) => a.method === 'POST' && JSON.parse(a.body).limit <= 200))
+})
+
+test('filters, search and the queue of requests needing action', async () => {
+  const h = await setup()
+  const stuck = (await h.list('requests', { filters: { status: 'stuck,needs_human', priority: 'normal' }, sort: 'attentionSince', dir: 'asc', pageSize: 200 })).body
+  assert.deepEqual([idsOf(stuck), stuck.sortable], [range(0, 30).map((i) => rq(i * 10)), ['attentionSince']])
+  assert.equal((await h.list('requests', { filters: { userId: us(1) }, pageSize: 200 })).body.rows.length, 100)
+  assert.equal((await h.list('requests', { q: us(1), pageSize: 200 })).body.rows.length, 100, 'a whole person id finds their requests')
+  assert.deepEqual(idsOf((await h.list('requests', { q: rq(42) })).body), [rq(42)])
+  assert.deepEqual(idsOf((await h.list('users', { q: us(2) })).body), [us(2)])
+  assert.equal((await h.list('requests', { q: 'جدة', pageSize: 200 })).body.rows.length, 150)
+  assert.equal((await h.list('requests', { filters: { hasOffers: 'no' }, pageSize: 200 })).body.rows.length, 150)
+  // A column the index cannot sort by leaves the list newest first, and says which it can.
+  const sorted = (await h.list('requests', { sort: 'city', dir: 'asc', pageSize: 3 })).body
+  assert.deepEqual([idsOf(sorted), sorted.sortable], [[299, 298, 297].map(rq), ['createdAt']])
+})
+
+test('a phone number typed into search never reaches the source', async () => {
+  const h = await setup()
+  for (const q of ['0551234567', '+966 55 123 4567', '٠٥٥١٢٣٤٥٦٧']) {
+    const { body } = await h.list('requests', { q })
+    assert.deepEqual([body.rows, body.total], [[], 0], q)
+  }
+  const before = h.asked.length
+  assert.equal((await h.owner.get('/requests/0551234567')).status, 404)
+  assert.equal(h.asked.length, before, 'nor is it asked for as a request id')
+  assert.doesNotMatch(h.asked.map((a) => a.body).join(), /551|123|٠٥٥/)
+  // Nor is a word too long for the source to take: it matches nothing, and is not a failure.
+  assert.deepEqual((await h.list('requests', { filters: { city: 'س'.repeat(500) } })).body.rows, [])
+  assert.equal(h.errors.length, 0)
+})
+
+test('what the index cannot answer is refused, not answered with nothing', async () => {
+  const h = await setup()
+  for (const query of [
+    { filters: { need: 'x' } }, { filters: { assigneeId: 'x' } }, { from: 1, to: 2, timeField: 'updatedAt' },
+  ]) assert.equal((await h.list('requests', query)).body.error, 'not_provided', JSON.stringify(query))
+  assert.equal((await h.list('users', { filters: { abusive: 'yes' } })).body.error, 'not_provided')
+  assert.equal((await h.list('users', { from: 1, to: 2, timeField: 'completedAt' })).body.error, 'not_provided')
+  assert.equal((await h.list('requests', { filters: { language: 'ar' } })).body.error, 'not_provided', 'no record has a language')
+  for (const cursor of ['a.1', 'x', 7]) assert.equal((await h.list('requests', { cursor })).body.error, 'invalid', String(cursor))
+})
+
+test('permissions hold on every page and cannot be probed through the source', async () => {
+  const h = await setup()
+  // Quality sees requests but not people.
+  const page = (await h.list('requests', { pageSize: 200 }, 'quality')).body
+  assert.ok(page.rows.every((r: any) => !('userId' in r)))
+  assert.ok(!page.fields.includes('userId'))
+  const before = h.asked.length
+  assert.equal((await h.list('requests', { filters: { userId: us(1) } }, 'quality')).status, 403)
+  assert.equal((await h.list('requests', { filters: { costUsd: '1' } }, 'quality')).status, 403)
+  assert.equal(h.asked.length, before, 'a refused question is not asked')
+  assert.deepEqual((await h.list('requests', { q: us(1) }, 'quality')).body.rows, [])
+  assert.equal((await h.list('users', {}, 'quality')).status, 403)
+  assert.equal((await h.list('requests', {}, 'finance')).status, 403)
+})
+
+test('one request is read by its id alone', async () => {
+  const h = await setup()
+  const view = (await h.owner.get(`/requests/${rq(7)}`)).body
+  assert.deepEqual([view.id, view.city, view.detail], [rq(7), 'جدة', 'not_connected'])
+  assert.equal((await h.owner.get(`/requests/${rq(999)}`)).status, 404)
+  assert.equal((await h.owner.get('/requests/rq_nothing')).status, 404)
+  assert.ok(h.asked.every((a) => a.path === '/v1/requests/query' && JSON.parse(a.body).limit === 1))
+})
+
+test('the overview is counted by the index and no record crosses the binding', async () => {
+  const h = await setup()
+  const { body } = await h.owner.get('/snapshot?preset=month')
+  assert.deepEqual(
+    ['requests', 'open', 'stuck', 'completed', 'newUsers', 'activeUsers'].map((key) => body.figures[key].value),
+    [300, 270, 30, 30, 3, 3])
+  assert.equal(body.daily.days.at(-1).count, 300)
+  assert.deepEqual(h.asked.map((a) => `${a.method} ${a.path}`).sort(), ['POST /v1/requests/figures', 'POST /v1/users/figures'])
+  assert.ok(!JSON.stringify(body).includes('rq_'))
+})
+
+test('a part reading lists what there is and counts nothing', async () => {
+  const h = await setup([...range(0, 5).map(request), ...people])
+  const page = (await h.list('requests', {})).body
+  assert.deepEqual([page.partial, page.counts, page.total], [true, undefined, 5])
+  assert.equal((await h.owner.get('/snapshot')).body.figures.requests.state, 'partial')
+})
+
+test('before any producer the screens say not connected', async () => {
+  const h = await setup([])
+  assert.equal((await h.list('requests', {})).body.error, 'not_connected')
+  assert.equal((await h.owner.get('/snapshot')).body.figures.requests.state, 'not_connected')
+  assert.equal(((await h.owner.get('/session')).body as Session).unavailable?.requests, undefined)
+})
+
+/** A source that answers these, whatever it is asked. */
+async function odd(page: unknown, figures: unknown = page) {
+  const source = { page: async () => structuredClone(page), figures: async () => structuredClone(figures) }
+  const h = await harness({ sources: { requests: source } as unknown as Sources })
+  await h.addStaff('owner', 'owner')
+  return { owner: await h.signIn('owner'), errors: h.errors }
+}
+const good = { rows: [{ id: rq(1), status: 'new' }], asOf: 1, since: 0, total: 1, fields: ['id', 'status'], dated: [] }
+const half = { created: 0, cancelled: 0, closed: 0, succeeded: 0, responseMs: 0, responses: 0, offers: 0, users: 0, conversations: 0, completed: 0, completionMs: 0, completions: 0 }
+const tally = { total: 1, open: 1, stuck: 0, undated: 0, anonymous: 0, unfinished: 0, offerless: 0, answered: 0, current: half, previous: half, days: [], mix: {} }
+
+test('a source that breaks the contract is unavailable, never half shown', async () => {
+  assert.equal((await (await odd(good)).owner.post('/list/requests', { pageSize: 1 })).body.total, 1)
+  for (const [name, broken] of Object.entries({
+    'more rows than asked for': { ...good, rows: [good.rows[0], { id: rq(2), status: 'new' }] },
+    'a wrong value': { ...good, rows: [{ id: rq(1), status: 'paid' }] },
+    'no rows': { ...good, rows: undefined },
+    'a cursor of another shape': { ...good, next: 'users/x' },
+    'a negative total': { ...good, total: -1 },
+    'an unknown status counted': { ...good, counts: { paid: 1 } },
+    'fields that are no list': { ...good, fields: 'id' },
+    'partial that is no yes or no': { ...good, partial: 'yes' },
+  })) {
+    const { owner, errors } = await odd(broken)
+    assert.equal((await owner.post('/list/requests', { pageSize: 1 })).body.error, 'unavailable', name)
+    assert.equal(errors.length, 1, name)
+  }
+})
+
+test('numbers that are not numbers fail the figures', async () => {
+  const figure = async (broken: object) => (await (await odd(good, { asOf: 1, since: 0, tally: broken })).owner.get('/snapshot')).body.figures.open
+  assert.equal((await figure(tally)).value, 1)
+  for (const broken of [
+    { ...tally, total: -1 }, { ...tally, open: 'many' }, { ...tally, current: { ...half, users: 1.5 } }, { ...tally, previous: undefined },
+    { ...tally, days: [['x', 1]] }, { ...tally, mix: { paid: 1 } }, {},
+  ]) assert.deepEqual(await figure(broken), { state: 'failed' }, JSON.stringify(broken).slice(0, 80))
+})
+
+test('a paged source names records by derived ids only, so that whatever is listed can be opened', async () => {
+  // Its cursors and its lookups by id are of that form; a record with another id would be listed and never found.
+  for (const id of ['rq_abcd', 'us_abcdabcdabcdabcdabcdabcd']) {
+    const page = async () => ({ rows: [{ id, status: 'new' as const }], asOf: NOW, since: 0, total: 1, fields: ['id', 'status'], dated: [] })
+    const h = await harness({ sources: { requests: { page, figures: async () => ({ asOf: NOW, since: 0, tally: {} }) } } })
+    h.clock.now = NOW
+    await h.addStaff('owner', 'owner')
+    const owner = await h.signIn('owner')
+    const reply = await owner.post('/list/requests', {})
+    assert.deepEqual([reply.status, reply.body], [503, { error: 'unavailable' }], id)
+  }
+})

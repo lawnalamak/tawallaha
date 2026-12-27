@@ -31,7 +31,8 @@ export function Operations() {
   const { L, lang, num } = useI18n()
   const { params } = useRoute()
   const columns = useRequestColumns()
-  const counts = useLoad(async () => (await api.list('requests', { pageSize: 1 })).counts ?? {}, [api], 10_000)
+  // No counts (a partial reading) is unknown, not zero.
+  const counts = useLoad(async () => (await api.list('requests', { pageSize: 1 })).counts ?? null, [api], 10_000)
   const { status: _status, page: _page, ...rest } = params
   return (
     <>
@@ -67,15 +68,17 @@ export function Urgent() {
   const { params } = useRoute()
   const state = useLoad(async () => {
     const pages = await api.list('requests', { filters: { status: ATTENTION.join(','), priority: params.priority ?? '' }, pageSize: 200, sort: 'attentionSince', dir: 'asc' })
-    return { rows: urgentOrder(pages.rows), total: pages.total, fields: pages.fields }
+    return { rows: urgentOrder(pages.rows), total: pages.total, more: !!pages.cursors?.next, fields: pages.fields }
   }, [api, params.priority], 10_000)
   return (
     <Gate state={state}>
-      {({ rows, total, fields }) => (
+      {({ rows, total, more, fields }) => (
         <>
           <p className="muted" data-testid="total">
-            {num(total)} {L('طلب يحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'need action — by priority, then age')}
-            {total > rows.length && ` (${L('يظهر أقدم', 'oldest shown:')} ${num(rows.length)})`}
+            {num(total ?? rows.length)} {total === undefined
+              ? L('معروضة من طلبات تحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'shown needing action — by priority, then age')
+              : L('طلب يحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'need action — by priority, then age')}
+            {total === undefined ? more && L('؛ وهناك غيرها لم تُعدّ', '; more were not counted') : total > rows.length && ` (${L('يظهر أقدم', 'oldest shown:')} ${num(rows.length)})`}
           </p>
           <div className="scroll">
             <table>

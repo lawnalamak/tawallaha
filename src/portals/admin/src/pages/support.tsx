@@ -24,7 +24,7 @@ export function Support() {
     for (let page = 1; ; page++) {
       const r = await api.list('tickets', { page, pageSize: 200 })
       all.push(...r.rows)
-      if (all.length >= r.total) return all
+      if (r.total === undefined || all.length >= r.total) return all
     }
   }, [api])
   const avg = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null)

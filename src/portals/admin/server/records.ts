@@ -5,12 +5,13 @@
  * not give is left out. What the caller may not see is removed before search, sort and filter run.
  */
 import {
-  ApiError, APPOINTMENT_STAGES, REQUEST_STATUSES,
-  type Feature, type Page, type PartnerRow, type Permission, type Query, type RequestExtras, type RequestRow, type RequestView, type Unavailable, type UserRow,
+  ApiError, APPOINTMENT_STAGES, ATTENTION, CURSOR, MAX_PAGE, REQUEST_STATUSES,
+  type Feature, type Page, type PageAsk, type PartnerRow, type Permission, type Query, type RequestExtras, type RequestRow, type RequestStatus,
+  type RequestView, type SourcePage, type Unavailable, type UserRow,
 } from '../../../../shared/contracts/admin/index.js'
 import { runQuery, statusCounts } from '../src/api/query.js'
 import { readQuery } from './lists.js'
-import type { AdminServerOptions, SourceData } from './ports.js'
+import type { AdminServerOptions, PagedSource, SourceData } from './ports.js'
 import { maskPhone, opaque, scrub } from './redact.js'
 import { isNotConnected, within } from './source.js'
 
@@ -149,10 +150,119 @@ async function read(options: AdminServerOptions, resource: RecordList, permissio
   }
 }
 
+/** A source read a page at a time answers only these; anything else it could only answer by reading all it has. */
+const PAGED = {
+  requests: { filters: ['id', 'userId', 'status', 'priority', 'city', 'category', 'language', 'hasOffers'], times: ['createdAt', 'completedAt'] },
+  users: { filters: ['id', 'status', 'city', 'language', 'country'], times: ['createdAt'] },
+} as const
+type PagedList = keyof typeof PAGED
+const WHOLE_ID = { requests: /^rq_[a-p]{24}$/, users: /^us_[a-p]{24}$/ }
+/** Longer than any word a record holds, so it matches nothing; the source would refuse the question. */
+const MAX_SEARCH = 100
+const MAX_FILTER = 400
+
+const pagedSource = (options: AdminServerOptions, resource: RecordList) => {
+  const source = options.sources?.[resource]
+  return typeof source === 'object' ? { resource: resource as PagedList, source: source as PagedSource<unknown> } : undefined
+}
+
+/** What to ask the source, after refusing what the caller may not ask and what the source cannot answer. */
+function pageQuestion(resource: PagedList, query: Query, permissions: readonly Permission[]): { ask: PageAsk; sortable: string } {
+  const schema = ROWS[resource].schema
+  let filters: Record<string, string> = Object.fromEntries(Object.entries(query.filters ?? {}).filter(([, value]) => value !== ''))
+  for (const key of Object.keys(filters)) {
+    const needs = Object.hasOwn(schema, key) ? schema[key]!.needs : undefined
+    if (needs && !permissions.includes(needs)) throw new ApiError('forbidden')
+    if (!(PAGED[resource].filters as readonly string[]).includes(key)) throw new ApiError('not_provided')
+  }
+  const { from, to, timeField = 'createdAt', cursor } = query
+  if ((from !== undefined || to !== undefined) && !(PAGED[resource].times as readonly string[]).includes(timeField))
+    throw new ApiError('not_provided')
+  if (cursor !== undefined && !CURSOR.test(cursor)) throw new ApiError('invalid')
+
+  // The queue of requests needing action is the one other order the source keeps.
+  const chosen = filters.status?.split(',')
+  const queue = resource === 'requests' && query.sort === 'attentionSince' && !!chosen && chosen.every((s) => ATTENTION.includes(s as RequestStatus))
+  const sortable = queue ? 'attentionSince' : 'createdAt'
+
+  // No word a record holds has a digit, so one with a digit matches nothing: it is not sent, being likely a phone number.
+  let q = query.q?.trim() || undefined
+  if ([q ?? '', ...Object.values(filters)].some((value) => /\p{Nd}/u.test(value)) ||
+    (q?.length ?? 0) > MAX_SEARCH || Object.values(filters).some((value) => value.length > MAX_FILTER)) {
+    filters = { id: '-' }
+    q = undefined
+  } else if (q && resource === 'requests' && WHOLE_ID.users.test(q) && !filters.userId && permissions.includes('users.view')) {
+    filters.userId = q
+    q = undefined
+  } else if (q && WHOLE_ID[resource].test(q) && !filters.id) {
+    filters.id = q
+    q = undefined
+  }
+  return {
+    sortable,
+    ask: {
+      filters, order: queue ? 'attention' : 'created', dir: query.sort === sortable ? (query.dir ?? 'desc') : 'desc',
+      limit: Math.min(Math.max(Math.floor(query.pageSize ?? 25), 1), MAX_PAGE),
+      ...(q && { q }), ...(from !== undefined && { from }), ...(to !== undefined && { to }),
+      ...((from !== undefined || to !== undefined) && { timeField: timeField as PageAsk['timeField'] }),
+      ...(cursor && { cursor }),
+    },
+  }
+}
+
+const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
+const words = (value: unknown) => Array.isArray(value) && value.every((v) => typeof v === 'string')
+
+/** One page, checked as strictly as a whole list: anything off the contract rejects it all. */
+async function readPage(options: AdminServerOptions, resource: PagedList, source: PagedSource<unknown>, permissions: readonly Permission[], ask: PageAsk) {
+  try {
+    const data: SourcePage<unknown> = await within(() => source.page(ask), options.sourceTimeoutMs)
+    const { rows, asOf, since, next, prev, total, counts, fields, dated } = data ?? {}
+    if (
+      !Array.isArray(rows) || rows.length > ask.limit || !Number.isFinite(asOf) || !Number.isFinite(since) ||
+      ![next, prev].every((c) => c === undefined || (typeof c === 'string' && CURSOR.test(c))) ||
+      !(total === undefined || whole(total)) || !words(fields) || !words(dated) ||
+      !(counts === undefined || (typeof counts === 'object' && counts !== null &&
+        Object.entries(counts).every(([status, n]) => (REQUEST_STATUSES as readonly string[]).includes(status) && whole(n))))
+    ) bad()
+    // Cursors and lookups are by derived id: a record under another id would be listed and never found again.
+    if (!rows.every((row) => WHOLE_ID[resource].test((row as { id?: string } | null)?.id ?? ''))) bad()
+    return { rows: publishRows(resource, rows, permissions), asOf, since, partial: isPartial(data as SourceData<unknown>), next, prev, total, counts, fields, dated }
+  } catch (error) {
+    if (isNotConnected(error)) throw error
+    options.onError?.(error)
+    throw new ApiError('unavailable')
+  }
+}
+
+async function listPage(
+  options: AdminServerOptions, permissions: readonly Permission[], resource: PagedList, source: PagedSource<unknown>, query: Query,
+): Promise<Page<object>> {
+  const { ask, sortable } = pageQuestion(resource, query, permissions)
+  const data = await readPage(options, resource, source, permissions, ask)
+  const schema = ROWS[resource].schema
+  const given = data.fields.filter((key) => Object.hasOwn(schema, key) && (!schema[key]!.needs || permissions.includes(schema[key]!.needs!)))
+  const fields = [...given, ...Object.entries(DERIVED[resource]).flatMap(([key, from]) => (given.includes(from) ? [key] : []))]
+  // As for a whole list: an empty answer to a question the records cannot answer would read as "none".
+  for (const [key, value] of Object.entries(query.filters ?? {}))
+    if (value && key !== 'id' && fields.length && !fields.includes(key)) throw new ApiError('not_provided')
+  if (ask.timeField && !data.dated.includes(ask.timeField)) throw new ApiError('not_provided')
+  const { asOf, since, partial, next, prev, total, counts } = data
+  return {
+    rows: data.rows.map((row) => derive(resource, row as Record<string, unknown>)),
+    page: 1, pageSize: ask.limit, asOf, since, fields, cursors: { next, prev }, sortable: [sortable],
+    ...(total !== undefined && { total }),
+    ...(resource === 'requests' && !partial && counts && { counts }),
+    ...(partial && { partial }),
+  }
+}
+
 export async function listRecords(
   options: AdminServerOptions, permissions: readonly Permission[], resource: RecordList, body: Record<string, unknown>,
 ): Promise<Page<object>> {
   const query = readQuery(body)
+  const paged = pagedSource(options, resource)
+  if (paged) return listPage(options, permissions, paged.resource, paged.source, query)
   const { rows, asOf, since, partial } = await read(options, resource, permissions)
   const shown = rows.map((row) => derive(resource, row as Record<string, unknown>))
   answerable(resource, shown, query, permissions)
@@ -180,7 +290,12 @@ const EXTRAS: { [K in keyof Required<RequestExtras>]: Record<string, Field> } = 
 }
 
 export async function requestView(options: AdminServerOptions, permissions: readonly Permission[], requestId: string): Promise<RequestView> {
-  const { rows } = await read(options, 'requests', permissions)
+  const paged = pagedSource(options, 'requests')
+  // Such a source knows records by derived ids only: anything else in the address is not sent to it.
+  if (paged && !WHOLE_ID.requests.test(requestId)) throw new ApiError('not_found')
+  const { rows } = paged
+    ? await readPage(options, paged.resource, paged.source, permissions, { filters: { id: requestId }, order: 'created', dir: 'desc', limit: 1 })
+    : await read(options, 'requests', permissions)
   const row = rows.find((r) => r.id === requestId) as RequestRow | undefined
   if (!row) throw new ApiError('not_found')
   const source = options.sources?.requestDetail

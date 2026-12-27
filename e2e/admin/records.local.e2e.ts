@@ -57,6 +57,70 @@ test('the lists open from the overview, page on the server and show identity mas
   expect(errors).toEqual([])
 })
 
+/** The index names a request by 24 letters; this is how the local server numbers its invented ones. */
+const derived = (prefix: string, n: number) => prefix + [...n.toString(16).padStart(24, '0')].map((c) => 'abcdefghijklmnop'[parseInt(c, 16)]).join('')
+
+test('a source read a page at a time is followed by its cursors, not by page numbers', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await sources(page, { requests: 'paged', users: 'paged' })
+  await signIn(page, 'paged')
+  const next = page.getByRole('button', { name: 'التالي' })
+  const previous = page.getByRole('button', { name: 'السابق' })
+  await page.goto('/admin/#/requests')
+  await expect(rows(page)).toHaveCount(25)
+  await expect(total(page)).toContainText('60')
+  await expect(page.locator('.stage').first()).toContainText('60')
+  await expect(previous).toBeDisabled()
+  // Only the column the source keeps an order by can be sorted.
+  await expect(page.getByRole('columnheader').getByRole('button')).toHaveText([/أُنشئ/])
+  const first = await rows(page).first().textContent()
+  await next.click()
+  await expect(page).toHaveURL(/cursor=/)
+  await next.click()
+  await expect(rows(page)).toHaveCount(10)
+  await expect(next).toBeDisabled()
+  await previous.click()
+  await expect(rows(page)).toHaveCount(25)
+  await previous.click()
+  await expect(rows(page).first()).toHaveText(first!)
+  // A filter starts again from the first page.
+  await next.click()
+  await expect(page).toHaveURL(/cursor=/)
+  await page.getByLabel('الحالة', { exact: true }).selectOption('stuck')
+  await expect(rows(page)).toHaveCount(6)
+  await expect(page).not.toHaveURL(/cursor=/)
+  // Where counting would mean reading everything, what is shown is counted and no total is claimed.
+  await page.goto(`/admin/#/requests?city=${encodeURIComponent('الرياض')}`)
+  await expect(rows(page)).toHaveCount(25)
+  await expect(total(page)).toHaveText('25 معروضة، وهناك غيرها')
+  // An order the source cannot give is said, not pretended.
+  await page.goto('/admin/#/requests?sort=firstResponseMs')
+  await expect(page.getByTestId('unsorted')).toBeVisible()
+  await expect(rows(page)).toHaveCount(25)
+
+  await page.goto('/admin/#/urgent')
+  await expect(rows(page)).toHaveCount(6)
+  await expect(total(page)).toContainText('6')
+  await page.goto(`/admin/#/search?q=${encodeURIComponent('الرياض')}`)
+  await expect(page.locator('.content')).toContainText('(5+)')
+  await page.goto(`/admin/#/users/${derived('us_', 1)}`)
+  await expect(rows(page)).toHaveCount(10)
+  await next.click()
+  await expect(rows(page)).toHaveCount(10)
+  await expect(previous).toBeEnabled()
+
+  // Before the producer promises completeness, a stage has no count rather than a zero.
+  await sources(page, { requests: 'unpromised' })
+  await page.goto('/admin/#/requests')
+  await expect(page.getByTestId('partial')).toBeVisible()
+  await expect(page.locator('.stage b').first()).toHaveText('—')
+  await expect(page.locator('.stage b').last()).toHaveText('—')
+  await page.setViewportSize({ width: 412, height: 915 })
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
+  expect(errors).toEqual([])
+})
+
 test('a request shows what its source holds and says what it does not', async ({ page }) => {
   await signIn(page, 'detail')
   await page.goto('/admin/#/requests/R-2')

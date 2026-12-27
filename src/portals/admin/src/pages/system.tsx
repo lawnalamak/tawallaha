@@ -72,9 +72,9 @@ export function SearchPage() {
       {(found) => (
         <>
           {skipped.length > 0 && <p className="muted small">{L('لم يُبحث في', 'Not searched')}: {skipped.map((g) => `${g.title} (${why(g.off!)})`).join('، ')}</p>}
-          {found.every((g) => g.page.total === 0) && <div className="empty">{L('لا نتائج', 'No results')}</div>}
-          {found.filter((g) => g.page.total > 0).map((g) => (
-            <Card key={g.resource} title={`${g.title} (${num(g.page.total)})`} aside={<a href={href(g.path, { q })}>{L('عرض الكل', 'See all')}</a>}>
+          {found.every((g) => !g.page.rows.length && !g.page.cursors?.next) && <div className="empty">{L('لا نتائج', 'No results')}</div>}
+          {found.filter((g) => g.page.rows.length || g.page.cursors?.next).map((g) => (
+            <Card key={g.resource} title={`${g.title} (${g.page.total === undefined ? `${num(g.page.rows.length)}+` : num(g.page.total)})`} aside={<a href={href(g.path, { q })}>{L('عرض الكل', 'See all')}</a>}>
               <ul className="plain">
                 {g.page.rows.map((row) => (
                   <li key={row.id}><a href={`#${g.path}/${row.id}`}>{row.id}</a> <span className="muted">{'cause' in row ? row.cause : 'name' in row ? row.name : 'need' in row ? row.need : ''}</span></li>

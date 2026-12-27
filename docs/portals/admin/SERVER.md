@@ -45,7 +45,7 @@ await createOwnerInvite({ store, invites, origin }, { name, email })
 | `/alerts` `/system`، باقي `/list/*`، `/users/:id/reveal`، `/ai/playground`، باقي الإجراءات | جلسة ثم صلاحية ثم `404 not_found` |
 
 ## القوائم وتفاصيل الطلب
-الصلاحية لكل مورد ثم المصدر. الرد: `rows` `total` `page` `pageSize` `asOf` `since` `fields`، و`counts` للطلبات. أخطاؤه: `503 not_connected` بلا مصدر، `503 unavailable` لمصدر متعثر أو معيب، `422 not_provided` لفلتر على حقل لا يوفره المصدر، `403` لفلتر على حقل لا يراه الدور. `/session` يعيد `unavailable` بالشاشات غير المتاحة كي تغلقها اللوحة. العقد كاملًا في `READ_BINDING.md`.
+الصلاحية لكل مورد ثم المصدر. الرد: `rows` `total` `page` `pageSize` `asOf` `since` `fields`، و`counts` للطلبات. الطلبات والأفراد تُقرأ صفحة من المصدر: `cursor` في السؤال، و`cursors` و`sortable` في الرد، و`total` قد يُترك. أخطاؤه: `503 not_connected` بلا مصدر، `503 unavailable` لمصدر متعثر أو معيب، `422 not_provided` لفلتر على حقل لا يوفره المصدر، `403` لفلتر على حقل لا يراه الدور. `/session` يعيد `unavailable` بالشاشات غير المتاحة كي تغلقها اللوحة. العقد كاملًا في `READ_BINDING.md`.
 
 ## `GET /snapshot` ومصادر الرئيسية
 يتطلب `dashboard.view`. **الرد أرقام وتواريخ ورموز معروفة فقط**: لا صفوف ولا معرّفات ولا مدن ولا نص حر. الحساب كله على الخادم بتعريفات `shared/contracts/admin/overview.ts`، وهي نفسها في العرض التجريبي.
@@ -59,8 +59,8 @@ GET /api/admin/snapshot?preset=custom&from=2026-12-01&to=2026-12-27
 المضيف يمرر دالة لكل مصدر يملكه، وكلها اختيارية:
 ```ts
 sources: {
-  requests: async () => ({ rows, asOf, since }), // RequestRow[]
-  users, partners, aiCalls, costs,               // الشكل نفسه
+  requests, users,                               // مصدر يُقرأ صفحة: page وfigures (READ_BINDING.md، ١-ج)، أو دالة تعيد الكل
+  partners, aiCalls, costs,                      // async () => ({ rows, asOf, since })
   requestDetail: async (id) => ({ ... }),        // لشاشة الطلب فقط
 },
 sourceTimeoutMs: 5000,

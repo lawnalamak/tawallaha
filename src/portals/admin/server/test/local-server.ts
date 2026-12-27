@@ -10,14 +10,18 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import type { Role } from '../../../../../shared/contracts/admin/index.js'
+import { bindingSources } from '../binding.js'
 import { createAdminHandler } from '../handler.js'
 import host from '../host.js'
 import { createOwnerInvite } from '../invites.js'
 import { ApiError } from '../../../../../shared/contracts/admin/index.js'
 import { createMemoryStore } from '../memory-store.js'
+import { recordIndex } from '../record-index.js'
 import type { AdminServerOptions, OverviewSources } from '../ports.js'
 import { createNodeVerifier } from '../verifier.js'
 import { fakeSources } from './fake-data.js'
+import { letters } from './index-harness.js'
+import { memoryIndex } from './memory-index.js'
 
 const PORT = 4175
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -31,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -61,6 +65,29 @@ const many: OverviewSources = {
 }
 /** A source that can read only some of its records, as the partner directory does. */
 const partial: OverviewSources = { partners: async () => ({ ...(await good.partners!()), partial: true }) }
+/** The real summary index behind the real binding code: two lists that are read a page at a time. */
+async function summaryIndex(promised: boolean): Promise<OverviewSources> {
+  const index = recordIndex(memoryIndex().storage)
+  const version = Date.now() - 60_000
+  const at = (i: number) => version - 60_000 + i * 10
+  const events = [
+    ...Array.from({ length: 60 }, (_, i) => ({
+      type: 'upsert', resource: 'requests', version,
+      record: {
+        id: `rq_${letters(i)}`, userId: `us_${letters(i % 3)}`, createdAt: at(i), city: 'الرياض', priority: 'normal',
+        ...(i % 10 ? { status: 'new' } : { status: 'stuck', attentionSince: at(i) }),
+      },
+    })),
+    ...[0, 1, 2].map((i) => ({ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(i)}`, createdAt: at(i) } })),
+    ...(promised ? ['requests', 'users'].map((resource) => ({ type: 'coverage', resource, version, complete: true, since: 0 })) : []),
+  ]
+  const fed = await index.events(new Request('https://index/v1/events', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }),
+  }))
+  if (!fed.ok) throw new Error('the fixture index refused its events')
+  return bindingSources({ fetch: (request) => index.read(request) }, 'requests,users')
+}
+const indexed = { paged: await summaryIndex(true), unpromised: await summaryIndex(false) }
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
@@ -108,6 +135,7 @@ async function control(path: string, body: Record<string, string>) {
     sources = { ...good }
     for (const [name, mode] of Object.entries(body) as [keyof OverviewSources, string][]) {
       if (mode === 'absent') delete sources[name]
+      else if (mode === 'paged' || mode === 'unpromised') sources[name] = indexed[mode][name] as never
       else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name] ?? broken)) as never
     }
   }

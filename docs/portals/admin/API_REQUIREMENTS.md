@@ -74,7 +74,7 @@
 | الطريقة والمسار | الإرجاع | ملاحظات |
 |---|---|---|
 | `GET /roles` | مصفوفة الأدوار | |
-| `POST /list/:resource` | `Page<T>` | الجسم `Query`؛ الحد 200 للصفحة؛ الموارد في `RESOURCE_PERMISSION` |
+| `POST /list/:resource` | `Page<T>` | الجسم `Query` (ومنه `cursor`)؛ الحد 200 للصفحة؛ `total` قد يغيب مع `cursors`؛ الموارد في `RESOURCE_PERMISSION` |
 | مصادر القراءة | `Sources` | الحقول ومصدر كل حقل في `READ_BINDING.md` (TA-ADMIN-09) |
 | `GET /snapshot?preset&from&to` | `Overview` | أعداد مجمعة على الخادم، دون صفوف أو معرّفات أو نص (`SERVER.md`) |
 | `GET /requests/:id` | `RequestDetail` | مقنّع |

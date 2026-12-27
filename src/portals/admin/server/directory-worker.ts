@@ -47,9 +47,13 @@ export class AdminIndex {
     this.index = recordIndex(state.storage)
   }
   fetch(request: Request) {
-    return request.method === 'POST' ? this.index.events(request) : this.index.read(request)
+    return new URL(request.url).pathname === EVENTS ? this.index.events(request) : this.index.read(request)
   }
 }
+
+const EVENTS = '/v1/events'
+/** The questions a reader may ask the index, each a POST whose body is the question. */
+const QUESTIONS = /^\/v1\/(requests|users)\/(query|figures)$/
 
 const none = () => new Response(null, { status: 404 })
 
@@ -63,16 +67,15 @@ async function indexed(env: Env, request: Request) {
 
 export class AdminRead extends WorkerEntrypoint<Env> {
   fetch(request: Request) {
-    const path = new URL(request.url).pathname
-    // Nothing but a GET goes on to the index, so this door cannot write to it.
-    if (request.method === 'GET' && (path === '/v1/requests' || path === '/v1/users')) return indexed(this.env, request)
+    // Only a question goes on to the index, never the events' path, so this door cannot write to it.
+    if (request.method === 'POST' && QUESTIONS.test(new URL(request.url).pathname)) return indexed(this.env, request)
     return reader.fetch(request, this.env)
   }
 }
 
 export class AdminEvents extends WorkerEntrypoint<Env> {
   async fetch(request: Request) {
-    return request.method === 'POST' ? indexed(this.env, request) : none()
+    return request.method === 'POST' && new URL(request.url).pathname === EVENTS ? indexed(this.env, request) : none()
   }
 }
 

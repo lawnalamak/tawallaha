@@ -4,12 +4,15 @@
  *
  * Events may arrive late, twice or out of order. Each carries a whole summary and a version, so the newest wins
  * and older ones change nothing. A deletion is remembered for good, so nothing late brings a record back.
+ * A record is read a page at a time (record-pages.ts); no reading loads them all.
  *
  * Unlike records.ts, which drops what it does not know, this refuses it: what is not accepted is never stored.
  */
 import {
   COVERAGE_LASTS_MS, MAX_EVENTS, REQUEST_STATUSES, type EventOutcome, type IndexResource,
 } from '../../../../shared/contracts/admin/index.js'
+import { figures, windowsAsked } from './record-figures.js'
+import { page, personChanged, question, reindex, type Stored, type Summary } from './record-pages.js'
 
 /** The part of Durable Object storage used here. `transaction` is all or nothing. */
 export interface IndexStorage {
@@ -18,7 +21,9 @@ export interface IndexStorage {
 export interface IndexTx {
   get<T>(key: string): Promise<T | undefined>
   put<T>(key: string, value: T): Promise<void>
-  list<T>(options: { prefix: string }): Promise<Map<string, T>>
+  delete(key: string): Promise<boolean>
+  /** In key order (backwards when `reverse`), from `start` (included) to `end` (not). */
+  list<T>(options: { prefix: string; start?: string; end?: string; reverse?: boolean; limit?: number }): Promise<Map<string, T>>
 }
 
 /** A clock a little ahead is normal. Much further, and one bad version would outrank every later event. */
@@ -26,8 +31,6 @@ const CLOCK_SKEW_MS = 5 * 60_000
 /** 2020: anything lower is not a time in milliseconds. */
 const EARLIEST = Date.UTC(2020, 0, 1)
 const MAX_BODY = 64 * 1024
-/** More rows than this would outgrow what the console accepts in one answer (binding.ts), and fail whole. */
-export const MAX_ROWS = 5_000
 
 type Check = (value: unknown, now: number) => boolean
 const count = (max: number): Check => (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max
@@ -62,9 +65,6 @@ const RESOURCES = {
   },
 } as const
 
-type Summary = Record<string, unknown> & { id: string }
-/** A record as stored. Without `row` it is the memory of a deletion. */
-interface Stored { version: number; row?: Summary }
 interface Coverage { version: number; complete: boolean; since: number }
 type Change =
   | { type: 'upsert'; resource: IndexResource; version: number; row: Summary }
@@ -74,17 +74,16 @@ type Change =
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const only = (value: object, ...keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
 
-/** The record with its fields in the contract's order, so that equal content compares equal. */
+/** Fields in the contract's order, so that equal content compares equal. */
+const ordered = (record: Record<string, unknown>, resource: IndexResource) =>
+  Object.fromEntries(Object.keys(RESOURCES[resource].fields).filter((key) => key in record).map((key) => [key, record[key]])) as Summary
+
+/** The record, if every field it has is one of the contract's and reads as it should. */
 function summary(record: unknown, resource: IndexResource, now: number): Summary | undefined {
   const { fields, needed } = RESOURCES[resource]
   if (!isObject(record) || !only(record, ...Object.keys(fields)) || !needed.every((key) => key in record)) return
-  const out: Record<string, unknown> = {}
-  for (const [key, check] of Object.entries(fields)) {
-    if (!(key in record)) continue
-    if (!check(record[key], now)) return
-    out[key] = record[key]
-  }
-  return out as Summary
+  if (!Object.entries(fields).every(([key, check]) => !(key in record) || check(record[key], now))) return
+  return ordered(record, resource)
 }
 
 /** The event if it is exactly one of the contract's, or nothing. */
@@ -116,29 +115,38 @@ async function apply(tx: IndexTx, next: Change): Promise<EventOutcome> {
     await tx.put(key, claim)
     return 'applied'
   }
+  const { resource } = next
   const id = next.type === 'upsert' ? next.row.id : next.id
-  const key = RESOURCES[next.resource].prefix + id
+  const key = RESOURCES[resource].prefix + id
   const held = await tx.get<Stored>(key)
+  const deleted = !!held && !held.row
   // A request id is one request's alone, so its deletion is final. A person may come back after theirs.
-  const final = next.resource === 'requests'
+  const final = resource === 'requests'
   if (next.type === 'delete') {
-    if (held && !held.row && next.version <= held.version) return 'duplicate'
+    if (deleted && next.version <= held.version) return 'duplicate'
     if (held && !final && next.version < held.version) return 'stale'
     await tx.put<Stored>(key, { version: Math.max(next.version, held?.version ?? 0) })
-    return held && !held.row ? 'duplicate' : 'applied'
+    if (held?.row) await reindex(tx, resource, held.row, undefined)
+    if (resource === 'users') await personChanged(tx, id, deleted, true)
+    return deleted ? 'duplicate' : 'applied'
   }
-  if (held && !held.row && (final || next.version <= held.version)) return 'gone'
+  if (deleted && (final || next.version <= held.version)) return 'gone'
   if (held && next.version < held.version) return 'stale'
-  if (held && next.version === held.version) return same(held.row, next.row) ? 'duplicate' : 'conflict'
-  await tx.put<Stored>(key, { version: next.version, row: next.row })
+  // The first creation time stands: it is the record's place in the list, and must not move under a reader.
+  const born = held?.row?.createdAt
+  const row = born === undefined ? next.row : ordered({ ...next.row, createdAt: born }, resource)
+  if (held && next.version === held.version) return same(held.row, row) ? 'duplicate' : 'conflict'
+  await tx.put<Stored>(key, { version: next.version, row })
+  await reindex(tx, resource, held?.row, row)
+  if (resource === 'users') await personChanged(tx, id, deleted, false)
   return 'applied'
 }
 
 const reply = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 
-/** The batch, or nothing when it cannot be read as one. */
-async function batch(request: Request): Promise<unknown[] | undefined> {
+/** The body as JSON, or nothing when it is too large or not JSON. */
+async function json(request: Request): Promise<unknown> {
   const chunks: Uint8Array[] = []
   let size = 0
   const reader = request.body?.getReader()
@@ -155,29 +163,40 @@ async function batch(request: Request): Promise<unknown[] | undefined> {
   const all = new Uint8Array(size)
   chunks.reduce((at, chunk) => (all.set(chunk, at), at + chunk.byteLength), 0)
   try {
-    const events = (JSON.parse(new TextDecoder().decode(all)) as { events?: unknown }).events
-    if (Array.isArray(events) && events.length && events.length <= MAX_EVENTS) return events
+    return JSON.parse(new TextDecoder().decode(all))
   } catch {
     return
   }
 }
 
-async function listing(tx: IndexTx, resource: IndexResource, now: number): Promise<Response> {
+/** The batch, or nothing when it cannot be read as one. */
+async function batch(request: Request): Promise<unknown[] | undefined> {
+  const body = await json(request)
+  const events = isObject(body) ? body.events : undefined
+  if (Array.isArray(events) && events.length && events.length <= MAX_EVENTS) return events
+}
+
+/** What is known of a resource's records as a whole, or nothing while no producer has spoken. */
+async function source(tx: IndexTx, resource: IndexResource, now: number) {
   const heard = await tx.get<number>(`heard/${resource}`)
-  // No producer yet: an empty list here would read as "none", so it is "not connected".
-  if (heard === undefined) return reply(501, {})
-  const live = async (of: IndexResource) => [...(await tx.list<Stored>({ prefix: RESOURCES[of].prefix })).values()]
-  let rows = (await live(resource)).flatMap((stored) => (stored.row ? [stored.row] : []))
-  if (resource === 'requests') {
-    const deleted = new Set([...(await tx.list<Stored>({ prefix: RESOURCES.users.prefix }))]
-      .filter(([, stored]) => !stored.row).map(([key]) => key.slice(RESOURCES.users.prefix.length)))
-    rows = rows.map(({ userId: person, ...row }) => (person && !deleted.has(person as string) ? { ...row, userId: person } : row) as Summary)
-  }
-  const cut = rows.length > MAX_ROWS
-  if (cut) rows = rows.sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0)).slice(0, MAX_ROWS)
+  if (heard === undefined) return
   const claim = await tx.get<Coverage>(`coverage/${resource}`)
-  const complete = !cut && claim?.complete === true && now - claim.version <= COVERAGE_LASTS_MS
-  return reply(200, { rows, asOf: heard, ...(complete ? { since: claim.since } : { since: heard, partial: true }) })
+  const complete = claim?.complete === true && now - claim.version <= COVERAGE_LASTS_MS
+  return { asOf: heard, ...(complete ? { since: claim.since } : { since: heard, partial: true }) }
+}
+
+type Whole = { asOf: number; since: number; partial?: boolean }
+/** What answers the question, or nothing when it is not one of the contract's. */
+function list(resource: IndexResource, body: unknown) {
+  const ask = question(body)
+  // Only requests wait for action.
+  if (!ask || (resource === 'users' && ask.order === 'attention')) return
+  return (tx: IndexTx, whole: Whole): Promise<object> => page(tx, resource, ask, whole)
+}
+function numbers(resource: IndexResource, body: unknown) {
+  const windows = windowsAsked(body)
+  if (!windows) return
+  return async (tx: IndexTx, whole: Whole): Promise<object> => ({ ...whole, tally: await figures(tx, resource, windows) })
 }
 
 export function recordIndex(storage: IndexStorage, now: () => number = Date.now) {
@@ -207,12 +226,20 @@ export function recordIndex(storage: IndexStorage, now: () => number = Date.now)
         return reply(503, {})
       }
     },
-    /** The console's door. */
+    /** The console's door. It only reads: the question comes by POST, so that it stays out of the address. */
     async read(request: Request): Promise<Response> {
-      const resource = new URL(request.url).pathname.replace(/^\/v1\//, '')
-      if (request.method !== 'GET' || (resource !== 'requests' && resource !== 'users')) return reply(404, {})
+      const [, resource, kind] = /^\/v1\/(requests|users)\/(query|figures)$/.exec(new URL(request.url).pathname) ?? []
+      if (request.method !== 'POST' || !resource) return reply(404, {})
+      const from = resource as IndexResource
       try {
-        return await storage.transaction((tx) => listing(tx, resource, now()))
+        const body = await json(request)
+        const answer = kind === 'figures' ? numbers(from, body) : list(from, body)
+        if (!answer) return reply(400, {})
+        return await storage.transaction(async (tx) => {
+          const whole = await source(tx, from, now())
+          // No producer yet: an empty list here would read as "none", so it is "not connected".
+          return whole ? reply(200, await answer(tx, whole)) : reply(501, {})
+        })
       } catch {
         return reply(503, {})
       }
