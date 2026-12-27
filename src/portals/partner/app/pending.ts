@@ -4,6 +4,7 @@
  */
 import {
   PartnerError,
+  leftBy,
   requestCommand,
   type ErrorCode,
   type PartnerRequest,
@@ -11,7 +12,8 @@ import {
 } from '../../../../shared/contracts/partner'
 
 export type OfferCommand = Extract<RequestCommand, { type: 'send_offer' | 'revise_offer' }>
-export type PendingOffer = { key: string; command: OfferCommand }
+/** `seen` is the mark of the offer the sender was looking at; a resend carries the same one. */
+export type PendingOffer = { key: string; command: OfferCommand; seen?: string }
 export type PendingOwner = { businessId: string; employeeId: string; requestId: string }
 
 /** Used when storage is full or blocked, for example by large attachments. */
@@ -32,7 +34,10 @@ export function readPending(owner: PendingOwner): PendingOffer | null {
   try {
     const saved = JSON.parse(localStorage.getItem(name(owner)) ?? 'null') as PendingOffer | null
     const command = requestCommand.safeParse(saved?.command)
-    if (saved && command.success) return { key: saved.key, command: command.data as OfferCommand }
+    if (saved && command.success) {
+      const { key, seen } = saved
+      return { key, command: command.data as OfferCommand, ...(seen === undefined ? {} : { seen }) }
+    }
   } catch {
     /* fall through to memory */
   }
@@ -48,15 +53,13 @@ export function clearPending(owner: PendingOwner) {
   }
 }
 
-/** The offer is already on the request. The proposed times are exact enough to identify it. */
+/**
+ * The offer is the one standing on the request. The proposed times are exact enough to identify
+ * it; a record that keeps no times cannot prove which attempt an offer came from, so resend asks it.
+ */
 export function offerArrived(request: Pick<PartnerRequest, 'offers'>, command: OfferCommand) {
-  const sent = command.offer
-  // A record that keeps no times cannot prove which attempt an offer came from: resend asks it.
-  const same = (a: string | null, b: string) => a !== null && Date.parse(a) === Date.parse(b)
-  return request.offers.some(
-    (o) =>
-      o.price === sent.price && same(o.validUntil, sent.validUntil) && same(o.startsAt, sent.startsAt),
-  )
+  const last = request.offers.at(-1)
+  return !!last && last.startsAt !== null && last.validUntil !== null && leftBy(request.offers, command)
 }
 
 /** True when the server may or may not have applied the write, or may still accept it. */

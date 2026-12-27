@@ -1,0 +1,99 @@
+/** TA-17: what a write says about the offer its sender was looking at. */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  leftBy,
+  offerMark,
+  PartnerError,
+  type Offer,
+  type RequestCommand,
+} from '../../../../shared/contracts/partner'
+import { httpGateway } from '../data/http'
+import { offer as input, world } from './helpers'
+
+const offer = (more: Partial<Offer> = {}): Offer => ({
+  id: 'of_1',
+  revision: 1,
+  state: 'active',
+  sentAt: '2027-01-01T10:00:00.000Z',
+  form: 'quick',
+  kind: 'total',
+  price: 200,
+  currency: 'SAR',
+  extras: [],
+  startsAt: '2027-01-02T10:00:00.000Z',
+  durationMinutes: 60,
+  terms: '',
+  warranty: '',
+  validUntil: '2027-01-03T10:00:00.000Z',
+  note: '',
+  attachments: [],
+  ...more,
+})
+
+const send = (more: Partial<Offer> = {}): RequestCommand => {
+  const { id, revision, state, sentAt, ...input } = offer(more)
+  return { type: 'send_offer', offer: input } as RequestCommand
+}
+const withdraw: RequestCommand = { type: 'withdraw_offer', reason: 'x' }
+
+test('the mark changes with the price, the state and each new revision, and fits a header', () => {
+  const mark = offerMark([offer()])
+  assert.equal(offerMark([offer()]), mark)
+  assert.notEqual(offerMark([offer({ price: 180 })]), mark)
+  assert.notEqual(offerMark([offer({ state: 'withdrawn' })]), mark)
+  assert.notEqual(offerMark([offer({ sentAt: '2027-01-01T11:00:00.000Z' })]), mark)
+  assert.notEqual(offerMark([]), mark)
+  // Only the latest offer counts, and a record with words for a time still makes a legal header.
+  assert.equal(offerMark([offer({ price: 90, state: 'superseded' }), offer()]), mark)
+  new Headers({ x: offerMark([offer({ startsAt: null, slot: 'غدًا صباحًا' })]) })
+})
+
+test('leftBy: the latest offer is what this write would have left behind', () => {
+  assert.equal(leftBy([offer()], send()), true)
+  assert.equal(leftBy([offer()], send({ price: 180 })), false)
+  assert.equal(leftBy([offer({ state: 'withdrawn' })], send()), false)
+  assert.equal(leftBy([], send()), false)
+  // A record that keeps no times: the price is what it can show.
+  assert.equal(leftBy([offer({ startsAt: null, validUntil: null })], send()), true)
+  assert.equal(leftBy([offer({ state: 'withdrawn' })], withdraw), true)
+  assert.equal(leftBy([offer()], withdraw), false)
+})
+
+test('the simulator refuses a write over an offer the sender has not seen', async () => {
+  const { sim, clock } = world()
+  await sim.signIn('biz_a')
+  const id = sim.simulate('new_request')!
+  const at = (price: number) => input(clock.now, price)
+  const first = await sim.command(id, { type: 'send_offer', offer: at(200) }, 'a')
+  const old = offerMark(first.offers)
+  const down = { type: 'revise_offer', offer: at(180) } as const
+  await sim.command(id, down, 'b', old)
+
+  const changed = (e: unknown) =>
+    e instanceof PartnerError && e.code === 'conflict' && e.message === 'offer_changed'
+  await assert.rejects(sim.command(id, { type: 'revise_offer', offer: at(190) }, 'c', old), changed)
+  await assert.rejects(sim.command(id, { type: 'withdraw_offer', reason: 'x' }, 'd', old), changed)
+  // A resend of a write already applied is answered from the record.
+  assert.equal((await sim.command(id, down, 'b', old)).offers.at(-1)!.price, 180)
+})
+
+test('the live gateway sends the mark as a header and rereads after a refusal', async () => {
+  const sent: (Record<string, string> | undefined)[] = []
+  const live = httpGateway('', (async (_url: string, init: RequestInit) => {
+    sent.push(init.headers as Record<string, string>)
+    return Response.json({ error: 'offer_changed' }, { status: 409 })
+  }) as typeof fetch)
+  let reread = 0
+  const stop = live.subscribe(() => void reread++)
+  const withdraw = { type: 'withdraw_offer', reason: 'x' } as const
+  for (const seen of ['mark', undefined])
+    await assert.rejects(
+      live.command('r1', withdraw, 'k', seen),
+      (e: unknown) => e instanceof PartnerError && e.message === 'offer_changed',
+    )
+  stop()
+  assert.equal(sent[0]!['X-Partner-Offer-Seen'], 'mark')
+  assert.equal('X-Partner-Offer-Seen' in sent[1]!, false)
+  assert.equal(reread, 2)
+})

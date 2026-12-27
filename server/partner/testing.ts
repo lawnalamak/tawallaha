@@ -2,6 +2,7 @@
 import {
   identityKey,
   IDENTITY_HEADER,
+  OFFER_SEEN_HEADER,
   PartnerError,
   type PartnerRequest,
   type Session,
@@ -193,6 +194,8 @@ export type FakeServer = ReturnType<typeof fakeServer>
 type Call = {
   body?: unknown
   key?: string
+  /** The mark of the offer on the sender's screen, when one is sent. */
+  seen?: string
   /** Undefined sends the identity of the session this client last read; null sends none. */
   identity?: string | null
   origin?: string | null
@@ -227,6 +230,7 @@ export function browser(server: FakeServer, address?: string) {
       const identity = options.identity === undefined ? self.identity : options.identity
       if (identity) headers.set(IDENTITY_HEADER, identity)
       if (options.key) headers.set('Idempotency-Key', options.key)
+      if (options.seen !== undefined) headers.set(OFFER_SEEN_HEADER, options.seen)
       const response = await server.api.handle(
         new Request(`${ORIGIN}/partner/v1${path}`, {
           method,

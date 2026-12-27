@@ -65,9 +65,16 @@ export async function localServer() {
     res.end(value === undefined ? undefined : JSON.stringify(value))
   }
 
-  function route(method: string, path: string, query: URLSearchParams, body: any, key: string): unknown {
+  function route(
+    method: string,
+    path: string,
+    query: URLSearchParams,
+    body: any,
+    key: string,
+    seen?: string,
+  ): unknown {
     const [, id, commands] = /^\/requests\/([^/]+)(\/commands)?$/.exec(path) ?? []
-    if (id && commands) return sim.command(decodeURIComponent(id), body, key)
+    if (id && commands) return sim.command(decodeURIComponent(id), body, key, seen)
     if (id) return sim.get(decodeURIComponent(id))
     switch (`${method} ${path}`) {
       case 'GET /session':
@@ -144,6 +151,7 @@ export async function localServer() {
           url.searchParams,
           text ? JSON.parse(text) : undefined,
           String(req.headers['idempotency-key'] ?? ''),
+          req.headers['x-partner-offer-seen'] as string | undefined,
         ),
       )
       // A new session gets a new cookie.

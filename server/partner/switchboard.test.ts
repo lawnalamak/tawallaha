@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { workspace, type PartnerRequest } from '../../shared/contracts/partner'
+import { offerMark, workspace, type PartnerRequest } from '../../shared/contracts/partner'
 import { switchboardSource } from './switchboard'
 import { switchboardStandIn } from './switchboard-standin.testing'
 import { browser, fakeServer, ORIGIN, PHONE_A, type FakeServer } from './testing'
@@ -295,4 +295,121 @@ test('an account made before ids were kept gets its id at its next sign-in', asy
   server.clock.ahead += 61_000
   await again.signIn(A)
   assert.equal((await items(again)).length, 1)
+})
+
+/*
+ * TA-17: two tabs of one account. Each write says which offer its tab was showing; the offer on
+ * screen is taken from the portal's own answer, as the browser does.
+ */
+const OFFERED = 'offer_changed'
+
+async function twoTabs() {
+  const { board, server } = setup()
+  const { tab, partnerId } = await emailPartner(server)
+  const id = board.link(partnerId)
+  const look = async () => offerMark((await tab.get(`/requests/${id}`)).body.offers)
+  const write = (command: object, key: string, seen: string) =>
+    tab.post(`/requests/${id}/commands`, command, { key, seen })
+  const standing = () => {
+    const o = board.offerOf(id)
+    return o && { price: o.price, withdrawn: o.withdrawn }
+  }
+  return { board, tab, id, look, write, standing }
+}
+
+/** Both tabs read the same offer of 200. */
+async function bothSee200() {
+  const t = await twoTabs()
+  assert.equal((await t.write(offer(200), 'first', await t.look())).status, 200)
+  return { ...t, old: await t.look() }
+}
+
+test('TA-17: a tab showing a replaced price cannot write over the newer one', async () => {
+  const { board, look, write, standing, old } = await bothSee200()
+  const down = offer(180, 'revise_offer')
+  board.loseReply = true
+  assert.equal((await write(down, 'a1', old)).status, 503)
+  board.loseReply = false
+
+  assert.deepEqual(answer(await write(offer(190, 'revise_offer'), 'b1', old)), [409, OFFERED])
+  assert.deepEqual(standing(), { price: 180, withdrawn: false })
+  assert.equal(board.writes, 2)
+
+  // The first tab's resend is its own write, and is answered with it.
+  const resent = await write(down, 'a1', old)
+  assert.deepEqual([resent.status, resent.body.offers.at(-1).price], [200, 180])
+  assert.equal(board.writes, 2)
+  // Having looked again, the second tab may write.
+  assert.equal((await write(offer(170, 'revise_offer'), 'b2', await look())).status, 200)
+  assert.deepEqual(standing(), { price: 170, withdrawn: false })
+})
+
+test('TA-17: a change that never arrived is not resent over a newer price', async () => {
+  const { board, write, standing, old } = await bothSee200()
+  const down = offer(180, 'revise_offer')
+  board.down = true
+  assert.equal((await write(down, 'a1', old)).status, 503)
+  board.down = false
+  assert.equal((await write(offer(150, 'revise_offer'), 'b1', old)).status, 200)
+
+  assert.deepEqual(answer(await write(down, 'a1', old)), [409, OFFERED])
+  assert.deepEqual(standing(), { price: 150, withdrawn: false })
+})
+
+test('TA-17: a withdrawn offer is not brought back by a tab that still shows it', async () => {
+  const { board, write, standing, old } = await bothSee200()
+  board.loseReply = true
+  assert.equal((await write(withdraw(), 'a1', old)).status, 503)
+  board.loseReply = false
+  const gone = { price: 200, withdrawn: true }
+
+  assert.deepEqual(answer(await write(offer(190, 'revise_offer'), 'b1', old)), [409, OFFERED])
+  assert.deepEqual(answer(await write(offer(190), 'b2', old)), [409, OFFERED])
+  assert.deepEqual(standing(), gone)
+
+  // The first tab learns its withdrawal landed, without a second write.
+  assert.equal((await write(withdraw(), 'a1', old)).status, 200)
+  assert.deepEqual(standing(), gone)
+  assert.equal(board.writes, 2)
+})
+
+test('TA-17: an offer that never arrived is not created after a later one was withdrawn', async () => {
+  const { board, look, write, standing } = await twoTabs()
+  const nothing = await look()
+  const lost = offer(200)
+  board.down = true
+  assert.equal((await write(lost, 'a1', nothing)).status, 503)
+  board.down = false
+  assert.equal((await write(offer(300), 'b1', nothing)).status, 200)
+  assert.equal((await write(withdraw(), 'b2', await look())).status, 200)
+
+  assert.deepEqual(answer(await write(lost, 'a1', nothing)), [409, OFFERED])
+  assert.deepEqual(standing(), { price: 300, withdrawn: true })
+})
+
+test('TA-17: an offer that landed and was then withdrawn is not reported as standing', async () => {
+  const { board, look, write, standing } = await twoTabs()
+  const nothing = await look()
+  const first = offer(200)
+  board.loseReply = true
+  await write(first, 'a1', nothing)
+  board.loseReply = false
+  assert.equal((await write(withdraw(), 'b1', await look())).status, 200)
+
+  assert.deepEqual(answer(await write(first, 'a1', nothing)), [409, OFFERED])
+  assert.deepEqual(standing(), { price: 200, withdrawn: true })
+  assert.equal(board.writes, 2)
+})
+
+test('TA-17: a tab cannot withdraw a price it has not shown', async () => {
+  const { write, standing, old } = await bothSee200()
+  assert.equal((await write(offer(150, 'revise_offer'), 'b1', old)).status, 200)
+  assert.deepEqual(answer(await write(withdraw(), 'a1', old)), [409, OFFERED])
+  assert.deepEqual(standing(), { price: 150, withdrawn: false })
+})
+
+test('TA-17: a write that says nothing about the screen is taken as before', async () => {
+  const { tab, id, standing } = await bothSee200()
+  assert.equal((await send(tab, id, offer(150, 'revise_offer'), 'old-client')).status, 200)
+  assert.deepEqual(standing(), { price: 150, withdrawn: false })
 })

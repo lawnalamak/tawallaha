@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import {
   IDENTITY_HEADER,
+  OFFER_SEEN_HEADER,
   PartnerError,
   ROUTES,
   dashboard,
@@ -60,6 +61,7 @@ function client(
       query,
       body,
       key,
+      seen,
       entry,
       named404,
     }: {
@@ -67,6 +69,7 @@ function client(
       query?: ListQuery
       body?: unknown
       key?: string
+      seen?: string
       entry?: boolean
       /** A 404 means "not found" only when the body says so; otherwise the route is missing. */
       named404?: boolean
@@ -85,6 +88,7 @@ function client(
           Accept: 'application/json',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(key ? { 'Idempotency-Key': key } : {}),
+          ...(seen === undefined ? {} : { [OFFER_SEEN_HEADER]: seen }),
           ...(screen ? { [IDENTITY_HEADER]: screen } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -155,8 +159,15 @@ function client(
     dashboard: () => call(ROUTES.dashboard, dashboard),
     list: (query) => call(ROUTES.list, listResult, { query }),
     get: (id) => call(ROUTES.get, partnerRequest, { id }),
-    command: (id, command: RequestCommand, key) =>
-      noted(call(ROUTES.command, partnerRequest, { id, body: command, key })),
+    async command(id, command: RequestCommand, key, seen) {
+      try {
+        return await noted(call(ROUTES.command, partnerRequest, { id, body: command, key, seen }))
+      } catch (error) {
+        // The screen is behind the record: read it again before anything else is decided.
+        if (error instanceof PartnerError && error.code === 'conflict') changed()
+        throw error
+      }
+    },
     subscribe(listener) {
       listeners.add(listener)
       const timer = setInterval(listener, pollMs)

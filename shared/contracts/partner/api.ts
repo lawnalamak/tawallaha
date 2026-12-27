@@ -131,7 +131,13 @@ export interface PartnerGateway {
   dashboard(): Promise<Dashboard>
   list(query: ListQuery): Promise<ListResult>
   get(requestId: string): Promise<PartnerRequest>
-  command(requestId: string, command: RequestCommand, key: string): Promise<PartnerRequest>
+  /** `seen` is the mark of the offer on screen (offer-seen.ts); a write over a newer one is refused. */
+  command(
+    requestId: string,
+    command: RequestCommand,
+    key: string,
+    seen?: string,
+  ): Promise<PartnerRequest>
   /** Called after any change that may affect what is on screen. Returns an unsubscribe. */
   subscribe(listener: () => void): () => void
   /** The same gateway, naming this identity to the server. Absent when there is no server. */

@@ -1,0 +1,194 @@
+/**
+ * TA-17: one account in two tabs, and a network that drops after the server has saved. The
+ * switchboard is a stand-in.
+ */
+import { expect, type Page } from '@playwright/test'
+import { press, sendOffer } from './helpers'
+import { open, register, test } from './switchboard-fixture'
+import type { ApiServer } from './api-server'
+
+const CHANGED = 'تغيّر العرض منذ عرضناه لك'
+
+/** A request with an offer of 200 standing, open in one tab. */
+async function offered(page: Page, api: ApiServer) {
+  const id = api.board.link(await register(page, api))
+  await open(page, `#/requests/${id}`)
+  await sendOffer(page, '200')
+  return id
+}
+
+async function secondTab(page: Page, api: ApiServer, hash: string) {
+  const tab = await page.context().newPage()
+  await tab.goto(api.url)
+  await expect(tab.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible()
+  await open(tab, hash)
+  return tab
+}
+
+/** The server takes the write and saves it; the answer never reaches the tab. */
+async function loseAnswer(page: Page, type: string) {
+  await page.route('**/commands', async (route) => {
+    if (route.request().postDataJSON().type !== type) return route.fallback()
+    await route.fetch()
+    await route.abort()
+    await page.unroute('**/commands')
+  })
+}
+
+/** The write never leaves the tab. */
+async function loseWrite(page: Page) {
+  await page.route('**/commands', async (route) => {
+    await route.abort()
+    await page.unroute('**/commands')
+  })
+}
+
+/** Keeps a tab showing what it shows now, until released. */
+async function freeze(page: Page) {
+  const block = '**/partner/v1/requests/*'
+  await page.route(block, (route) => route.abort())
+  return () => page.unroute(block)
+}
+
+const refresh = (page: Page) => page.evaluate(() => void dispatchEvent(new Event('online')))
+const notice = (page: Page) => page.locator('.notice').filter({ hasText: CHANGED })
+const toast = (page: Page, text: string) => page.locator('.toast').filter({ hasText: text })
+const review = (page: Page) => page.getByRole('button', { name: 'راجع قبل الإرسال', exact: true })
+
+async function prepare(page: Page, price: string) {
+  await page.getByLabel('السعر', { exact: true }).fill(price)
+  await press(page, 'راجع قبل الإرسال')
+  await expect(page.getByRole('heading', { name: 'هكذا سيصل عرضك للعميل' })).toBeVisible()
+}
+
+test('two tabs change the price and the first answer is lost', async ({ page, api }) => {
+  const id = await offered(page, api)
+  const other = await secondTab(page, api, `#/requests/${id}/offer`)
+  await prepare(other, '190')
+  const release = await freeze(other)
+
+  await press(page, 'عدّل العرض')
+  await prepare(page, '180')
+  await loseAnswer(page, 'revise_offer')
+  await press(page, 'أرسل العرض')
+
+  await release()
+  await press(other, 'أرسل العرض')
+  await expect(notice(other)).toBeVisible()
+  await expect(notice(other)).toContainText(/العرض القائم الآن: .*180/)
+  await expect(review(other)).toBeDisabled()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 180 })
+  expect(api.board.writes).toBe(2)
+
+  // The first tab learns that its own change arrived; nothing is sent again.
+  await refresh(page)
+  await expect(toast(page, 'أُرسل عرضك')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'أعد إرسال العرض نفسه' })).toHaveCount(0)
+
+  // Having looked, the second tab may write its own price.
+  await press(other, 'راجعت العرض الحالي')
+  await expect(notice(other)).toHaveCount(0)
+  await prepare(other, '170')
+  await press(other, 'أرسل العرض')
+  await expect(other.locator('#next-step')).toBeVisible()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 170 })
+  expect(api.board.writes).toBe(3)
+})
+
+test('an offer withdrawn in one tab is not brought back by another', async ({ page, api }) => {
+  const id = await offered(page, api)
+  const other = await secondTab(page, api, `#/requests/${id}/offer`)
+  await prepare(other, '190')
+  const release = await freeze(other)
+
+  await press(page, 'اسحب العرض')
+  const sheet = page.getByRole('dialog', { name: 'اسحب العرض' })
+  await loseAnswer(page, 'withdraw_offer')
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+
+  await release()
+  await press(other, 'أرسل العرض')
+  await expect(notice(other)).toContainText(/آخر عرض \(.*200.*\) مسحوب/)
+  await expect(review(other)).toBeDisabled()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 200, withdrawn: true })
+  expect(api.board.writes).toBe(2)
+
+  // The first tab's sheet closes on the state as it stands, so it cannot be pressed again.
+  await refresh(page)
+  await expect(sheet).toBeHidden()
+  await expect(page.getByRole('button', { name: 'أرسل عرضًا', exact: true })).toBeVisible()
+})
+
+test('a price that changed under the withdraw sheet is shown before it is withdrawn', async ({
+  page,
+  api,
+}) => {
+  const id = await offered(page, api)
+  const other = await secondTab(page, api, `#/requests/${id}`)
+  await press(page, 'اسحب العرض')
+  const sheet = page.getByRole('dialog', { name: 'اسحب العرض' })
+  await expect(sheet).toContainText(/العرض القائم الآن: .*200/)
+  const release = await freeze(page)
+  await sendOffer(other, '150', 'عدّل العرض')
+
+  await release()
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  await expect(toast(page, CHANGED)).toBeVisible()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 150, withdrawn: false })
+
+  await press(page, 'اسحب العرض')
+  await expect(sheet).toContainText(/العرض القائم الآن: .*150/)
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 150, withdrawn: true })
+})
+
+test('a saved draft from before a change asks for review', async ({ page, api }) => {
+  const id = await offered(page, api)
+  await press(page, 'عدّل العرض')
+  await page.getByLabel('السعر', { exact: true }).fill('190')
+  const other = await secondTab(page, api, `#/requests/${id}`)
+  await press(other, 'اسحب العرض')
+  const sheet = other.getByRole('dialog', { name: 'اسحب العرض' })
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+  await expect(sheet).toBeHidden()
+
+  await page.reload()
+  await expect(notice(page)).toContainText(/آخر عرض \(.*200.*\) مسحوب/)
+  await expect(page.getByLabel('السعر', { exact: true })).toHaveValue('190')
+  await expect(review(page)).toBeDisabled()
+  await press(page, 'راجعت العرض الحالي')
+  await expect(review(page)).toBeEnabled()
+})
+
+test('an unsent offer is not resent after another tab has offered and withdrawn', async ({
+  page,
+  api,
+}) => {
+  const id = api.board.link(await register(page, api))
+  await open(page, `#/requests/${id}`)
+  const other = await secondTab(page, api, `#/requests/${id}/offer`)
+  await press(page, 'أرسل عرضًا')
+  await prepare(page, '200')
+  await loseWrite(page)
+  await press(page, 'أرسل العرض')
+  await expect(page.getByRole('button', { name: 'أعد إرسال العرض نفسه' })).toBeVisible()
+
+  await prepare(other, '300')
+  await press(other, 'أرسل العرض')
+  await expect(other.locator('#next-step')).toBeVisible()
+  await press(other, 'اسحب العرض')
+  const sheet = other.getByRole('dialog', { name: 'اسحب العرض' })
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+  await expect(sheet).toBeHidden()
+
+  await refresh(page)
+  await expect(notice(page)).toContainText(/آخر عرض \(.*300.*\) مسحوب/)
+  await expect(page.getByRole('button', { name: 'أعد إرسال العرض نفسه' })).toHaveCount(0)
+  // Reviewing leads to the form again, with nothing sent.
+  await press(page, 'راجع العرض')
+  await expect(review(page)).toBeVisible()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 300, withdrawn: true })
+  expect(api.board.writes).toBe(2)
+})

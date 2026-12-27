@@ -20,11 +20,13 @@ export type SheetKind =
 type Props = {
   kind: SheetKind
   busy: boolean
+  /** The offer on the request, shown before it is withdrawn. */
+  standing: string
   onClose: () => void
   onSubmit: (command: RequestCommand) => void
 }
 
-export function CommandSheet({ kind, busy, onClose, onSubmit }: Props) {
+export function CommandSheet({ kind, standing, busy, onClose, onSubmit }: Props) {
   const { t, toast } = useApp()
   const [text, setText] = useState('')
   const [when, setWhen] = useState(() => toLocalInput(Date.now() + 24 * 3_600_000))
@@ -82,6 +84,11 @@ export function CommandSheet({ kind, busy, onClose, onSubmit }: Props) {
   return (
     <Sheet title={t.action[kind]} onClose={onClose}>
       <form className="form" onSubmit={submit} noValidate>
+        {kind === 'withdraw_offer' && (
+          <p>
+            <strong>{standing}</strong>
+          </p>
+        )}
         {warning && <p>{warning}</p>}
         {kind === 'propose_reschedule' && (
           <Field label={t.action.newTime}>

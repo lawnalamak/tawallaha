@@ -23,6 +23,8 @@ import {
   type Signup,
   type Workspace,
   type WorkspaceAction,
+  changesOffer,
+  offerMark,
 } from '../../../../../shared/contracts/partner'
 import { applyCommand } from '../../domain/commands'
 import { expire } from '../../domain/expiry'
@@ -380,7 +382,12 @@ export class SimulatorGateway implements PartnerGateway {
     return { done: true, record: () => {} }
   }
 
-  async command(requestId: string, raw: RequestCommand, key: string): Promise<PartnerRequest> {
+  async command(
+    requestId: string,
+    raw: RequestCommand,
+    key: string,
+    seen?: string,
+  ): Promise<PartnerRequest> {
     await this.wait()
     this.tick()
     const parsed = requestCommand.safeParse(raw)
@@ -392,6 +399,8 @@ export class SimulatorGateway implements PartnerGateway {
     const { view } = request
     const receipt = this.replay(key, [requestId, command])
     if (receipt.done) return structuredClone(view)
+    if (seen !== undefined && changesOffer(command.type) && seen !== offerMark(view.offers))
+      throw new PartnerError('conflict', 'offer_changed')
     if (!can(view, command.type)) {
       throw new PartnerError(view.state === 'expired' ? 'expired' : 'conflict', 'state')
     }

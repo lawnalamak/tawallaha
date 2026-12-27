@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import {
   PartnerError,
   CURRENCIES,
+  offerMark,
   offerInput,
   toLatinDigits,
   type Attachment,
@@ -17,7 +18,7 @@ import { fromLocalInput, toLocalInput } from '../../domain/time'
 import { fill } from '../../i18n'
 import { Button, Empty, Field, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList, FilePicker } from '../../ui/files'
-import { draftKey, Unconfirmed, useOfferSend } from './useOfferSend'
+import { ChangedOffer, draftKey, Unconfirmed, useOfferNow, useOfferSend } from './useOfferSend'
 import { SIMULATOR } from '../../app/mode'
 import { NotAvailable } from '../NotAvailable'
 
@@ -35,6 +36,7 @@ function OfferScreen({ request: r }: { request: PartnerRequest }) {
   const { t } = useApp()
   const { can: permitted } = useWorkspace()
   const offer = useOfferSend(r)
+  const now = useOfferNow()
   if (!permitted('offers.write') || !(offer.pending || can(r, 'send_offer') || can(r, 'revise_offer')))
     return (
       <Empty
@@ -45,6 +47,7 @@ function OfferScreen({ request: r }: { request: PartnerRequest }) {
         }
       >
         {t.error.conflict}
+        {r.offers.length > 0 && ` ${now(r.offers)}`}
       </Empty>
     )
   if (offer.pending)
@@ -74,15 +77,18 @@ type Values = {
   attachments: Attachment[]
 }
 
+/** A draft keeps the mark of the offer it was written over. */
+type Draft = Partial<Values> & { seen?: string }
+
 const draftStore = (key: string) => ({
-  read(): Partial<Values> | null {
+  read(): Draft | null {
     try {
       return JSON.parse(localStorage.getItem(key) ?? 'null')
     } catch {
       return null
     }
   },
-  write(values: Values) {
+  write(values: Draft) {
     try {
       localStorage.setItem(key, JSON.stringify(values))
     } catch {
@@ -134,6 +140,10 @@ function OfferForm({
     attachments: current?.attachments ?? [],
   })
   const [saved] = useState(() => draft.read())
+  const mark = offerMark(r.offers)
+  const [seen, setSeen] = useState(() => saved?.seen ?? mark)
+  // Not while our own write is on its way: the record moving then is that very offer arriving.
+  const moved = !busy && seen !== mark
   const [values, setValues] = useState<Values>(() => ({
     ...blank(),
     ...saved,
@@ -147,8 +157,12 @@ function OfferForm({
     setValues((v) => ({ ...v, [key]: value }))
   }
   useEffect(() => {
-    if (dirty) draft.write(values)
-  }, [values, dirty])
+    if (dirty) draft.write({ ...values, seen })
+  }, [values, dirty, seen])
+  // A preview made over an offer that has since changed is not something to send.
+  useEffect(() => {
+    if (moved) setPreview(null)
+  }, [moved])
 
   const detailed = values.form === 'detailed'
   const negotiating = r.state === 'negotiating' && current
@@ -196,7 +210,7 @@ function OfferForm({
 
   async function send(offer: OfferInput) {
     const command = { type: current ? 'revise_offer' : 'send_offer', offer } as const
-    if (await sending.send(command)) navigate(`requests/${r.id}`)
+    if (await sending.send(command, seen)) navigate(`requests/${r.id}`)
   }
 
   const head = (
@@ -205,7 +219,7 @@ function OfferForm({
     </PageHead>
   )
 
-  if (preview)
+  if (preview && !moved)
     return (
       <div className="page">
         {head}
@@ -282,6 +296,13 @@ function OfferForm({
     <div className="page">
       {head}
       <form className="panel form" onSubmit={review} noValidate>
+        {moved && (
+          <ChangedOffer request={r}>
+            <div>
+              <Button onClick={() => setSeen(mark)}>{t.offer.reviewed}</Button>
+            </div>
+          </ChangedOffer>
+        )}
         {negotiating && (
           <Notice tone="attention">
             {fill(t.offer.mustLower, { price: f.money(current.price, current.currency) })}
@@ -464,7 +485,7 @@ function OfferForm({
         )}
         <p className="muted small">{t.offer.privacy}</p>
         <div className="row between">
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={moved}>
             {t.offer.preview}
           </Button>
           {(dirty || saved) && (

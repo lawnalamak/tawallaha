@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   PartnerError,
+  leftBy,
+  offerMark,
   type PartnerRequest,
   type RequestCommand,
 } from '../../../../../shared/contracts/partner'
@@ -14,7 +16,7 @@ import { FileList } from '../../ui/files'
 import { Rail, StateBadge } from '../../ui/status'
 import { NotAvailable } from '../NotAvailable'
 import { CommandSheet, type SheetKind } from './sheets'
-import { Unconfirmed, useOfferSend } from './useOfferSend'
+import { Unconfirmed, useOfferNow, useOfferSend } from './useOfferSend'
 
 export function RequestDetail({ id }: { id: string }) {
   const { data, error, retry } = useData((g) => g.get(id), [id])
@@ -184,20 +186,32 @@ function NextStep({
   /** An offer is still waiting for an answer: starting another could duplicate it. */
   unconfirmed: boolean
 }) {
-  const { t } = useApp()
+  const { t, toast, gateway } = useApp()
   const { can: permitted } = useWorkspace()
-  const { gateway } = useApp()
   const { busy, write } = useWrite()
-  const [sheet, setSheet] = useState<SheetKind | null>(null)
+  // A withdrawal is of the offer the sheet showed, so the sheet keeps its mark.
+  const [sheet, setSheet] = useState<{ kind: SheetKind; seen: string } | null>(null)
+  const now = useOfferNow()
+  const moved = sheet?.kind === 'withdraw_offer' && sheet.seen !== offerMark(r.offers)
+  useEffect(() => {
+    if (!moved || busy) return
+    setSheet(null)
+    toast(`${t.error.offer_changed} ${now(r.offers)}`, true)
+  }, [moved, busy])
   const step = nextStep(r.state)
   const allowed = (type: RequestCommand['type']) => can(r, type) && permitted(commandPermission(type))
   const send = async (command: RequestCommand) => {
+    const seen = command.type === 'withdraw_offer' ? sheet?.seen : undefined
     const done = await write(
-      [r.id, command],
-      (key) => gateway.command(r.id, command, key),
+      [r.id, command, seen],
+      (key) => gateway.command(r.id, command, key, seen),
       t.action.done,
     )
-    if (done) setSheet(null)
+    if (!done) return
+    setSheet(null)
+    // A resent withdrawal may be answered after a newer offer: say what stands.
+    if (command.type === 'withdraw_offer' && !leftBy(done.offers, command))
+      toast(`${t.error.offer_changed} ${now(done.offers)}`, true)
   }
   const offerLink = (label: string, primary: boolean) => (
     <Button variant={primary ? 'primary' : undefined} onClick={() => navigate(`requests/${r.id}/offer`)}>
@@ -206,7 +220,7 @@ function NextStep({
   )
   const open = (kind: SheetKind, variant?: 'primary' | 'ghost') =>
     allowed(kind) && (
-      <Button key={kind} variant={variant} onClick={() => setSheet(kind)}>
+      <Button key={kind} variant={variant} onClick={() => setSheet({ kind, seen: offerMark(r.offers) })}>
         {t.action[kind]}
       </Button>
     )
@@ -251,7 +265,15 @@ function NextStep({
         {open('decline', 'ghost')}
         {open('decline_appointment', 'ghost')}
       </div>
-      {sheet && <CommandSheet kind={sheet} busy={busy} onClose={() => setSheet(null)} onSubmit={send} />}
+      {sheet && (
+        <CommandSheet
+          kind={sheet.kind}
+          standing={now(r.offers)}
+          busy={busy}
+          onClose={() => setSheet(null)}
+          onSubmit={send}
+        />
+      )}
     </section>
   )
 }
