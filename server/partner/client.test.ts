@@ -50,7 +50,7 @@ const offer = (server: FakeServer): RequestCommand => ({
     attachments: [],
   },
 })
-const offers = (server: FakeServer) => server.store.data().requests.flatMap((r) => r.view.offers)
+const offers = (server: FakeServer) => server.registry.records.flatMap((r) => r.view.offers)
 const changed = (error: unknown) =>
   error instanceof PartnerError && error.code === 'conflict' && error.message === 'account_changed'
 

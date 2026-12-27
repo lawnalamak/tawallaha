@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { normalizePhone, validEmail, type Signup } from '../../../../shared/contracts/partner'
 import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
+import { SIMULATOR } from '../app/mode'
 import { errorText, useApp } from '../app/context'
 import { peekDestination, safeDestination } from '../app/destination'
 import { href, useRoute } from '../app/router'
@@ -61,7 +62,7 @@ export function Auth({ register, onSignedIn }: { register: boolean; onSignedIn: 
         ) : (
           <Login email={email} onSignedIn={onSignedIn} />
         )}
-        {simulator && <Demo byEmail={byEmail} onSignedIn={onSignedIn} />}
+        {SIMULATOR && simulator && <Demo byEmail={byEmail} onSignedIn={onSignedIn} />}
         <a className="small" href={PRIVACY_URL} target="_blank" rel="noreferrer">
           {t.auth.privacy}
         </a>

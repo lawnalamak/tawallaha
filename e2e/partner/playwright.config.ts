@@ -19,15 +19,19 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4340',
     trace: 'retain-on-failure',
   },
-  // The preview (simulated) build, and the server build with nothing behind it.
+  // The simulator test build, asked for by name, and the default build with nothing behind it.
   webServer: [
-    { command: serve('', 4340), cwd: root, url: 'http://127.0.0.1:4340', reuseExistingServer: false },
+    {
+      command: serve(' --mode simulator', 4340),
+      cwd: root,
+      url: 'http://127.0.0.1:4340',
+      reuseExistingServer: false,
+    },
     {
       command: serve(' --outDir ../../../dist/partner-portal-server', 4341),
       cwd: root,
       url: 'http://127.0.0.1:4341',
       reuseExistingServer: false,
-      env: { VITE_PARTNER_API: '' },
     },
   ],
   projects: [

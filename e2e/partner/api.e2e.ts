@@ -156,3 +156,22 @@ test("one partner never sees another's request", async ({ page, api }) => {
   await expect(page.getByText('الطلب غير موجود')).toBeVisible()
   await expect(page.getByText('تنظيف مكيفين سبليت')).toHaveCount(0)
 })
+
+test('a request record that cannot be reached shows an error, never zero counts', async ({
+  page,
+  api,
+}) => {
+  api.registry.down = true
+  await emailSignIn(page, api, A)
+  const failure = page.getByRole('alert').filter({ hasText: 'الخدمة غير متوفرة حاليًا' })
+  await expect(failure).toBeVisible()
+  await expect(page.locator('.ledger')).toHaveCount(0)
+  await expect(page.locator('#needs')).toHaveCount(0)
+  await page.evaluate(() => void (location.hash = '#/requests'))
+  await expect(failure).toBeVisible()
+  await expect(page.getByText('تنظيف مكيفين سبليت')).toHaveCount(0)
+  api.registry.down = false
+  await press(page, 'أعد المحاولة')
+  await expect(page.getByText('تنظيف مكيفين سبليت').first()).toBeVisible()
+  await expect(failure).toHaveCount(0)
+})

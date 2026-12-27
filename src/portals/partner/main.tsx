@@ -10,20 +10,20 @@ import './styles/components.css'
 import './styles/layout.css'
 import './styles/features.css'
 
-// Set VITE_PARTNER_API to the backend origin ("" for same origin) once it exists. Without it the
-// portal runs on the clearly labelled in-browser simulator.
+// The portal talks to /partner/v1 on its own origin; VITE_PARTNER_API names another one. The
+// in-browser simulator exists only in the test mode `--mode simulator`, never in a production build.
 async function start() {
   let simulator: SimulatorGateway | null = null
   let gateway: PartnerGateway
-  // Tested directly on import.meta.env so a server build does not contain the simulator at all.
-  if (import.meta.env.VITE_PARTNER_API === undefined) {
+  // Tested directly on import.meta.env so other builds do not contain the simulator at all.
+  if (import.meta.env.MODE === 'simulator') {
     const { browserStore, SimulatorGateway, STORAGE_KEY } = await import('./data/simulator/gateway')
     const preview = new SimulatorGateway({ store: browserStore(), latency: 120 })
     addEventListener('storage', (e) => e.key === STORAGE_KEY && preview.reload())
     setInterval(() => preview.tick(), 30_000)
     gateway = simulator = preview
   } else {
-    gateway = httpGateway(import.meta.env.VITE_PARTNER_API)
+    gateway = httpGateway(import.meta.env.VITE_PARTNER_API ?? '')
   }
 
   createRoot(document.getElementById('root')!).render(

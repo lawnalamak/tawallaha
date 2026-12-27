@@ -1,17 +1,11 @@
 /**
- * What the partner API needs from storage. A production adapter (Durable Object or D1) implements
- * this; `memory-store.ts` implements it for local tests.
+ * What the partner API keeps itself: who may sign in, sessions, mail codes and write receipts.
+ * Requests are not among them; see source.ts. `durable-store.ts` implements this on a Durable
+ * Object, `memory-store.ts` in memory for local tests.
  */
-import type { PartnerRequest, Workspace } from '../../shared/contracts/partner'
+import type { Workspace } from '../../shared/contracts/partner'
 
 export type BusinessRecord = Omit<Workspace, 'loginEmail'>
-
-/** The customer's private data stays outside `view`, the only part a partner ever receives. */
-export type RequestRecord = {
-  businessId: string
-  customer: { phone: string; location: string; consentsPhone: boolean }
-  view: PartnerRequest
-}
 
 export type Member = { businessId: string; employeeId: string }
 /** Keyed by the hash of the cookie value; the value itself is never stored. */
@@ -26,12 +20,15 @@ export type Challenge = {
   resendAt: string
 }
 
+/** Fingerprint of the write an idempotency key was used for. `done` once the record took it. */
+export type Receipt = { print: string; done: boolean; expiresAt: string }
+/** Marks a request a write is on its way to, so a second one is not passed on beside it. */
+export type Hold = { key: string; expiresAt: string }
+
 export type Tx = {
   business(id: string): Promise<BusinessRecord | undefined>
   businessByWhatsapp(phone: string): Promise<BusinessRecord | undefined>
-  requests(businessId: string): Promise<RequestRecord[]>
-  request(id: string): Promise<RequestRecord | undefined>
-  saveRequest(record: RequestRecord): Promise<void>
+  putBusiness(record: BusinessRecord): Promise<void>
 
   emailMember(email: string): Promise<Member | undefined>
   emailOf(member: Member): Promise<string | null>
@@ -50,9 +47,12 @@ export type Tx = {
   sends(email: string): Promise<number[]>
   putSends(email: string, times: number[]): Promise<void>
 
-  /** Fingerprint of the write an idempotency key was used for. */
-  receipt(key: string): Promise<string | undefined>
-  putReceipt(key: string, print: string): Promise<void>
+  receipt(key: string): Promise<Receipt | undefined>
+  putReceipt(key: string, receipt: Receipt): Promise<void>
+  deleteReceipt(key: string): Promise<void>
+  hold(request: string): Promise<Hold | undefined>
+  putHold(request: string, hold: Hold): Promise<void>
+  deleteHold(request: string): Promise<void>
 }
 
 export type PartnerStore = {
@@ -61,4 +61,6 @@ export type PartnerStore = {
    * resolves and nothing when it throws.
    */
   transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T>
+  /** Removes what has expired. Returns when the next item expires, or null if none will. */
+  purge(now: number): Promise<number | null>
 }

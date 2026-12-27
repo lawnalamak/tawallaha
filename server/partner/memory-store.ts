@@ -1,22 +1,24 @@
 /** A store that lives in memory, for local tests only. Nothing survives the process. */
+import { EXPIRING, expiry } from './expiry'
 import type {
   BusinessRecord,
   Challenge,
+  Hold,
   Member,
   PartnerStore,
-  RequestRecord,
+  Receipt,
   SessionRecord,
   Tx,
 } from './store'
 
 export type PartnerData = {
   businesses: Record<string, BusinessRecord>
-  requests: RequestRecord[]
   emails: Record<string, Member>
   sessions: Record<string, SessionRecord>
   challenges: Record<string, Challenge>
   sends: Record<string, number[]>
-  receipts: Record<string, string>
+  receipts: Record<string, Receipt>
+  holds: Record<string, Hold>
 }
 
 const sameMember = (a: Member, b: Member) =>
@@ -27,11 +29,7 @@ function over(data: PartnerData): Tx {
     business: async (id) => data.businesses[id],
     businessByWhatsapp: async (phone) =>
       Object.values(data.businesses).find((b) => b.business.contacts.whatsapp === phone),
-    requests: async (businessId) => data.requests.filter((r) => r.businessId === businessId),
-    request: async (id) => data.requests.find((r) => r.view.id === id),
-    saveRequest: async (record) => {
-      data.requests[data.requests.findIndex((r) => r.view.id === record.view.id)] = record
-    },
+    putBusiness: async (record) => void (data.businesses[record.business.id] = record),
     emailMember: async (email) => data.emails[email],
     emailOf: async (member) =>
       Object.keys(data.emails).find((email) => sameMember(data.emails[email], member)) ?? null,
@@ -51,23 +49,41 @@ function over(data: PartnerData): Tx {
     sends: async (email) => data.sends[email] ?? [],
     putSends: async (email, times) => void (data.sends[email] = times),
     receipt: async (key) => data.receipts[key],
-    putReceipt: async (key, print) => void (data.receipts[key] = print),
+    putReceipt: async (key, receipt) => void (data.receipts[key] = receipt),
+    deleteReceipt: async (key) => void delete data.receipts[key],
+    hold: async (request) => data.holds[request],
+    putHold: async (request, hold) => void (data.holds[request] = hold),
+    deleteHold: async (request) => void delete data.holds[request],
   }
 }
 
 export function memoryStore(initial: PartnerData) {
   let committed = structuredClone(initial)
   let queue: Promise<unknown> = Promise.resolve()
+  /** One at a time, on a copy that replaces the data only if `work` resolves. */
+  function run<T>(work: (draft: PartnerData) => Promise<T>) {
+    const turn = queue.then(async () => {
+      const draft = structuredClone(committed)
+      const result = await work(draft)
+      committed = draft
+      return result
+    })
+    queue = turn.catch(() => {})
+    return turn
+  }
   const store: PartnerStore & { data(): PartnerData } = {
-    transaction(work) {
-      const turn = queue.then(async () => {
-        const draft = structuredClone(committed)
-        const result = await work(over(draft))
-        committed = draft
-        return result
+    transaction: (work) => run((draft) => work(over(draft))),
+    purge(now) {
+      return run(async (draft) => {
+        let next: number | null = null
+        for (const kind of EXPIRING)
+          for (const [key, value] of Object.entries(draft[kind])) {
+            const at = (expiry[kind] as (v: unknown) => number)(value)
+            if (at <= now) delete draft[kind][key]
+            else next = next === null ? at : Math.min(next, at)
+          }
+        return next
       })
-      queue = turn.catch(() => {})
-      return turn
     },
     /** The committed data itself, so a test can look at it or change it between requests. */
     data: () => committed,

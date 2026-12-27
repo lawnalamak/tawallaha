@@ -8,6 +8,7 @@ import {
   type EmailChallenge,
 } from '../../shared/contracts/partner'
 import { ApiError } from './errors'
+import { SEND_WINDOW_MS } from './expiry'
 import { hmac, randomCode, randomToken, sameText } from './secrets'
 import type { Challenge, PartnerStore, Tx } from './store'
 
@@ -39,7 +40,7 @@ const codeHash = (ctx: CodeContext, id: string, code: string) => hmac(ctx.secret
 
 /** Counts a message about to be sent, refusing past the hourly limit. */
 async function countSend(tx: Tx, email: string, now: number) {
-  const recent = (await tx.sends(email)).filter((at) => at > now - 60 * MINUTE)
+  const recent = (await tx.sends(email)).filter((at) => at > now - SEND_WINDOW_MS)
   if (recent.length >= MAX_SENDS_PER_HOUR) throw new ApiError(429, 'send_limit')
   await tx.putSends(email, [...recent, now])
 }

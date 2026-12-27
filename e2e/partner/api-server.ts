@@ -1,6 +1,6 @@
 /**
  * Serves the server build and passes /partner/v1 to the real handler in server/partner, with a
- * memory store and a mailer that only remembers. 127.0.0.1 only; nothing is sent anywhere.
+ * memory store, a stand-in for the WhatsApp record and a mailer that only remembers. 127.0.0.1 only; nothing is sent anywhere.
  */
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -55,7 +55,7 @@ export async function apiServer() {
     writes,
     ...fake,
     offers: (requestId: string) =>
-      fake.store.data().requests.find((r) => r.view.id === requestId)!.view.offers.length,
+      fake.registry.records.find((r) => r.view.id === requestId)!.view.offers.length,
     close: () =>
       new Promise<void>((done) => {
         server.closeAllConnections()

@@ -5,7 +5,7 @@
 | الجزء                               | الحالة                                      |
 | ----------------------------------- | ------------------------------------------- |
 | الشاشات والقواعد والعقود            | مبنية ومختبرة                               |
-| بيانات الطلبات والحسابات والعملاء   | **وهمية** داخل المتصفح                      |
+| بيانات الطلبات والحسابات والعملاء   | **وهمية**، في وضع المحاكي فقط               |
 | أفعال العميل (اختيار، تخفيض، تأكيد) | **محاكاة** من «أدوات المحاكاة»              |
 | تحقق واتساب                         | محاكى في المعاينة؛ الحي يرسل للصفحة الحالية |
 | اقتراحات المساعد                    | **قاعدة تجريبية**، ليست محرك الذكاء         |
@@ -15,10 +15,13 @@
 
 ```
 npm ci
-npx vite --config src/portals/partner/vite.config.ts        # تطوير
-npx vite build --config src/portals/partner/vite.config.ts  # بناء إلى dist/partner-portal
-node src/portals/partner/build-preview.mjs                  # ملف معاينة واحد
+npx vite --config src/portals/partner/vite.config.ts --mode simulator  # تجربة ببيانات وهمية
+npx vite --config src/portals/partner/vite.config.ts                   # تطوير على /partner/v1
+npx vite build --config src/portals/partner/vite.config.ts             # بناء الإنتاج، دون محاكي
+node src/portals/partner/build-preview.mjs                             # ملف معاينة (محاكي)
 ```
+
+بناء الإنتاج يحتاج خادمًا على الأصل نفسه (`SERVER.md`)؛ دونه تعرض البوابة أن الخدمة غير متاحة.
 
 ## حسابات المعاينة
 

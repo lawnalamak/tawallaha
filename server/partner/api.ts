@@ -1,10 +1,10 @@
 /**
  * The partner API of docs/portals/partner/API_REQUIREMENTS.md, as far as email sign-in, the session,
- * the request list and offers. It is a plain Request -> Response handler with its storage and mail
- * passed in; nothing here is wired to the shared Worker or to any real service.
+ * the request list and offers. It is a plain Request -> Response handler with its storage, request
+ * record and mail passed in; nothing here is wired to the shared Worker or to any real service.
  *
- * Who is asking comes only from the session cookie, and is checked again inside the transaction of
- * every read and write, so a revoked or changed membership applies to the next call.
+ * Who is asking comes only from the session cookie. It is checked inside a store transaction before
+ * the request record is asked, and again before its answer is shown.
  */
 import {
   IDENTITY_HEADER,
@@ -19,6 +19,8 @@ import {
   session as sessionSchema,
   workspace,
   type Employee,
+  type PartnerRequest,
+  type RequestCommand,
   type Session,
 } from '../../shared/contracts/partner'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
@@ -29,11 +31,16 @@ import { allows, commandPermission } from '../../src/portals/partner/domain/perm
 import { listOf, redact, seesBranch } from '../../src/portals/partner/domain/views'
 import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from './email'
 import { ApiError, fromRule } from './errors'
+import { RECEIPT_MS } from './expiry'
 import { randomToken, sha256 } from './secrets'
-import type { BusinessRecord, Member, PartnerStore, RequestRecord, Tx } from './store'
+import { newBusiness, type VerifiedPartner } from './partner-record'
+import type { PartnerRef, RequestSource } from './source'
+import type { BusinessRecord, Member, PartnerStore, Tx } from './store'
 
 export type PartnerApiOptions = {
   store: PartnerStore
+  /** The WhatsApp record of requests and offers. */
+  requests: RequestSource
   mailer: Mailer
   /** Origins the portal is served from. Writes from anywhere else are refused. */
   origins: string[]
@@ -46,6 +53,8 @@ const PREFIX = '/partner/v1'
 const COOKIE = 'tw_partner'
 const SESSION_MS = 12 * 3_600_000
 const BODY_LIMIT = 64 * 1024
+/** Longer than a write to the record can take; a hold left by a crash frees itself after it. */
+const HOLD_MS = 60_000
 /** Offers, and marking a request as seen. */
 const COMMANDS = new Set(['view', 'send_offer', 'revise_offer'])
 
@@ -53,6 +62,32 @@ const iso = (ms: number) => new Date(ms).toISOString()
 const unauthorized = () => new ApiError(401, 'unauthorized')
 const notFound = () => new ApiError(404, 'not_found')
 const notAvailable = () => new ApiError(422, 'not_available')
+const unreachable = () => new ApiError(503, 'unavailable')
+
+/** The record's refusal of a write or a read. Its own sign-in or transport trouble is not one. */
+const REFUSALS = new Set(['invalid', 'conflict', 'expired', 'not_found', 'forbidden', 'rate_limited'])
+
+async function ask<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call()
+  } catch (error) {
+    if (error instanceof PartnerError && REFUSALS.has(error.code)) throw error
+    throw unreachable()
+  }
+}
+
+/** Only what the contract allows leaves the server: an unknown field is a fault, not extra data. */
+function checked(value: unknown, now: number): PartnerRequest {
+  const parsed = partnerRequest.safeParse(value)
+  if (!parsed.success) throw unreachable()
+  expire(parsed.data, now)
+  return parsed.data
+}
+
+const refOf = (who: Who): PartnerRef => ({
+  businessId: who.member.businessId,
+  whatsapp: who.business.business.contacts.whatsapp,
+})
 
 const setCookie = (value: string, seconds: number) =>
   `${COOKIE}=${value}; Path=${PREFIX}; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
@@ -99,7 +134,8 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
   return value as Record<string, unknown>
 }
 
-export function createPartnerApi({ store, mailer, origins, secret, now = Date.now }: PartnerApiOptions) {
+export function createPartnerApi(options: PartnerApiOptions) {
+  const { store, requests, mailer, origins, secret, now = Date.now } = options
   const codes: CodeContext = { store, mailer, now, secret }
 
   /** Commits what `work` wrote; an ApiError it returns is thrown only afterwards. */
@@ -160,49 +196,100 @@ export function createPartnerApi({ store, mailer, origins, secret, now = Date.no
     return setCookie(token, SESSION_MS / 1000)
   }
 
-  /** The member's own requests, with deadlines applied. */
-  async function visible(tx: Tx, who: Who) {
-    const records = await tx.requests(who.member.businessId)
-    const mine = records.filter((r) => seesBranch(who.me, r.view))
-    for (const record of mine) if (expire(record.view, now())) await tx.saveRequest(record)
-    return mine
+  /** Reads the record for a member, and shows the answer only if they are still that member. */
+  async function read<T>(request: Request, load: (who: Who) => Promise<T>) {
+    const who = await signedIn(request, false, async (_tx, who) => who)
+    const value = await load(who)
+    await signedIn(request, false, async () => null)
+    return value
   }
 
-  async function find(tx: Tx, who: Who, id: string): Promise<RequestRecord> {
-    const record = await tx.request(id)
+  async function mine(who: Who) {
+    const all = await ask(() => requests.list(refOf(who)))
+    if (!Array.isArray(all)) throw unreachable()
+    return all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
+  }
+
+  async function one(who: Who, id: string) {
+    const found = await ask(() => requests.get(refOf(who), id))
+    const view = found && checked(found, now())
     // Same answer for "does not exist", "another partner's" and "another branch's".
-    if (!record || record.businessId !== who.member.businessId || !seesBranch(who.me, record.view))
-      throw notFound()
-    if (expire(record.view, now())) await tx.saveRequest(record)
-    return record
+    if (!view || view.id !== id || !seesBranch(who.me, view)) throw notFound()
+    return view
+  }
+
+  /** The portal's own rules, tried on a copy. The record applies them again when it writes. */
+  function allowed(view: PartnerRequest, sent: RequestCommand) {
+    if (!can(view, sent.type)) throw new ApiError(view.state === 'expired' ? 410 : 409, 'state')
+    applyCommand(structuredClone(view), sent, now())
   }
 
   async function command(request: Request, id: string) {
     const body = await bodyOf(request)
     const key = request.headers.get('Idempotency-Key') ?? ''
-    return signedIn(request, true, async (tx, who) => {
+    let receipt = ''
+    let print = ''
+    let target = ''
+    const reused = () => new ApiError(409, 'key_reused')
+
+    // 1. Who is asking, and is this write new, finished or unsettled? Claim the request.
+    const claim = await signedIn(request, true, async (tx, who) => {
       if (!key || key.length > 200) return new ApiError(400, 'key_required')
       const parsed = requestCommand.safeParse(body)
       if (!parsed.success) return new ApiError(422, 'invalid')
       const sent = parsed.data
       if (!COMMANDS.has(sent.type)) return notAvailable()
       if (!allows(who.me.role, commandPermission(sent.type))) return new ApiError(403, 'forbidden')
-      const record = await find(tx, who, id)
-      const { view } = record
-      const receipt = `${who.member.businessId}:${key}`
-      const print = JSON.stringify([id, sent])
+      receipt = `${who.member.businessId}:${key}`
+      print = JSON.stringify([id, sent])
+      target = `${who.member.businessId}:${id}`
       const known = await tx.receipt(receipt)
-      // A resend is recognised before the request's state and deadline are looked at.
-      if (known !== undefined)
-        return known === print ? partnerRequest.parse(view) : new ApiError(409, 'key_reused')
-      if (!can(view, sent.type)) throw new ApiError(view.state === 'expired' ? 410 : 409, 'state')
-      if (sent.type === 'view' && view.state !== 'new') return partnerRequest.parse(view)
-      applyCommand(view, sent, now())
-      view.updatedAt = iso(now())
-      await tx.saveRequest(record)
-      await tx.putReceipt(receipt, print)
-      return partnerRequest.parse(view)
+      if (known && known.print !== print) return reused()
+      if (known?.done) return { who, sent, known }
+      const held = await tx.hold(target)
+      if (held && held.key !== key && Date.parse(held.expiresAt) > now())
+        return new ApiError(409, 'in_progress')
+      await tx.putHold(target, { key, expiresAt: iso(now() + HOLD_MS) })
+      return { who, sent, known }
     })
+    const { who, sent, known } = claim
+    // A finished write is answered from the record, whatever its deadline says by now.
+    if (known?.done) return one(who, id)
+
+    const release = (tx: Tx) => tx.deleteHold(target)
+    let passed = false
+    try {
+      const view = await one(who, id)
+      // A write that may already have landed goes to the record again under the same key.
+      if (!known) {
+        if (sent.type === 'view' && view.state !== 'new') {
+          await store.transaction(release)
+          return view
+        }
+        allowed(view, sent)
+      }
+      await commit(async (tx) => {
+        const current = await tx.receipt(receipt)
+        if (current && current.print !== print) return reused()
+        await tx.putReceipt(receipt, { print, done: false, expiresAt: iso(now() + RECEIPT_MS) })
+        return null
+      })
+      passed = true
+      const written = await ask(() => requests.apply(refOf(who), id, sent, key))
+      await store.transaction(async (tx) => {
+        await tx.putReceipt(receipt, { print, done: true, expiresAt: iso(now() + RECEIPT_MS) })
+        await release(tx)
+      })
+      return checked(written, now())
+    } catch (error) {
+      // A refusal settles it. After a lost answer the unfinished receipt stays for the resend.
+      const refused = error instanceof PartnerError
+      await store.transaction(async (tx) => {
+        await release(tx)
+        if (passed && refused) await tx.deleteReceipt(receipt)
+      })
+      throw error
+    }
   }
 
   async function verify(request: Request) {
@@ -243,9 +330,9 @@ export function createPartnerApi({ store, mailer, origins, secret, now = Date.no
     const method = request.method
     if (method !== 'GET' && !origins.includes(request.headers.get('Origin') ?? ''))
       throw new ApiError(403, 'origin')
-    const one = /^\/requests\/([\w-]{1,80})(\/commands)?$/.exec(path)
+    const matched = /^\/requests\/([\w-]{1,80})(\/commands)?$/.exec(path)
 
-    switch (`${method} ${one ? '/requests/:id' + (one[2] ?? '') : path}`) {
+    switch (`${method} ${matched ? '/requests/:id' + (matched[2] ?? '') : path}`) {
       case 'GET /session': {
         const who = await store.transaction((tx) => lookup(tx, request))
         return reply(200, who && sessionSchema.parse(who.session))
@@ -300,13 +387,7 @@ export function createPartnerApi({ store, mailer, origins, secret, now = Date.no
         await bodyOf(request)
         return signedIn<Response>(request, true, async () => notAvailable())
       case 'GET /dashboard':
-        return reply(
-          200,
-          await signedIn(request, false, async (tx, who) => {
-            const views = (await visible(tx, who)).map((r) => r.view)
-            return dashboard.parse(dashboardOf(views, now()))
-          }),
-        )
+        return reply(200, dashboard.parse(dashboardOf(await read(request, mine), now())))
       case 'GET /requests': {
         const given = Object.fromEntries(url.searchParams)
         const query = listQuery.safeParse({
@@ -314,24 +395,16 @@ export function createPartnerApi({ store, mailer, origins, secret, now = Date.no
           limit: Number(given.limit),
           offset: Number(given.offset),
         })
-        return reply(
-          200,
-          await signedIn(request, false, async (tx, who) => {
-            if (!query.success) return new ApiError(422, 'query')
-            const views = (await visible(tx, who)).map((r) => r.view)
-            return listResult.parse(listOf(views, query.data, now()))
-          }),
-        )
+        const views = await read(request, async (who) => {
+          if (!query.success) throw new ApiError(422, 'query')
+          return mine(who)
+        })
+        return reply(200, listResult.parse(listOf(views, query.data!, now())))
       }
       case 'GET /requests/:id':
-        return reply(
-          200,
-          await signedIn(request, false, async (tx, who) =>
-            partnerRequest.parse((await find(tx, who, one![1])).view),
-          ),
-        )
+        return reply(200, await read(request, (who) => one(who, matched![1])))
       case 'POST /requests/:id/commands':
-        return reply(200, await command(request, one![1]))
+        return reply(200, await command(request, matched![1]))
       default:
         // Not "not_found": the portal reads that as "this item is not yours".
         throw new ApiError(404, 'no_route')
@@ -352,14 +425,20 @@ export function createPartnerApi({ store, mailer, origins, secret, now = Date.no
     },
 
     /**
-     * For the host's existing WhatsApp verification, after it has proven `phone`. Returns the
-     * Set-Cookie value for that browser, or null if no partner has this number. No route calls it.
+     * For the host's existing WhatsApp verification, after it has proven `phone`. `account` is what
+     * that verification holds about the partner; with it, a first visit creates the partner's own
+     * record. Without it, and with no record, nothing is created. Returns the Set-Cookie value for
+     * that browser, or null. No public route calls it.
      */
-    async sessionForVerifiedPhone(phone: string, request?: Request) {
+    async sessionForVerifiedPhone(phone: string, request?: Request, account?: VerifiedPartner) {
       const number = normalizePhone(phone)
       if (!number) return null
       return store.transaction(async (tx) => {
-        const business = await tx.businessByWhatsapp(number)
+        let business = await tx.businessByWhatsapp(number)
+        if (!business && account) {
+          business = await newBusiness(number, account)
+          await tx.putBusiness(business)
+        }
         const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
         if (!business || !owner) return null
         const member = { businessId: business.business.id, employeeId: owner.id }

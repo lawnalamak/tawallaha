@@ -1,5 +1,5 @@
 /**
- * The server build (VITE_PARTNER_API set), with no backend behind it except what a test stubs.
+ * The default (production) build, with no backend behind it except what a test stubs.
  * It must report the missing service plainly and never show a session it was not given.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -35,14 +35,20 @@ async function askCode(page: Page) {
   await press(page, 'أرسل رمز التحقق')
 }
 
-test('the server build carries no simulator, demo account or demo code', async ({ page }) => {
+test('the default build carries no simulator, demo account or demo code', async ({ page }) => {
   const assets = fileURLToPath(new URL('../../dist/partner-portal-server/assets', import.meta.url))
   const code = readdirSync(assets)
     .filter((f) => f.endsWith('.js'))
     .map((f) => readFileSync(`${assets}/${f}`, 'utf8'))
     .join('')
   // Strings that exist only in the simulator and its seed data.
-  for (const mark of ['owner@demo.example', 'tawallaha.partner.sim', 'برودة الدار'])
+  for (const mark of [
+    'owner@demo.example',
+    'tawallaha.partner.sim',
+    'برودة الدار',
+    'demo-code',
+    'demo-title',
+  ])
     expect(code.includes(mark), mark).toBe(false)
   await signedOut(page)
   await page.goto('/#/login/email')

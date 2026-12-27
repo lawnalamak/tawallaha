@@ -5,11 +5,12 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const out = root + 'dist/partner-portal/'
-execFileSync('npx', ['vite', 'build', '--config', 'src/portals/partner/vite.config.ts'], {
-  cwd: root,
-  stdio: 'inherit',
-  env: { ...process.env, PARTNER_SINGLE_FILE: '1', VITE_PARTNER_API: undefined },
-})
+// A review file has no server behind it, so it is built in the simulator test mode, by name.
+execFileSync(
+  'npx',
+  ['vite', 'build', '--config', 'src/portals/partner/vite.config.ts', '--mode', 'simulator'],
+  { cwd: root, stdio: 'inherit', env: { ...process.env, PARTNER_SINGLE_FILE: '1' } },
+)
 
 const read = (path) => readFileSync(out + path.replace(/^\.\//, ''), 'utf8')
 let html = read('index.html')

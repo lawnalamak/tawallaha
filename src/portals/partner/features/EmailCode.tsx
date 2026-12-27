@@ -8,6 +8,7 @@ import {
   validEmail,
   type EmailChallenge,
 } from '../../../../shared/contracts/partner'
+import { SIMULATOR } from '../app/mode'
 import { errorText, useApp } from '../app/context'
 import { fill } from '../i18n'
 import { Button, Field, Notice } from '../ui/core'
@@ -185,7 +186,7 @@ export function CodeStep({
           {t.auth.codeSent} <span className="ltr">{pending.email}</span>
         </p>
       </div>
-      {simulator && (
+      {SIMULATOR && simulator && (
         <Notice tone="attention">
           {t.auth.simNote}{' '}
           <strong className="ltr" data-testid="demo-code">

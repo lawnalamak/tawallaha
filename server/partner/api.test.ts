@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { partnerRequest, workspace } from '../../shared/contracts/partner'
-import { EMAIL_A, EMAIL_B, PHONE_A, browser, fakeServer, type FakeServer } from './testing'
+import { createPartnerApi } from './api'
+import { memoryStore } from './memory-store'
+import {
+  EMAIL_A,
+  EMAIL_B,
+  ORIGIN,
+  PHONE_A,
+  PHONE_B,
+  browser,
+  fakeMailer,
+  fakeRegistry,
+  fakeServer,
+  type FakeServer,
+} from './testing'
 
 const HOUR = 3_600_000
 const NEW_A = 'req_biz_a_0'
@@ -25,7 +38,7 @@ const offer = (server: FakeServer, price = 200) => ({
   },
 })
 const offersOn = (server: FakeServer, id: string) =>
-  server.store.data().requests.find((r) => r.view.id === id)!.view.offers.length
+  server.registry.records.find((r) => r.view.id === id)!.view.offers.length
 const member = (server: FakeServer, businessId: string, employeeId: string) =>
   server.store.data().businesses[businessId].employees.find((e) => e.id === employeeId)!
 
@@ -267,7 +280,7 @@ test('lists and counts hold only the signed-in business, without customer secret
   const a = await signedIn(server, EMAIL_A)
   const one = await a.get(`/requests/${NEW_A}`)
   const view = partnerRequest.parse(one.body)
-  const record = server.store.data().requests.find((r) => r.view.id === NEW_A)!
+  const record = server.registry.records.find((r) => r.view.id === NEW_A)!
   assert.ok(!JSON.stringify(view).includes(record.customer.phone))
   assert.ok(!JSON.stringify(view).includes(record.customer.location))
 })
@@ -322,7 +335,7 @@ test('a resend is recognised after the deadline; a first send is not accepted th
   const command = offer(server)
   await tab.post(`/requests/${NEW_A}/commands`, command, { key: 'k1' })
   server.clock.ahead = 11 * HOUR
-  const overdue = server.store.data().requests.find((r) => r.view.id === 'req_biz_a_1')!
+  const overdue = server.registry.records.find((r) => r.view.id === 'req_biz_a_1')!
   overdue.view.respondBy = new Date(server.now() - 1).toISOString()
   assert.equal((await tab.post(`/requests/${NEW_A}/commands`, command, { key: 'k1' })).status, 200)
   const late = await tab.post('/requests/req_biz_a_1/commands', offer(server), { key: 'k2' })
@@ -388,4 +401,178 @@ test('an email that signs in another account cannot be linked, and a stale scree
   a.cookie = b.cookie
   const stale = await a.post('/auth/email/link', { email: 'x@demo.example' })
   assert.deepEqual([stale.status, stale.body.error], [409, 'account_changed'])
+})
+
+// ---- the request record ---------------------------------------------------------------------
+
+const LIST = '/requests?limit=50&offset=0&bucket=all&sort=newest&search=&city=&branchId='
+
+test('a record that cannot be reached is an error, never an empty list or zero counts', async () => {
+  const server = fakeServer()
+  const tab = await signedIn(server)
+  server.registry.down = true
+  for (const path of ['/dashboard', LIST, `/requests/${NEW_A}`]) {
+    const read = await tab.get(path)
+    assert.deepEqual([read.status, read.body], [503, { error: 'unavailable' }], path)
+  }
+  const sent = await tab.post(`/requests/${NEW_A}/commands`, offer(server), { key: 'k1' })
+  assert.equal(sent.status, 503)
+  // The account itself is the portal's own and still loads.
+  assert.equal((await tab.get('/workspace')).status, 200)
+  server.registry.down = false
+  assert.equal((await tab.post(`/requests/${NEW_A}/commands`, offer(server), { key: 'k1' })).status, 200)
+  assert.equal(offersOn(server, NEW_A), 1)
+})
+
+test('an answer outside the contract is a failure and nothing of it is shown', async () => {
+  const server = fakeServer()
+  const tab = await signedIn(server)
+  Object.assign(server.registry.records.find((r) => r.view.id === NEW_A)!.view, {
+    customerPhone: '966511111111',
+  })
+  for (const path of [LIST, `/requests/${NEW_A}`, '/dashboard']) {
+    const read = await tab.get(path)
+    assert.equal(read.status, 503, path)
+    assert.ok(!JSON.stringify(read.body).includes('966511111111'), path)
+  }
+})
+
+test('a send whose answer is lost is applied once when resent with the same key', async () => {
+  for (const fault of ['loseReply', 'failApply'] as const) {
+    const server = fakeServer()
+    const tab = await signedIn(server)
+    const command = offer(server)
+    const path = `/requests/${NEW_A}/commands`
+    server.registry[fault] = true
+    assert.equal((await tab.post(path, command, { key: 'k1' })).status, 503, fault)
+    server.registry[fault] = false
+    const again = await tab.post(path, command, { key: 'k1' })
+    assert.equal(again.status, 200, fault)
+    assert.equal(partnerRequest.parse(again.body).state, 'offered', fault)
+    assert.equal(offersOn(server, NEW_A), 1, fault)
+    const other = await tab.post(path, offer(server, 999), { key: 'k1' })
+    assert.deepEqual([other.status, other.body.error], [409, 'key_reused'], fault)
+  }
+})
+
+test('while one offer is on its way, a second one for the same request is not passed on', async () => {
+  const server = fakeServer()
+  const tab = await signedIn(server)
+  const path = `/requests/${NEW_A}/commands`
+  let release!: () => void
+  server.registry.wait = new Promise((done) => (release = done))
+  const first = tab.post(path, offer(server, 100), { key: 'x' })
+  for (let i = 0; !server.registry.applyCalls; i++) {
+    assert.ok(i < 200, 'the first offer never reached the record')
+    await new Promise((done) => setTimeout(done, 5))
+  }
+  const second = await tab.post(path, offer(server, 300), { key: 'y' })
+  assert.deepEqual([second.status, second.body.error], [409, 'in_progress'])
+  release()
+  assert.equal((await first).status, 200)
+  assert.equal(server.registry.applyCalls, 1)
+  assert.deepEqual(server.store.data().holds, {})
+})
+
+test('a refused send leaves no receipt and no hold behind', async () => {
+  const server = fakeServer()
+  const tab = await signedIn(server)
+  const past = offer(server)
+  past.offer.startsAt = new Date(server.now() - HOUR).toISOString()
+  await tab.post(`/requests/${NEW_A}/commands`, past, { key: 'k' })
+  await tab.post(`/requests/${NEW_B}/commands`, offer(server), { key: 'k2' })
+  assert.deepEqual([server.store.data().receipts, server.store.data().holds], [{}, {}])
+  assert.equal(server.registry.applyCalls, 0)
+})
+
+// ---- a store with nothing in it --------------------------------------------------------------
+
+const account = { name: 'ورشة التجربة', city: 'الرياض', service: 'تكييف', receiving: true }
+
+function emptyServer() {
+  const store = memoryStore({
+    businesses: {},
+    emails: {},
+    sessions: {},
+    challenges: {},
+    sends: {},
+    receipts: {},
+    holds: {},
+  })
+  const registry = fakeRegistry(Date.now)
+  const mailer = fakeMailer()
+  const api = createPartnerApi({
+    store,
+    requests: registry,
+    mailer,
+    origins: [ORIGIN],
+    secret: 'test-only-secret',
+  })
+  return { api, store, registry, mailer, clock: { ahead: 0 }, now: Date.now }
+}
+
+test('nothing exists until WhatsApp verification names a partner', async () => {
+  const server = emptyServer()
+  const tab = browser(server)
+  assert.equal(await server.api.sessionForVerifiedPhone(PHONE_A), null)
+  assert.equal((await tab.signIn(EMAIL_A)).body.outcome, 'no_partner')
+  assert.deepEqual(server.store.data().businesses, {})
+  const cookie = await server.api.sessionForVerifiedPhone(PHONE_A, undefined, {
+    ...account,
+    consentedAt: null,
+  })
+  tab.cookie = cookie!.split(';')[0]
+  await tab.whoAmI()
+  const shown = workspace.parse((await tab.get('/workspace')).body)
+  assert.deepEqual(
+    [shown.business.name, shown.business.coverage[0].city, shown.business.fields],
+    [account.name, account.city, [account.service]],
+  )
+  assert.equal(shown.business.verification.state, 'unverified')
+  assert.deepEqual([shown.branches, shown.services, shown.notifications], [[], [], []])
+  await server.api.sessionForVerifiedPhone(PHONE_A, undefined, { ...account, consentedAt: null })
+  assert.equal(Object.keys(server.store.data().businesses).length, 1)
+})
+
+test('two accounts made from WhatsApp each reach only their own requests', async () => {
+  const server = emptyServer()
+  const tabs = []
+  for (const phone of [PHONE_A, PHONE_B]) {
+    const tab = browser(server)
+    const cookie = await server.api.sessionForVerifiedPhone(phone, undefined, {
+      ...account,
+      consentedAt: new Date().toISOString(),
+    })
+    tab.cookie = cookie!.split(';')[0]
+    await tab.whoAmI()
+    tabs.push(tab)
+  }
+  const [a, b] = tabs
+  const ids = async (tab: typeof a) =>
+    (await tab.get(LIST)).body.items.map((r: { id: string }) => r.id).sort()
+  assert.ok((await ids(a)).length && (await ids(a)).every((id: string) => id.startsWith('req_biz_a_')))
+  assert.ok((await ids(b)).every((id: string) => id.startsWith('req_biz_b_')))
+  assert.equal((await b.get(`/requests/${NEW_A}`)).status, 404)
+})
+
+// ---- expired leftovers -----------------------------------------------------------------------
+
+test('cleaning removes what has expired and keeps what is still in use', async () => {
+  const server = fakeServer()
+  const tab = await signedIn(server)
+  await tab.post(`/requests/${NEW_A}/commands`, offer(server), { key: 'k1' })
+  await browser(server).post('/auth/email/start', { email: 'left@demo.example' })
+  const counts = () => {
+    const d = server.store.data()
+    return [d.sessions, d.challenges, d.sends, d.receipts].map((x) => Object.keys(x).length)
+  }
+  assert.ok((await server.store.purge(server.now())) !== null)
+  assert.deepEqual(counts(), [1, 1, 2, 1])
+  await server.store.purge(server.now() + 2 * HOUR)
+  assert.deepEqual(counts(), [1, 0, 0, 1])
+  await server.store.purge(server.now() + 13 * HOUR)
+  assert.deepEqual(counts(), [0, 0, 0, 1])
+  assert.equal(await server.store.purge(server.now() + 8 * 24 * HOUR), null)
+  assert.deepEqual(counts(), [0, 0, 0, 0])
+  assert.equal(Object.keys(server.store.data().emails).length, 2)
 })

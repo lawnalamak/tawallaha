@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Brand, LanguageButton } from '../features/Brand'
 import { forgetStored } from '../features/EmailCode'
 import { SimulationBar } from '../features/SimulationBar'
+import { SIMULATOR } from './mode'
 import { Button } from '../ui/core'
 import { errorText, useApp, useData, useWorkspace } from './context'
 import { forgetDestination } from './destination'
@@ -72,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
       >
         {t.app.skip}
       </a>
-      <SimulationBar />
+      {SIMULATOR && <SimulationBar />}
       {!online && (
         <div className="banner" role="alert">
           {t.common.offlineBanner}
