@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { offerMark, workspace, type PartnerRequest } from '../../shared/contracts/partner'
+import { offerMark, seenOffer, workspace, type PartnerRequest } from '../../shared/contracts/partner'
 import { switchboardSource } from './switchboard'
 import { switchboardStandIn } from './switchboard-standin.testing'
 import { HOST_PASSES } from '../../e2e/partner/host'
@@ -420,4 +420,136 @@ test('TA-17: a write that says nothing about the screen is taken as before', asy
   const { tab, id, standing } = await bothSee200()
   assert.equal((await send(tab, id, offer(150, 'revise_offer'), 'old-client')).status, 200)
   assert.deepEqual(standing(), { price: 150, withdrawn: false })
+})
+
+/*
+ * TA-20: the switchboard counts the changes of each partner's offer. The screen is shown that count
+ * and names it in a write, and the switchboard writes only if it still stands.
+ */
+async function counted() {
+  const t = await twoTabs()
+  /** The request as a screen that asks for the count is given it. */
+  const screen = async () => (await t.tab.get(`/requests/${t.id}?revision=1`)).body as PartnerRequest
+  const saw = async () => seenOffer(await screen())
+  /** The writes that reached the switchboard. */
+  const applied = () => t.board.asked.map((body) => JSON.parse(body)).filter((body) => 'command' in body)
+  return { ...t, screen, saw, applied }
+}
+
+test('TA-20: the count is asked for, and shown only to a screen that asks for it', async () => {
+  const { board, tab, id, screen, saw, write } = await counted()
+  assert.equal((await screen()).offerRevision, 0)
+  const written = await write(offer(200), 'a1', await saw())
+  assert.equal(written.status, 200)
+  assert.equal((await screen()).offerRevision, 1)
+
+  // A tab from before the count refuses a field it does not know, so none of these carry it.
+  assert.ok(!('offerRevision' in written.body))
+  assert.ok(!('offerRevision' in (await tab.get(`/requests/${id}`)).body))
+  assert.ok(!('offerRevision' in (await items(tab))[0]))
+  for (const body of board.asked.map((sent) => JSON.parse(sent)))
+    if (!('command' in body)) assert.equal(body.includeOfferRevision, true)
+})
+
+test('TA-20: send, revise and withdraw name the count the screen showed', async () => {
+  const { write, saw, applied } = await counted()
+  assert.equal((await write(offer(200), 'a1', await saw())).status, 200)
+  assert.equal((await write(offer(180, 'revise_offer'), 'a2', await saw())).status, 200)
+  assert.equal((await write(withdraw(), 'a3', await saw())).status, 200)
+  assert.deepEqual(
+    applied().map((body) => [body.command, body.expectedOfferRevision]),
+    [
+      ['send_offer', 0],
+      ['revise_offer', 1],
+      ['withdraw_offer', 2],
+    ],
+  )
+})
+
+for (const kind of ['send_offer', 'revise_offer', 'withdraw_offer'])
+  test(`TA-20: ${kind} does not write over a change made between the read and the write`, async () => {
+    const { board, id, write, saw, screen, standing, applied } = await counted()
+    if (kind !== 'send_offer') await write(offer(200), 'first', await saw())
+    const command = kind === 'withdraw_offer' ? withdraw() : offer(190, kind)
+    const before = await saw()
+    const writes = board.writes
+    board.beforeApply = (request) => {
+      board.beforeApply = null
+      board.takeElsewhere(request, 150)
+    }
+
+    assert.deepEqual(answer(await write(command, 'a1', before)), [409, OFFERED])
+    assert.deepEqual(standing(), { price: 150, withdrawn: false })
+    // Sent to the switchboard once: nothing retries it on its own.
+    assert.equal(applied().filter((body) => body.key === 'a1').length, 1)
+    assert.equal(board.writes, writes)
+
+    // The next read shows what stands, and a write made after looking at it lands.
+    const now = await screen()
+    assert.equal(now.offers.at(-1)!.price, 150)
+    const after = kind === 'withdraw_offer' ? withdraw() : offer(190, 'revise_offer')
+    assert.equal((await write(after, 'a2', await saw())).status, 200)
+    assert.equal(board.offerOf(id)!.withdrawn, kind === 'withdraw_offer')
+  })
+
+test('TA-20: a resend names the count it was made under, and is replayed', async () => {
+  const { board, write, saw, standing, applied } = await counted()
+  await write(offer(200), 'first', await saw())
+  const old = await saw()
+  const down = offer(180, 'revise_offer')
+  board.loseReply = true
+  assert.equal((await write(down, 'a1', old)).status, 503)
+  board.loseReply = false
+
+  assert.equal((await write(down, 'a1', old)).status, 200)
+  assert.deepEqual(standing(), { price: 180, withdrawn: false })
+  assert.equal(board.writes, 2)
+  assert.deepEqual(
+    applied()
+      .filter((body) => body.key === 'a1')
+      .map((body) => body.expectedOfferRevision),
+    [1, 1],
+  )
+})
+
+test('TA-20: a switchboard from before the count is read and written as before', async () => {
+  const { board, tab, write, saw, screen, standing, applied } = await counted()
+  board.old = true
+  assert.equal((await items(tab)).length, 1)
+  assert.ok(!('offerRevision' in (await screen())))
+  assert.equal((await write(offer(200), 'a1', await saw())).status, 200)
+  assert.equal((await write(offer(180, 'revise_offer'), 'a2', await saw())).status, 200)
+  assert.equal((await write(withdraw(), 'a3', await saw())).status, 200)
+  assert.deepEqual(standing(), { price: 180, withdrawn: true })
+  for (const body of applied()) {
+    assert.ok(!('includeOfferRevision' in body), JSON.stringify(body))
+    assert.ok(!('expectedOfferRevision' in body), JSON.stringify(body))
+  }
+})
+
+test('TA-20: a count that was shown is never dropped to get a write through', async () => {
+  const { board, write, saw, standing, applied } = await counted()
+  await write(offer(200), 'first', await saw())
+  const old = await saw()
+  board.old = true
+
+  assert.deepEqual(answer(await write(offer(180, 'revise_offer'), 'a1', old)), [422, 'invalid'])
+  assert.deepEqual(standing(), { price: 200, withdrawn: false })
+  assert.deepEqual(
+    applied()
+      .filter((body) => body.key === 'a1')
+      .map((body) => body.expectedOfferRevision),
+    [1],
+  )
+})
+
+test('TA-20: a tab from before the count writes as it did; a broken count writes nothing', async () => {
+  const { tab, id, look, write, applied } = await counted()
+  assert.equal((await write(offer(200), 'a1', await look())).status, 200)
+  assert.equal((await send(tab, id, offer(180, 'revise_offer'), 'a2')).status, 200)
+  for (const body of applied()) assert.ok(!('expectedOfferRevision' in body), JSON.stringify(body))
+
+  const broken = `${await look()}.x`
+  assert.deepEqual(answer(await write(offer(170, 'revise_offer'), 'a3', broken)), [409, OFFERED])
+  assert.equal(applied().length, 2)
 })

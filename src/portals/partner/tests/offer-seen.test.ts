@@ -4,7 +4,10 @@ import { test } from 'node:test'
 import {
   leftBy,
   offerMark,
+  offerMoved,
+  partnerRequest,
   PartnerError,
+  seenOffer,
   type Offer,
   type RequestCommand,
 } from '../../../../shared/contracts/partner'
@@ -101,4 +104,38 @@ test('the live gateway sends the mark in the address and rereads after a refusal
   assert.equal(sent[1]!.url.search, '')
   assert.deepEqual(Object.keys(sent[0]!.headers), Object.keys(sent[1]!.headers))
   assert.equal(reread, 2)
+})
+
+test('TA-20: what a screen saw is the mark, and the record’s count when it gave one', () => {
+  const offers = [offer()]
+  const mark = offerMark(offers)
+  assert.equal(seenOffer({ offers }), mark)
+  assert.equal(seenOffer({ offers, offerRevision: 0 }), `${mark}.0`)
+  assert.equal(seenOffer({ offers, offerRevision: 3 }), `${mark}.3`)
+
+  assert.equal(offerMoved(`${mark}.3`, { offers, offerRevision: 3 }), false)
+  assert.equal(offerMoved(`${mark}.3`, { offers, offerRevision: 4 }), true)
+  assert.equal(offerMoved(`${mark}.3`, { offers: [offer({ price: 180 })], offerRevision: 3 }), true)
+  // A count only one side has says nothing: the mark decides.
+  assert.equal(offerMoved(mark, { offers, offerRevision: 3 }), false)
+  assert.equal(offerMoved(`${mark}.3`, { offers }), false)
+})
+
+test('TA-20: the screen asks for the count, and reads an answer with or without it', async () => {
+  const { sim, clock } = world()
+  await sim.signIn('biz_a')
+  const id = sim.simulate('new_request')!
+  const view = await sim.command(id, { type: 'send_offer', offer: input(clock.now, 200) }, 'a')
+  assert.ok(partnerRequest.safeParse(view).success)
+  assert.ok(partnerRequest.safeParse({ ...view, offerRevision: 0 }).success)
+  assert.ok(!partnerRequest.safeParse({ ...view, offerRevision: -1 }).success)
+  assert.ok(!partnerRequest.safeParse({ ...view, offerRevision: 1.5 }).success)
+
+  const asked: string[] = []
+  const live = httpGateway('', (async (url: string) => {
+    asked.push(url)
+    return Response.json({ ...view, offerRevision: 1 })
+  }) as typeof fetch)
+  assert.equal((await live.get(id)).offerRevision, 1)
+  assert.equal(new URL(asked[0]!, 'https://portal.test').searchParams.get('revision'), '1')
 })

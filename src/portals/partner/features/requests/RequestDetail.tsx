@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   PartnerError,
   leftBy,
-  offerMark,
+  offerMoved,
+  seenOffer,
   type PartnerRequest,
   type RequestCommand,
 } from '../../../../../shared/contracts/partner'
@@ -192,7 +193,7 @@ function NextStep({
   // A withdrawal is of the offer the sheet showed, so the sheet keeps its mark.
   const [sheet, setSheet] = useState<{ kind: SheetKind; seen: string } | null>(null)
   const now = useOfferNow()
-  const moved = sheet?.kind === 'withdraw_offer' && sheet.seen !== offerMark(r.offers)
+  const moved = sheet?.kind === 'withdraw_offer' && offerMoved(sheet.seen, r)
   useEffect(() => {
     if (!moved || busy) return
     setSheet(null)
@@ -220,7 +221,7 @@ function NextStep({
   )
   const open = (kind: SheetKind, variant?: 'primary' | 'ghost') =>
     allowed(kind) && (
-      <Button key={kind} variant={variant} onClick={() => setSheet({ kind, seen: offerMark(r.offers) })}>
+      <Button key={kind} variant={variant} onClick={() => setSheet({ kind, seen: seenOffer(r) })}>
         {t.action[kind]}
       </Button>
     )

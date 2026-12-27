@@ -195,3 +195,99 @@ test('an unsent offer is not resent after another tab has offered and withdrawn'
   expect(api.board.offerOf(id)).toMatchObject({ price: 300, withdrawn: true })
   expect(api.board.writes).toBe(2)
 })
+
+/*
+ * TA-20: the switchboard compares the count of offer changes as it writes, so a change that did not
+ * come through the portal is caught even when it lands between the portal's read and its write.
+ */
+
+/** Staff set 150 at the switchboard after the portal has read the request, before it writes. */
+function changedMidWay(api: ApiServer) {
+  api.board.beforeApply = (id) => {
+    api.board.beforeApply = null
+    api.board.takeElsewhere(id, 150)
+  }
+}
+
+const applied = (api: ApiServer) =>
+  api.board.asked.map((body) => JSON.parse(body)).filter((body) => 'command' in body)
+
+test('a price set at the switchboard mid-send is shown for review, not written over', async ({
+  page,
+  api,
+}) => {
+  const id = await offered(page, api)
+  await press(page, 'عدّل العرض')
+  await prepare(page, '180')
+  changedMidWay(api)
+  await press(page, 'أرسل العرض')
+
+  await expect(notice(page)).toContainText(/العرض القائم الآن: .*150/)
+  await expect(review(page)).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'أعد إرسال العرض نفسه' })).toHaveCount(0)
+  expect(api.board.offerOf(id)).toMatchObject({ price: 150 })
+  // The first offer and the refused change: nothing was sent again on its own.
+  expect(applied(api).map((body) => body.expectedOfferRevision)).toEqual([0, 1])
+
+  await press(page, 'راجعت العرض الحالي')
+  await prepare(page, '140')
+  await press(page, 'أرسل العرض')
+  await expect(page.locator('#next-step')).toBeVisible()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 140 })
+  expect(applied(api).map((body) => body.expectedOfferRevision)).toEqual([0, 1, 2])
+})
+
+test('a price set at the switchboard mid-withdrawal is shown before it is withdrawn', async ({
+  page,
+  api,
+}) => {
+  const id = await offered(page, api)
+  await press(page, 'اسحب العرض')
+  const sheet = page.getByRole('dialog', { name: 'اسحب العرض' })
+  changedMidWay(api)
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+
+  await expect(sheet).toBeHidden()
+  await expect(toast(page, CHANGED).first()).toBeVisible()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 150, withdrawn: false })
+  expect(applied(api)).toHaveLength(2)
+
+  await press(page, 'اسحب العرض')
+  await expect(sheet).toContainText(/العرض القائم الآن: .*150/)
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 150, withdrawn: true })
+})
+
+test('a first offer that meets one already set at the switchboard asks for review', async ({
+  page,
+  api,
+}) => {
+  const id = api.board.link(await register(page, api))
+  await open(page, `#/requests/${id}`)
+  await press(page, 'أرسل عرضًا')
+  await prepare(page, '200')
+  changedMidWay(api)
+  await press(page, 'أرسل العرض')
+
+  await expect(notice(page)).toContainText(/العرض القائم الآن: .*150/)
+  await expect(review(page)).toBeDisabled()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 150, key: null })
+  expect(applied(api).map((body) => body.expectedOfferRevision)).toEqual([0])
+})
+
+test('with a switchboard from before the count, offers are sent, changed and withdrawn', async ({
+  page,
+  api,
+}) => {
+  api.board.old = true
+  const id = await offered(page, api)
+  await sendOffer(page, '180', 'عدّل العرض')
+  expect(api.board.offerOf(id)).toMatchObject({ price: 180 })
+  await press(page, 'اسحب العرض')
+  const sheet = page.getByRole('dialog', { name: 'اسحب العرض' })
+  await sheet.getByRole('button', { name: 'اسحب العرض', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 180, withdrawn: true })
+  for (const body of applied(api)) expect(body).not.toHaveProperty('expectedOfferRevision')
+})

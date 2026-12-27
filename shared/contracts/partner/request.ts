@@ -119,6 +119,8 @@ export const partnerRequest = z.strictObject({
   updatedAt: isoTime,
   respondBy: isoTime,
   offers: z.array(offer),
+  /** The record's count of changes to this partner's offer. Absent when the record keeps none. */
+  offerRevision: z.number().int().min(0).optional(),
   discountRequest: z
     .strictObject({ at: isoTime.nullable(), message: z.string().max(300), answered: z.boolean() })
     .nullable(),

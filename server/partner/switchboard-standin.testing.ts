@@ -11,7 +11,11 @@ import type {
 const HOUR = 3_600_000
 const hex = () => crypto.randomUUID().replaceAll('-', '')
 
-type Row = SwitchboardRequest & { writes: Map<string, string> }
+type Row = Omit<SwitchboardRequest, 'offerRevision'> & {
+  writes: Map<string, string>
+  /** Changes of this partner's offer: 0 before any, one more with each write that lands. */
+  revision: number
+}
 
 export function switchboardStandIn(now: () => number = Date.now) {
   const rows = new Map<string, Row>()
@@ -19,8 +23,9 @@ export function switchboardStandIn(now: () => number = Date.now) {
 
   const refuse = (error: SwitchboardRefusal) =>
     Response.json({ error }, { status: error === 'not_found' ? 404 : 409 })
-  const shown = ({ writes, ...request }: Row): SwitchboardRequest => ({
+  const shown = ({ writes, revision, ...request }: Row, asked: boolean): SwitchboardRequest => ({
     ...request,
+    ...(asked ? { offerRevision: revision } : {}),
     ...(standIn.leak ?? {}),
   })
 
@@ -33,6 +38,9 @@ export function switchboardStandIn(now: () => number = Date.now) {
     if (earlier !== undefined) return earlier === print ? 'replayed' : refuse('conflict')
     if (target.status === 'cancelled') return refuse('cancelled')
     if (target.status === 'closed') return refuse('conflict')
+    const { expectedOfferRevision } = sent
+    if (expectedOfferRevision !== undefined && expectedOfferRevision !== target.revision)
+      return refuse('offer_changed')
     const standing = target.offer && !target.offer.withdrawn ? target.offer : null
     if (sent.command === 'send_offer' && standing) return refuse('existing_offer')
     if (sent.command !== 'send_offer' && !standing) return refuse('conflict')
@@ -46,12 +54,15 @@ export function switchboardStandIn(now: () => number = Date.now) {
         ...(standing ? { previousPrice: standing.price } : {}),
       }
     if (sent.command === 'revise_offer') target.discountRequested = false
+    target.revision++
     target.writes.set(sent.key, print)
     standIn.writes++
     return 'applied'
   }
 
   const standIn = {
+    /** From before it counted offer changes: a body naming the count is not one it knows. */
+    old: false,
     /** Fail every call. */
     down: false,
     /** Receiving is not turned on for whoever asks. */
@@ -82,6 +93,7 @@ export function switchboardStandIn(now: () => number = Date.now) {
         discountRequested: false,
         offer: null,
         writes: new Map(),
+        revision: 0,
       })
       return id
     },
@@ -89,6 +101,24 @@ export function switchboardStandIn(now: () => number = Date.now) {
     close: (id: string) => void (row(id).status = 'closed'),
     askDiscount: (id: string) => void (row(id).discountRequested = true),
     offerOf: (id: string) => row(id).offer,
+    /** The offer is changed some other way than through the portal, such as by staff. */
+    takeElsewhere(id: string, price: number) {
+      const target = row(id)
+      const was = target.offer
+      target.offer = {
+        kind: 'total',
+        currency: 'SAR',
+        startsAt: now() + 24 * HOUR,
+        validUntil: now() + 24 * HOUR,
+        ...was,
+        key: null,
+        price,
+        sentAt: now(),
+        withdrawn: false,
+        ...(was ? { previousPrice: was.price } : {}),
+      }
+      target.revision++
+    },
 
     async handle(request: Request): Promise<Response> {
       if (standIn.down) throw Error('the switchboard is down')
@@ -96,6 +126,9 @@ export function switchboardStandIn(now: () => number = Date.now) {
       const text = await request.text()
       standIn.asked.push(text)
       const body = JSON.parse(text) as SwitchboardApply
+      const named = 'includeOfferRevision' in body || 'expectedOfferRevision' in body
+      if (standIn.old && named) return Response.json({ error: 'invalid' }, { status: 400 })
+      const asked = body.includeOfferRevision === true || body.expectedOfferRevision !== undefined
       const { partnerId } = body.partner
       const theirs = (r: Row) => standIn.misroute || r.partnerId === partnerId
       if (standIn.inactive) {
@@ -103,16 +136,18 @@ export function switchboardStandIn(now: () => number = Date.now) {
         return refuse(route === '/v1/requests/get' ? 'not_found' : 'forbidden')
       }
       if (route === '/v1/requests/list')
-        return Response.json({ requests: [...rows.values()].filter(theirs).map(shown) })
+        return Response.json({
+          requests: [...rows.values()].filter(theirs).map((r) => shown(r, asked)),
+        })
       let target = rows.get(body.id)
       if (!target || !theirs(target)) return refuse('not_found')
-      if (route === '/v1/requests/get') return Response.json({ request: shown(target) })
+      if (route === '/v1/requests/get') return Response.json({ request: shown(target, asked) })
       standIn.beforeApply?.(target.id)
       target = row(body.id)
       const outcome = apply(target, body)
       if (outcome instanceof Response) return outcome
       if (standIn.loseReply) throw Error('the answer was lost')
-      return Response.json({ outcome, request: shown(target) })
+      return Response.json({ outcome, request: shown(target, asked) })
     },
 
     /** As the Service Binding the portal is given. */

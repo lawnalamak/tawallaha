@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   leftBy,
-  offerMark,
+  offerMoved,
   type Offer,
   type PartnerRequest,
 } from '../../../../../shared/contracts/partner'
@@ -71,7 +71,7 @@ export function useOfferSend(request: PartnerRequest) {
   const overtaken =
     !arrived &&
     pending?.seen !== undefined &&
-    pending.seen !== offerMark(request.offers) &&
+    offerMoved(pending.seen, request) &&
     !leftBy(request.offers, pending.command)
   const now = useOfferNow()
 

@@ -64,6 +64,8 @@ export const switchboardRequest = z.strictObject({
   status: z.enum(['open', 'cancelled', 'closed']),
   discountRequested: z.boolean(),
   offer: switchboardOffer.nullable(),
+  /** Sent only when asked for: 0 before any offer, one more with each write that lands. */
+  offerRevision: z.number().int().min(0).optional(),
 })
 export type SwitchboardRequest = z.infer<typeof switchboardRequest>
 
@@ -81,7 +83,14 @@ export const switchboardApplied = z.strictObject({
   request: switchboardRequest,
 })
 
-export type SwitchboardApply = { partner: SwitchboardPartner; id: string; key: string } & (
+export type SwitchboardApply = {
+  partner: SwitchboardPartner
+  id: string
+  key: string
+  includeOfferRevision?: true
+  /** The count on the sender's screen: nothing is written unless it still stands. */
+  expectedOfferRevision?: number
+} & (
   | {
       command: 'send_offer' | 'revise_offer'
       /** The partner agreed to share this quote with the requester only. */
@@ -107,5 +116,6 @@ export const SWITCHBOARD_REFUSALS = [
   'expired',
   'invalid',
   'rate_limited',
+  'offer_changed',
 ] as const
 export type SwitchboardRefusal = (typeof SWITCHBOARD_REFUSALS)[number]

@@ -35,7 +35,9 @@ import {
   changesOffer,
   leftBy,
   offerMark,
+  OFFER_REVISION_PARAM,
   OFFER_SEEN_PARAM,
+  readSeen,
 } from '../../shared/contracts/partner'
 import { registryFound, registryPartner } from '../../shared/contracts/partner/registry'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
@@ -159,6 +161,12 @@ function checked(value: unknown, now: number): PartnerRequest {
   expire(parsed.data, now)
   return parsed.data
 }
+
+/**
+ * Without the record's count of offer changes. Only the read that asks for it is given it: a screen
+ * from before refuses a field it does not know.
+ */
+const uncounted = ({ offerRevision, ...view }: PartnerRequest): PartnerRequest => view
 
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Path=${PREFIX}; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
@@ -324,7 +332,8 @@ export function createPartnerApi(options: PartnerApiOptions) {
       commands,
       list: () => from.list(partner),
       get: (id: string) => from.get(partner, id),
-      apply: (id: string, sent: RequestCommand, key: string) => from.apply(partner, id, sent, key),
+      apply: (id: string, sent: RequestCommand, key: string, counted?: number) =>
+        from.apply(partner, id, sent, key, counted),
     }
   }
 
@@ -341,7 +350,8 @@ export function createPartnerApi(options: PartnerApiOptions) {
       commands: plain.commands,
       list: () => reached(plain.list()),
       get: (id: string) => reached(plain.get(id)),
-      apply: (id: string, sent: RequestCommand, key: string) => reached(plain.apply(id, sent, key)),
+      apply: (id: string, sent: RequestCommand, key: string, counted?: number) =>
+        reached(plain.apply(id, sent, key, counted)),
     }
   }
 
@@ -371,7 +381,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       throw error
     }
     if (!Array.isArray(all)) throw unreachable()
-    const views = all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
+    const views = all.map((r) => uncounted(checked(r, now()))).filter((view) => seesBranch(who.me, view))
     return { views }
   }
 
@@ -429,8 +439,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
       const view = await one(who, id)
       // The offer on the sender's screen must still be the one on the record. A resend may find its
       // own work there instead; anything else is not written over, and nothing reaches the source.
-      const seen = new URL(request.url).searchParams.get(OFFER_SEEN_PARAM)
-      if (seen !== null && changesOffer(sent.type) && seen !== offerMark(view.offers))
+      const given = new URL(request.url).searchParams.get(OFFER_SEEN_PARAM)
+      const seen = given !== null && changesOffer(sent.type) ? readSeen(given) : null
+      if (seen && seen.mark !== offerMark(view.offers))
         if (!(known && leftBy(view.offers, sent))) throw new ApiError(409, 'offer_changed')
       // A write that may already have landed goes to the record again under the same key.
       if (!known) {
@@ -448,7 +459,8 @@ export function createPartnerApi(options: PartnerApiOptions) {
       })
       passed = true
       // `one` above answered, so there is a source.
-      const written = await ask(() => channel(who)!.apply(id, sent, key))
+      // The record compares the sender's count as it writes, so nothing slips in after the read.
+      const written = await ask(() => channel(who)!.apply(id, sent, key, seen?.revision))
       await store.transaction(async (tx) => {
         await tx.putReceipt(receipt, { print, done: true, expiresAt: iso(now() + RECEIPT_MS) })
         await release(tx)
@@ -859,10 +871,12 @@ export function createPartnerApi(options: PartnerApiOptions) {
         })
         return reply(200, listResult.parse({ ...listOf(views, query.data!, now()), intake }))
       }
-      case 'GET /requests/:id':
-        return reply(200, await read(request, (who) => one(who, matched![1])))
+      case 'GET /requests/:id': {
+        const view = await read(request, (who) => one(who, matched![1]))
+        return reply(200, url.searchParams.has(OFFER_REVISION_PARAM) ? view : uncounted(view))
+      }
       case 'POST /requests/:id/commands':
-        return reply(200, await command(request, matched![1]))
+        return reply(200, uncounted(await command(request, matched![1])))
       default:
         // Not "not_found": the portal reads that as "this item is not yours".
         throw new ApiError(404, 'no_route')

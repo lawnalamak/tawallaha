@@ -25,6 +25,7 @@ const REFUSED: Record<SwitchboardRefusal, [ErrorCode, string?]> = {
   expired: ['expired'],
   invalid: ['invalid'],
   rate_limited: ['rate_limited'],
+  offer_changed: ['conflict', 'offer_changed'],
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -85,6 +86,7 @@ function toPortal(asked: SwitchboardPartner, r: SwitchboardRequest): PartnerRequ
     updatedAt: iso(Math.max(r.receivedAt, r.offer?.sentAt ?? 0)),
     respondBy: iso(r.expiresAt),
     offers: offersOf(r),
+    ...(r.offerRevision === undefined ? {} : { offerRevision: r.offerRevision }),
     discountRequest: r.discountRequested ? { at: null, message: '', answered: false } : null,
     appointment: null,
     proofs: [],
@@ -100,9 +102,26 @@ export function switchboardSource(
   const call = <T>(route: string, body: object, schema: Parameters<typeof callRecord<T, string>>[3]) =>
     callRecord<T, string>(binding, `requests/${route}`, body, schema, REFUSED, timeoutMs, ORIGIN)
 
+  /**
+   * Reads ask for the count of offer changes. A switchboard from before it refuses a body naming
+   * it; a read changes nothing, so it is asked again without.
+   */
+  async function read<T>(
+    route: 'list' | 'get',
+    body: object,
+    schema: Parameters<typeof callRecord<T, string>>[3],
+  ) {
+    try {
+      return await call(route, { ...body, includeOfferRevision: true }, schema)
+    } catch (error) {
+      if (!(error instanceof PartnerError && error.code === 'invalid')) throw error
+      return call(route, body, schema)
+    }
+  }
+
   async function get(partner: SwitchboardPartner, id: string) {
     try {
-      const { request } = await call('get', { partner, id }, switchboardOne)
+      const { request } = await read('get', { partner, id }, switchboardOne)
       if (request.id !== id) throw Error('the switchboard answered for another request')
       return toPortal(partner, request)
     } catch (error) {
@@ -113,12 +132,12 @@ export function switchboardSource(
 
   return {
     async list(partner) {
-      const { requests, active } = await call('list', { partner }, switchboardList)
+      const { requests, active } = await read('list', { partner }, switchboardList)
       if (active === false) throw new PartnerError('forbidden', 'not_activated')
       return requests.map((r) => toPortal(partner, r))
     },
     get,
-    async apply(partner, id, command, key) {
+    async apply(partner, id, command, key, expectedOfferRevision) {
       // Opening a request writes nothing.
       if (command.type === 'view') {
         const view = await get(partner, id)
@@ -154,6 +173,9 @@ export function switchboardSource(
           },
         }
       } else throw new PartnerError('invalid', 'not_available')
+
+      // Never dropped once named: a switchboard that does not know it writes nothing.
+      if (expectedOfferRevision !== undefined) sent = { ...sent, expectedOfferRevision }
 
       const { outcome, request } = await call('apply', sent, switchboardApplied)
       const stored = request.offer

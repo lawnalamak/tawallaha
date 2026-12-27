@@ -3,7 +3,8 @@ import { Plus, X } from 'lucide-react'
 import {
   PartnerError,
   CURRENCIES,
-  offerMark,
+  offerMoved,
+  seenOffer,
   offerInput,
   toLatinDigits,
   type Attachment,
@@ -140,10 +141,10 @@ function OfferForm({
     attachments: current?.attachments ?? [],
   })
   const [saved] = useState(() => draft.read())
-  const mark = offerMark(r.offers)
+  const mark = seenOffer(r)
   const [seen, setSeen] = useState(() => saved?.seen ?? mark)
   // Not while our own write is on its way: the record moving then is that very offer arriving.
-  const moved = !busy && seen !== mark
+  const moved = !busy && offerMoved(seen, r)
   const [values, setValues] = useState<Values>(() => ({
     ...blank(),
     ...saved,
@@ -210,7 +211,8 @@ function OfferForm({
 
   async function send(offer: OfferInput) {
     const command = { type: current ? 'revise_offer' : 'send_offer', offer } as const
-    if (await sending.send(command, seen)) navigate(`requests/${r.id}`)
+    // Sent only from a preview of what is on screen now, so this is what the sender saw.
+    if (await sending.send(command, mark)) navigate(`requests/${r.id}`)
   }
 
   const head = (

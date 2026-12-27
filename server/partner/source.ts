@@ -17,5 +17,12 @@ export type RequestSource<Ref = PartnerRef> = {
    * first offer. Reject with PartnerError when the record refuses the write. Any other rejection
    * means the outcome is unknown, and the same key will be sent again.
    */
-  apply(partner: Ref, id: string, command: RequestCommand, key: string): Promise<PartnerRequest>
+  apply(
+    partner: Ref,
+    id: string,
+    command: RequestCommand,
+    key: string,
+    /** The count of offer changes on the sender's screen, for a record that keeps one. */
+    expectedOfferRevision?: number,
+  ): Promise<PartnerRequest>
 }

@@ -4,9 +4,15 @@
  * command itself is unchanged: an old client sends none, and an old server ignores it. Not a header
  * of its own, because the portal host passes on only the headers it lists.
  */
-import type { Offer, RequestCommand } from './request'
+import type { Offer, PartnerRequest, RequestCommand } from './request'
 
 export const OFFER_SEEN_PARAM = 'offer'
+
+/**
+ * TA-20: a screen that can read the record's count of offer changes asks for it with this, on the
+ * read of one request. Asked for, because a screen from before refuses a field it does not know.
+ */
+export const OFFER_REVISION_PARAM = 'revision'
 
 /** Commands that write over whatever offer is on the request. */
 export const changesOffer = (type: RequestCommand['type']) =>
@@ -47,4 +53,25 @@ export function leftBy(offers: readonly Offer[], command: RequestCommand) {
     same(last.startsAt, sent.startsAt) &&
     same(last.validUntil, sent.validUntil)
   )
+}
+
+type Seen = Pick<PartnerRequest, 'offers' | 'offerRevision'>
+
+/** What the screen showed: the offer's mark, and the record's own count when it gave one. */
+export function seenOffer({ offers, offerRevision }: Seen) {
+  const mark = offerMark(offers)
+  return offerRevision === undefined ? mark : `${mark}.${offerRevision}`
+}
+
+/** Anything that is not a mark with or without a count stays whole, and so matches no offer. */
+export function readSeen(seen: string) {
+  const counted = /^([^.]+)\.(\d{1,9})$/.exec(seen)
+  return counted ? { mark: counted[1]!, revision: Number(counted[2]) } : { mark: seen }
+}
+
+/** Whether the request no longer stands as the screen showed it. */
+export function offerMoved(seen: string, request: Seen) {
+  const { mark, revision } = readSeen(seen)
+  const counts = revision !== undefined && request.offerRevision !== undefined
+  return mark !== offerMark(request.offers) || (counts && revision !== request.offerRevision)
 }
