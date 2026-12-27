@@ -131,8 +131,9 @@ function Receiving() {
   const [pausing, setPausing] = useState(false)
   const [reason, setReason] = useState('')
   const { business } = ws
-  // With no number there is no way to send this partner a request, so no agreement is asked for.
-  if (!business.contacts.whatsapp) return <Notice>{t.requests.emailOnly}</Notice>
+  // With no number there is no agreement to ask for here: the portal cannot record it yet.
+  if (!business.contacts.whatsapp)
+    return <Notice>{ws.directRequests ? t.requests.direct : t.requests.emailOnly}</Notice>
   if (!business.consentAt)
     return (
       <section className="panel next stack tight">

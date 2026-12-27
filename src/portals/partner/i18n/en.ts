@@ -82,6 +82,7 @@ export const en: Dictionary = {
     validity: 'The offer must be valid until a future time.',
     existing_offer:
       'You already have an offer on this request and it did not change. It can be revised after the customer asks for a discount, at a lower price.',
+    cancelled: 'The request was cancelled, so nothing changed.',
     price_time_only:
       'Only the price, its kind and the time reach the customer. Remove the note, terms, warranty, extra items and files, then send.',
     validity_too_short: 'An offer cannot end before the request does. Choose a longer validity.',
@@ -235,6 +236,7 @@ export const en: Dictionary = {
     clearSearch: 'Clear search',
     emailOnly:
       'Customer requests currently arrive through WhatsApp only. Your account is registered by email, so no requests will appear here yet.',
+    direct: 'Requests linked to your account appear here, without the customer’s number.',
   },
   bucket: {
     all: 'All',

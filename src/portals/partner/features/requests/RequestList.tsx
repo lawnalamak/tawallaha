@@ -135,7 +135,7 @@ export function RequestList() {
               >
                 {search || city || branchId
                   ? t.requests.emptySearch
-                  : ws.business.contacts.whatsapp
+                  : ws.business.contacts.whatsapp || ws.directRequests
                     ? t.requests.empty
                     : t.requests.emailOnly}
               </Empty>
