@@ -197,8 +197,12 @@ final class ApiClient: @unchecked Sendable {
   private let lock = NSLock()
   /** طلبات الصفحة الجارية برقمها، ليلغيها من ترك انتظارها. */
   private var running: [String: Task<NativeResponse, Error>] = [:]
-  /** طلبات الخروج والحذف التي أرسلتها الصفحة. */
-  private var departures = 0
+  /** يزيد عند إرسال كل طلب خروج أو حذف وعند انتهائه. */
+  private var turn = 0
+  /** طلبات خروج أو حذف تنتظر رد الخادم. */
+  private var leaving = 0
+  /** كوكي الجلسة حين انتهى طلب خروج أو حذف دون رد يُعتد به. */
+  private var doubted: [String]?
   /** إلغاء سبق تسجيل طلبه. */
   private var cancelled: Set<String> = []
 
@@ -288,26 +292,71 @@ final class ApiClient: @unchecked Sendable {
       wanted.body = body
     }
     guard let request = request(wanted) else { return (nil, "refused") }
-    if request.httpMethod == "DELETE" { lock.withLock { departures += 1 } }
+    if isPrivateFile(request), closed() {
+      return (["status": 404, "headers": ["content-length": "0"], "body": ""], nil)
+    }
+    if request.httpMethod == "DELETE" {
+      lock.withLock {
+        turn += 1
+        leaving += 1
+      }
+    }
+    let asked = lock.withLock { turn }
     let task = Task { try await send(request) }
     let id = fields["id"] as? String
     if let id { track(id, task) }
     defer { if let id { untrack(id) } }
     do {
       let response = try await task.value
+      finished(request, status: response.status, asked: asked)
       return (
         ["status": response.status, "headers": response.headers, "body": response.body.base64EncodedString()],
         nil)
     } catch {
+      finished(request, status: nil, asked: asked)
       return (nil, "network")
     }
   }
 
+  private func cookies() -> [String] {
+    let stored = HTTPCookieStorage.shared.cookies(for: server.appendingPathComponent("api/personal/session"))
+    return stored?.filter { $0.name == "tw_s" }.map(\.value) ?? []
+  }
+
+  /** ما يقوله انتهاء طلب من الصفحة عن جلستها. */
+  private func finished(_ request: URLRequest, status: Int?, asked: Int) {
+    let now = cookies()
+    lock.withLock {
+      if request.httpMethod == "DELETE" {
+        turn += 1
+        leaving -= 1
+        // انقطاع أو مهلة أو خطأ خادم: لا يُعرف هل نُفّذ الطلب.
+        doubted = (status ?? 500) < 500 ? nil : now
+      } else if status == 200, asked == turn, leaving == 0, request.url?.path.hasSuffix("/snapshot") == true {
+        // طلب بدأ بعد آخر خروج أو حذف، وأجاب الخادم بأن الجلسة قائمة.
+        doubted = nil
+      }
+    }
+  }
+
+  /**
+   * لا يبدأ جلب خاص ما دام خروج أو حذف ينتظر رد الخادم، ولا بعد طلب لم يُرد عليه
+   * حتى يؤكد الخادم الجلسة أو تتبدل الكوكي.
+   */
+  private func closed() -> Bool {
+    let now = cookies()
+    return lock.withLock { leaving > 0 || doubted == now }
+  }
+
+  private func isPrivateFile(_ request: URLRequest) -> Bool {
+    guard let url = request.url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    else { return false }
+    return safePath(parts.percentEncodedPath)?.contains(apiPrefix + "files/") == true
+  }
+
   /** صاحب الجلسة كما يراه الجانب الأصلي: يتغير بتبدل الكوكي أو بطلب خروج أو حذف ولو لم يُرد عليه. */
   private func holder() -> [String] {
-    let cookies = HTTPCookieStorage.shared.cookies(for: server.appendingPathComponent("api/personal/session"))
-    let session = cookies?.filter { $0.name == "tw_s" }.map(\.value) ?? []
-    return [String(lock.withLock { departures })] + session
+    [String(lock.withLock { turn })] + cookies()
   }
 
   /** مرفق محفوظ للمشاركة خارج الصفحة. لا شيء إن لم يصل كاملًا. */
@@ -318,7 +367,8 @@ final class ApiClient: @unchecked Sendable {
 
   /**
    * طلب مورد من الصفحة: ملف من الحزمة، أو مرفق خاص يُجلب بجلسة صاحبه.
-   * المرفق الخاص، كاملًا أو جزءًا، لا يُسلَّم إن خرج صاحب الجلسة أو تبدّل أثناء جلبه. ملفات الحزمة عامة.
+   * المرفق الخاص لا يُطلب أثناء خروج أو حذف معلق (`closed`)، وكاملًا أو جزءًا لا يُسلَّم
+   * إن خرج صاحب الجلسة أو تبدّل أثناء جلبه. ملفات الحزمة عامة.
    */
   func respond(to url: URL, range: String?) async throws -> NativeResponse {
     let missing = NativeResponse(status: 404, headers: ["content-length": "0"], body: Data())
@@ -330,6 +380,7 @@ final class ApiClient: @unchecked Sendable {
       let path = raw + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
       guard let request = request(BridgeRequest(method: "GET", path: path)) else { return missing }
       let asked = holder()
+      guard !closed() else { return missing }
       let response = try await send(request)
       guard holder() == asked else { return missing }
       guard response.status == 200 else { return response }

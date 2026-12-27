@@ -381,6 +381,116 @@ func url(_ text: String) -> URL { URL(string: text)! }
     _ = try await harness("release")
     check(await quitting.value == 204, "signed out after the audio")
 
+    // بعد طلب الخروج أو الحذف وقبل رد الخادم لا يُبدأ جلب خاص: لا يبلغ الطلب الخادم أصلًا.
+    func fetched() async throws -> Int { Int(try await harness("fetched")) ?? -1 }
+    /** طلب خروج أو حذف كما ترسله الصفحة، ويعود برمز الرد أو لا شيء إن لم يأت. */
+    func leave(_ path: String, _ headers: [String: String], id: String? = nil) -> Task<Int?, Never> {
+      var message: [String: Any] = ["method": "DELETE", "path": "/api/personal" + path, "headers": headers]
+      if let id { message["id"] = id }
+      let data = try! JSONSerialization.data(withJSONObject: message)
+      return Task { await client.reply(to: try! JSONSerialization.jsonObject(with: data)).value?["status"] as? Int }
+    }
+    /** لا عرض ولا جزء ولا مشاركة، ولا طلب يغادر الجهاز؛ وملفات الحزمة تعمل. */
+    func shut(_ file: URL, _ name: String) async throws {
+      let before = try await fetched()
+      let whole = await load(file)
+      let part = await load(file, "bytes=0-3")
+      let shared = await client.attachment(file)
+      check(whole.status == 404 && whole.body.isEmpty && part.status == 404 && part.body.isEmpty && shared == nil,
+        "\(name): no private bytes", "\(whole.status) \(part.status) \(shared?.status ?? 0)")
+      // والصفحة لا تجلبه بـ fetch عبر الجسر، ولو رمّزت المسار.
+      let path = String(file.path.dropFirst("/api/personal".count))
+      for asked in [path, path.replacingOccurrences(of: "/files/", with: "/%66iles/")] {
+        let fetch = await call("GET", asked)
+        check(fetch.status == 404 && fetch.body.isEmpty, "\(name): page fetch refused", "\(fetch.status)")
+      }
+      let sent = try await fetched() - before
+      check(sent == 0, "\(name): nothing sent to the server", "\(sent) requests")
+      let open = await load(url("tawallaha://app/privacy.html"))
+      let openPart = await load(url("tawallaha://app/privacy.html"), "bytes=0-2")
+      check(open.status == 200 && open.body == page && openPart.status == 206, "\(name): public files stay")
+    }
+    func open(_ file: URL, _ name: String) async throws {
+      let before = try await fetched()
+      let whole = await load(file)
+      let part = await load(file, "bytes=0-3")
+      let shared = await client.attachment(file)
+      check(whole.status == 200 && whole.body == wave && part.status == 206 && shared?.body == wave,
+        "\(name): private files load", "\(whole.status) \(part.status) \(shared?.status ?? 0)")
+      let sent = try await fetched() - before
+      check(sent == 3, "\(name): requests reach the server", "\(sent)")
+    }
+    let stranger = app.merging(["x-tawallaha-account": "00000000-0000-4000-8000-000000000000"]) { $1 }
+
+    // خروج ينتظر رده.
+    let e = try await member("gate-e@example.com")
+    try await open(e.file, "before sign out")
+    _ = try await harness("hold?path=/api/personal/session")
+    let going = leave("/session", e.headers)
+    try await waitUntilHeld()
+    try await shut(e.file, "sign out pending")
+    _ = try await harness("release")
+    check(await going.value == 204, "signed out")
+    check(await load(e.file).body != wave, "nothing after sign out")
+
+    let f = try await member("gate-f@example.com")
+    try await open(f.file, "next account")
+
+    // حذف يرفضه الخادم: يعود الجلب لصاحب الجلسة.
+    _ = try await harness("hold?path=/api/personal/account")
+    let refused = leave("/account", stranger)
+    try await waitUntilHeld()
+    try await shut(f.file, "delete pending")
+    _ = try await harness("release")
+    check(await refused.value == 409, "server refuses another account")
+    try await open(f.file, "after refusal")
+
+    // طلبان معًا: لا يعود الجلب قبل رد الثاني.
+    _ = try await harness("hold?path=/api/personal/account")
+    let one = leave("/account", stranger)
+    try await waitUntilHeld()
+    _ = try await harness("hold?path=/api/personal/account")
+    let two = leave("/account", stranger)
+    try await waitUntilHeld("2")
+    _ = try await harness("release?first=1")
+    check(await one.value == 409, "first refused")
+    try await shut(f.file, "second still pending")
+    _ = try await harness("release")
+    check(await two.value == 409, "second refused")
+    try await open(f.file, "after both")
+
+    // حذف لم يُرد عليه ردًا يُعتد به: يبقى المنع حتى يؤكد الخادم الجلسة.
+    _ = try await harness("hold?path=/api/personal/snapshot")
+    let early = Task { await client.reply(to: ["method": "GET", "path": "/api/personal/snapshot", "headers": app]).value?["status"] as? Int }
+    try await waitUntilHeld()
+    _ = try await harness("fail?path=/api/personal/account&status=503")
+    check(await leave("/account", f.headers).value == 503, "delete gets no answer")
+    _ = try await harness("release")
+    check(await early.value == 200, "older snapshot arrives late")
+    try await shut(f.file, "delete unanswered")
+    check(await call("GET", "/snapshot").status == 200, "session confirmed")
+    try await open(f.file, "after confirmation")
+
+    // خروج بلا رد: التطبيق يعدّ نفسه خارجًا، ثم يعيد الطلب.
+    _ = try await harness("hold?path=/api/personal/session")
+    let lost = leave("/session", stranger, id: "leave-1")
+    try await waitUntilHeld()
+    _ = await client.reply(to: ["cancel": "leave-1"])
+    check(await lost.value == nil, "sign out times out")
+    _ = try await harness("release")
+    check(await call("GET", "/health").status == 200, "unrelated answer")
+    try await shut(f.file, "sign out unanswered")
+    check(await leave("/session", f.headers).value == 204, "sign out retried")
+    check(await load(f.file).body != wave, "nothing after the retry")
+
+    // خروج بلا رد ثم دخول آخر: التبديل لا ينكسر.
+    let g = try await member("gate-g@example.com")
+    _ = try await harness("fail?path=/api/personal/session&status=503")
+    check(await leave("/session", g.headers).value == 503, "sign out fails")
+    try await shut(g.file, "sign out failed")
+    let h = try await member("gate-h@example.com")
+    try await open(h.file, "new sign in")
+
     let dead = ApiClient(server: url("https://127.0.0.1:1"), device: "iPhone")
     let (value, error) = await dead.reply(to: ["method": "GET", "path": "/api/personal/health", "headers": app])
     check(value == nil && error == "network", "network failure is an error", "\(String(describing: error))")

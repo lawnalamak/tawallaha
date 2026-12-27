@@ -238,6 +238,44 @@ test('صورة تأخرت في العرض لا تصل بعد الخروج ودخ
   await expect(page.locator(`img[src="${filesOfA[0]}"]`)).toHaveCount(0)
 })
 
+test('حذف ينتظر رد الخادم لا يبدأ جلب صورة، ورفضه يعيدها', async () => {
+  await page.goto(ORIGIN + '/index.html#/chat')
+  await page.reload()
+  await expect(page.getByText('طلب الحساب الثاني').first()).toBeVisible()
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({ name: 'wall-b.png', mimeType: 'image/png', buffer: png() })
+  // المرفق جاهز في المسودة قبل الإرسال.
+  await expect(page.getByRole('button', { name: /wall-b\.png/ }).first()).toBeVisible()
+  await page.getByPlaceholder('اكتب طلبك هنا…').fill('صورة للثاني')
+  await page.getByRole('button', { name: 'أرسل', exact: true }).click()
+  const image = page.locator('img[src^="/api/personal/files/"]').first()
+  const shows = () =>
+    expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await shows()
+  const file = (await image.getAttribute('src'))!
+  await page.goto(ORIGIN + '/index.html#/account')
+  await harness('/__test/fail?path=/api/personal/account&status=409')
+  await harness('/__test/hold?path=/api/personal/account')
+  await page.getByRole('button', { name: 'احذف حسابي' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'احذف حسابي' }).click()
+  await expect.poll(() => harness('/__test/held')).toBe('1')
+
+  const before = await harness('/__test/fetched')
+  const seen = host.loads.length
+  await page.evaluate((src) => void (new Image().src = src + '?again'), file)
+  await expect.poll(() => host.loads.length).toBeGreaterThan(seen)
+  expect(host.loads.at(-1)).toEqual({ path: file, status: 404 })
+  expect(await harness('/__test/fetched')).toBe(before)
+
+  await harness('/__test/release')
+  await expect(page.getByText('تبدل الحساب من تبويب آخر')).toBeVisible()
+  await page.goto(ORIGIN + '/index.html#/chat')
+  await shows()
+  expect((await session()).phone).toBe('•••• 2222')
+})
+
 test('لا خطأ في الصفحة خلال التبديل', () => {
   expect(pageErrors).toEqual([])
 })
