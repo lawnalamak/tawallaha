@@ -80,6 +80,11 @@ export const en: Dictionary = {
     not_lower:
       'After a discount request the new price must be lower, with the same price type and currency.',
     validity: 'The offer must be valid until a future time.',
+    existing_offer:
+      'You already have an offer on this request and it did not change. It can be revised after the customer asks for a discount, at a lower price.',
+    price_time_only:
+      'Only the price, its kind and the time reach the customer. Remove the note, terms, warranty, extra items and files, then send.',
+    validity_too_short: 'An offer cannot end before the request does. Choose a longer validity.',
     start_time: 'Choose a time in the future.',
     reschedule_pending: 'Wait for the customer to answer the proposed time before starting.',
     last_owner: 'The account needs at least one owner.',
@@ -400,6 +405,9 @@ export const en: Dictionary = {
     attach: 'Attach photos or documents',
     attachHint: 'Up to 4 files, 5 MB each',
     preview: 'Review before sending',
+    recordNote:
+      'Only the price, its kind and the proposed time reach the customer, and the offer stays until the request ends.',
+    consent: 'By pressing “Send offer” you agree to share your quote with the requester only.',
     previewTitle: 'What the customer will receive',
     sendNow: 'Send offer',
     edit: 'Back to editing',
@@ -543,6 +551,8 @@ export const en: Dictionary = {
     p_support_write: 'Contact support',
     noCalendar: 'No upcoming appointments.',
     conflictDay: 'During time off',
+    undated: 'Appointments with no recorded date',
+    reportsCurrentOnly: 'The record keeps current requests only, so these counts are not a history.',
     reportsNote: 'Calculated from your account’s requests only.',
     received: 'Requests received',
     offered: 'Offered on',

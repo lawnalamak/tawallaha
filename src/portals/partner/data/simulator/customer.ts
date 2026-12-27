@@ -72,8 +72,9 @@ export function customerEvent(
     offer.state = 'accepted'
     view.state = 'awaiting_approval'
     view.appointment = {
-      startsAt: offer.startsAt,
-      durationMinutes: offer.durationMinutes,
+      // Offers made in the simulator always carry both.
+      startsAt: offer.startsAt!,
+      durationMinutes: offer.durationMinutes!,
       proposedStartsAt: null,
     }
     share()

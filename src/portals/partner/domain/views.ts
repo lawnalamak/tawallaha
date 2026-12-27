@@ -40,6 +40,6 @@ export function listOf(all: PartnerRequest[], query: ListQuery, now: number): Li
     items: matched.slice(query.offset, query.offset + query.limit),
     total: matched.length,
     counts: countBuckets(scoped, now),
-    cities: [...new Set(all.map((r) => r.area.city))].sort(),
+    cities: [...new Set(all.map((r) => r.area.city).filter(Boolean))].sort(),
   }
 }

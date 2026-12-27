@@ -51,7 +51,8 @@ export function clearPending(owner: PendingOwner) {
 /** The offer is already on the request. The proposed times are exact enough to identify it. */
 export function offerArrived(request: Pick<PartnerRequest, 'offers'>, command: OfferCommand) {
   const sent = command.offer
-  const same = (a: string, b: string) => Date.parse(a) === Date.parse(b)
+  // A record that keeps no times cannot prove which attempt an offer came from: resend asks it.
+  const same = (a: string | null, b: string) => a !== null && Date.parse(a) === Date.parse(b)
   return request.offers.some(
     (o) =>
       o.price === sent.price && same(o.validUntil, sent.validUntil) && same(o.startsAt, sent.startsAt),

@@ -1,4 +1,4 @@
-# طبقة خادم البوابة (TA-PARTNER-06 و07)
+# طبقة خادم البوابة (TA-PARTNER-06 إلى 08)
 
 `server/partner` معالج `Request → Response` مع مخزن دائم داخل Durable Object. **غير مركبة**: لا يستدعيها الـWorker المشترك، ولا تتصل بسجل واتساب أو بريد حقيقي، ولم تُنشر.
 
@@ -8,6 +8,7 @@
 | `durable-object.ts` | صنف `PartnerPortal` الذي يستضيف المعالج والمخزن وينظف المنتهي |
 | `durable-store.ts`  | `PartnerStore` بمعاملات تخزين الـDurable Object               |
 | `source.ts`         | `RequestSource`: الواجهة الوحيدة للطلبات والعروض              |
+| `binding.ts`        | `RequestSource` فوق Service Binding لسجل واتساب               |
 | `partner-record.ts` | إنشاء سجل نشاط من حساب واتساب **متحقق منه** فقط               |
 | `memory-store.ts`   | للاختبار فقط                                                  |
 
@@ -49,30 +50,65 @@
 
 الخطوات 2–5 في معاملة واحدة. استدعاء المصدر خارجها، فسحب العضوية بين الحجز والتنفيذ لا يوقف هذا الإرسال.
 
-## ربطه بسجل واتساب (دون مخزن طلبات موازٍ)
+## ربطه بسجل واتساب عبر Service Binding (TA-PARTNER-08)
 
-الوضع الحالي في `server/wa` (قراءة فقط، لم يُعدل):
+طرف البوابة منفذ: `server/partner/binding.ts` (`bindingSource(env.WHATSAPP)`) فوق العقد `shared/contracts/partner/whatsapp.ts`. **طرف واتساب غير منفذ**، ولم يُعدل `server/wa`. لا تخزن البوابة أي طلب.
 
-| المعلومة         | مكانها اليوم                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| الطلب            | غرفة العميل: `thread.collection` (`token`, `summary`, `language`, `expires`, `appointment`) |
-| دعوات الشركاء له | `collection.invites[]` (`id`, `provider`, `key`, `requested`, `revised`, `allowContact`)    |
-| العروض           | `collection.offers[]`، حتى 8؛ عرض المدعو يُعرف بـ`nonce = invite.id`                         |
-| طلبات شريك بعينه | غرفة الشريك: `thread.profile.invitations` (آخر 6 ساعات، حتى 5)                              |
-| حساب الشريك      | مفتاح `partner-account` في غرفة رقمه (`name`, `city`, `service`, `email`)                   |
+| النداء           | الإرسال                                               | الرد                          |
+| ---------------- | ----------------------------------------------------- | ----------------------------- |
+| `POST /v1/list`  | `{ partner }`                                         | `{ requests: [...] }` حتى 100 |
+| `POST /v1/get`   | `{ partner, id }`                                     | `{ request }`                 |
+| `POST /v1/apply` | `{ partner, id, key, command, consent: true, offer }` | `{ outcome, request }`        |
 
-المطلوب من الوكيل الرئيسي لتنفيذ `RequestSource` فوق هذا السجل، دون نسخه:
+المضيف `https://wa.internal`. `partner` هو `{ businessId, whatsapp }` من **جلسة البوابة وحدها**؛ لا يصل من المتصفح.
+`offer` = `{ kind, price, currency, slot: { ar, en }, validUntil }`. يحفظ السجل نص الموعد بلغة الطلب، بتوقيت الرياض.
 
-- **`list` و`get`:** مسار داخلي جديد يقرأ دعوات غرفة الشريك (`partner.whatsapp`)، ثم يقرأ من غرفة كل عميل طلب تلك الدعوة وعرض هذا الشريك **وحده**. الموجود اليوم (`/market` دون حقول) يعيد `summary` و`expires` فقط.
-- **`apply` لـ`send_offer` و`revise_offer`:** المسار الموجود `chat.internal/market` إلى `bidResponse` (`name`, `slot`, `kind`, `currency`, `price`, `agree=yes`).
-- **منع التكرار:** `bidResponse` لا يطبق عرضًا ثانيًا على الدعوة نفسها، لكنه يرد 200 سواء طُبق سعرك أو سعر سابق، ولا يعرف المفتاح. يلزم حفظ المفتاح مع العرض داخل غرفة العميل، أو مقارنة العرض المحفوظ قبل اعتباره نجاحًا.
-- **بعد حجز موعد** يرد `/market` بـ404، فلا يصلح لمتابعة الطلب بعده؛ المتابعة من مسار القراءة الجديد.
-- **حقول العقد غير الموجودة في السجل:** `reference`, `title`, `category`, `details`, `area`, `wantedAt`, `state`, `events`. يلزم قرار باشتقاقها؛ البوابة لا تخترعها. `summary` نص حر، فيجب تنقيته من الرقم والموقع قبل عرضه، و`budget` خاص لا يُمرر.
-- **غير موجود أصلًا:** حالة «شوهد» (`view`)، والاعتذار، وسحب العرض، وأوامر الموعد.
+`request` = `{ id, code, receivedAt, expiresAt, language, summary, discountRequested, offer, stage, closed }`، و`offer` = `{ key, kind, price, currency, slot, sentAt?, previousPrice?, withdrawn }` أو `null`. أي حقل زائد (رقم العميل، ميزانيته، عروض غيرك) يُرفض به الرد كله.
+
+### على طرف واتساب
+
+1. تقديم المسارات الثلاثة في مدخل مسمى (`WorkerEntrypoint`) لا يصله الإنترنت، وربطه: `"services": [{ "binding": "WHATSAPP", "service": "<عامل واتساب>", "entrypoint": "<المدخل>" }]`. وإن ركبت البوابة داخل العامل نفسه فيكفي كائن له `fetch` بالعقد ذاته.
+2. إعادة دعوات `partner.whatsapp` **وحده**، وقراءة عرضه وحده من غرفة كل عميل.
+3. `id` ثابت ومعتم، لا يُشتق ظاهرًا من رمز أو `nonce` أو رقم. `code` هو الرمز الذي يراه الشريك في دعوة واتساب.
+4. تطبيق العرض عبر `bidResponse` مع `agree=yes`، وحفظ `key` مع العرض **في المعاملة نفسها**:
+   - المفتاح نفسه والمحتوى نفسه: `outcome: replayed` دون كتابة. بمحتوى مختلف: `conflict`.
+   - `bidResponse` يرد 200 حين لا يكتب شيئًا: يُرد `existing_offer` لا `applied`.
+   - `validUntil` قبل `expiresAt`: `validity_too_short` (لا يستطيع السجل إنهاء العرض مبكرًا).
+5. الرفض 4xx بجسم `{ error }` من: `not_found, forbidden, conflict, existing_offer, expired, invalid, validity_too_short, rate_limited`. غير ذلك تعده البوابة **نتيجة مجهولة**: 503، ويبقى الإيصال، ويعاد الإرسال بالمفتاح نفسه.
+
+### ما تفعله البوابة بالرد
+
+- لا تعد الإرسال ناجحًا إلا إذا عاد عرض يحمل `key` المرسل نفسه بالسعر والنوع والعملة والموعد المرسلين. عرض بمفتاح آخر أو من واتساب: 409 `existing_offer`.
+- ترفض قبل الإرسال أي ملاحظة أو شروط أو ضمان أو بنود إضافية أو مرفقات (422 `price_time_only`)، بدل إسقاطها بصمت.
+- `view` لا يكتب شيئًا: السجل لا يحفظ «شوهد».
+- تنقي نص العميل من الأرقام (7 خانات فأكثر) والروابط والبريد. التنقية لا تلتقط العنوان المكتوب بالكلمات.
+
+### الحقول الناقصة في السجل
+
+لا تُخترع؛ تظهر فارغة أو يختفي موضعها.
+
+| يعرضه التصميم                                | في السجل               | في البوابة                                  |
+| -------------------------------------------- | ---------------------- | ------------------------------------------- |
+| العنوان                                      | لا                     | أول كلام العميل                             |
+| التصنيف، المدينة، الحي، التفاصيل، وقت الخدمة | لا                     | فارغ                                        |
+| مرفقات العميل                                | لا                     | يختفي القسم                                 |
+| سجل الأحداث، «شوهد»، وقت آخر تحديث           | لا                     | لا سجل؛ ولا تُحسب نسب ولا قيمة مؤكدة         |
+| تاريخ الموعد ومدته                           | نص `slot` فقط          | يظهر النص، وفي التقويم قسم «بلا تاريخ مسجّل» |
+| صلاحية العرض وشروطه وضمانه وملاحظته وبنوده   | لا                     | لا تُرسل                                     |
+| الطلبات المنتهية والقديمة                    | تختفي بانتهاء المجموعة | التقارير تنبه أنها للطلبات الحالية فقط      |
+
+### عوائق قبل أي ربط حقيقي
+
+- المسارات الثلاثة غير موجودة في `server/wa`. الموجود `/market` يعيد `summary` و`expires` فقط، ويرد 404 بعد حجز موعد.
+- لا فهرس لطلبات الشريك: `thread.profile.invitations` تحفظ آخر 6 ساعات وحتى 5.
+- لا مكان لحفظ مفتاح منع التكرار، ولا معرّف معتم للطلب.
+- تعديل السعر يقبله السجل بعد طلب تخفيض فقط. زر «تعديل العرض» قبله، أو إعادة العرض بعد سحبه، يعطي `existing_offer`.
+- أوامر ما بعد الاختيار (تأكيد، بدء، إنهاء، اعتذار، سحب) ليست في العقد وترد 422؛ ينفذها الشريك في واتساب.
+- **قرار لصاحب المشروع:** نص الموافقة قبل الإرسال («توافق على مشاركة عرضك مع صاحب الطلب فقط»)، وبقاء خانة المدة في النموذج وهي لا تصل العميل.
 
 ## ما يلزم لتركيبها
 
-1. تصدير صنف من `partnerPortalObject((env) => ({ mailer, origins, secret, requests }))`، وإضافة ربط Durable Object بـ`new_sqlite_classes` في إعداد wrangler.
+1. تصدير صنف من `partnerPortalObject((env) => ({ mailer, origins, secret, requests: bindingSource(env.WHATSAPP) }))`، وإضافة ربط Durable Object بـ`new_sqlite_classes` في إعداد wrangler.
 2. توجيه `/partner/v1/*` إليه **قبل** شرط `/partner/` في `server/wa/worker.ts`.
 3. `Mailer.sendCode`؛ رفضه يسحب الرمز ويعيد 503.
 4. `secret` من أسرار الاستضافة. لم يُنشأ أي مفتاح. دون `secret` أو `origins` يرد الصنف 503.
@@ -95,4 +131,4 @@ npx tsx --test server/partner/*.test.ts
 npx playwright test -c e2e/partner/playwright.config.ts api.e2e.ts
 ```
 
-`durable.test.ts` يشغل الـDurable Object على محرك Cloudflare محليًا (Miniflare) ويعيد تشغيله. بيانات الاختبار خيالية (`server/partner/testing.ts`)، والبريد لا يُرسل.
+`durable.test.ts` و`durable-binding.test.ts` يشغلان الـDurable Object على محرك Cloudflare محليًا (Miniflare) ويعيدان تشغيله. الثاني يصله بسجل بديل (`wa-standin.testing.ts`) عبر Service Binding. بيانات الاختبار خيالية (`server/partner/testing.ts`)، والبريد لا يُرسل.

@@ -64,13 +64,21 @@ function Detail({ request: r }: { request: PartnerRequest }) {
             <h2>{t.detail.need}</h2>
             <p>{r.need}</p>
             <dl className="definitions">
-              <dt>{t.detail.area}</dt>
-              <dd>
-                {r.area.city}
-                {r.area.district && `، ${r.area.district}`}
-              </dd>
-              <dt>{t.detail.wanted}</dt>
-              <dd>{r.wantedAt}</dd>
+              {r.area.city && (
+                <>
+                  <dt>{t.detail.area}</dt>
+                  <dd>
+                    {r.area.city}
+                    {r.area.district && `، ${r.area.district}`}
+                  </dd>
+                </>
+              )}
+              {r.wantedAt && (
+                <>
+                  <dt>{t.detail.wanted}</dt>
+                  <dd>{r.wantedAt}</dd>
+                </>
+              )}
               {r.details.map((d) => (
                 <div key={d.label} style={{ display: 'contents' }}>
                   <dt>{d.label}</dt>
@@ -84,11 +92,16 @@ function Detail({ request: r }: { request: PartnerRequest }) {
                 </>
               )}
             </dl>
-            <h3>{t.detail.attachments}</h3>
-            {r.attachments.length ? (
-              <FileList files={r.attachments} />
-            ) : (
-              <p className="muted small">{t.detail.noAttachments}</p>
+            {/* A record with no history says nothing about files either. */}
+            {(r.attachments.length > 0 || r.events.length > 0) && (
+              <>
+                <h3>{t.detail.attachments}</h3>
+                {r.attachments.length ? (
+                  <FileList files={r.attachments} />
+                ) : (
+                  <p className="muted small">{t.detail.noAttachments}</p>
+                )}
+              </>
             )}
           </section>
           <Offers request={r} />
@@ -154,18 +167,20 @@ function Detail({ request: r }: { request: PartnerRequest }) {
               <p>{r.rating.comment}</p>
             </section>
           )}
-          <section className="panel stack">
-            <h2>{t.detail.log}</h2>
-            <ol className="timeline">
-              {[...r.events].reverse().map((e) => (
-                <li key={e.id} data-by={e.by}>
-                  <strong>{t.event[e.type]}</strong>
-                  {e.text && <div className="small">{e.text}</div>}
-                  <div className="muted small">{f.dateTime(e.at)}</div>
-                </li>
-              ))}
-            </ol>
-          </section>
+          {r.events.length > 0 && (
+            <section className="panel stack">
+              <h2>{t.detail.log}</h2>
+              <ol className="timeline">
+                {[...r.events].reverse().map((e) => (
+                  <li key={e.id} data-by={e.by}>
+                    <strong>{t.event[e.type]}</strong>
+                    {e.text && <div className="small">{e.text}</div>}
+                    <div className="muted small">{f.dateTime(e.at)}</div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </div>
       </div>
     </div>
@@ -225,7 +240,8 @@ function NextStep({
       <h2 id="next-step">{headline}</h2>
       {asked && (
         <Notice tone="attention">
-          {t.detail.discountAsk}: {asked.message}
+          {t.detail.discountAsk}
+          {asked.message && `: ${asked.message}`}
         </Notice>
       )}
       <div className="row">
@@ -269,7 +285,8 @@ function Offers({ request: r }: { request: PartnerRequest }) {
               </span>
             </div>
             <div className="small">
-              {t.offer[o.kind]} · {f.dateTime(o.startsAt)} · {o.durationMinutes} {t.common.minutes}
+              {t.offer[o.kind]} · {o.startsAt ? f.dateTime(o.startsAt) : o.slot}
+              {o.durationMinutes !== null && ` · ${o.durationMinutes} ${t.common.minutes}`}
             </div>
             {o.extras.map((x) => (
               <div key={x.label} className="small">

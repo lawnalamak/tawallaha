@@ -41,11 +41,19 @@ export const offerInput = z.strictObject({
 })
 export type OfferInput = z.infer<typeof offerInput>
 
+/**
+ * A stored offer. A record that does not keep the start, duration or validity says null there,
+ * never a guess; `slot` is then the appointment as it was written.
+ */
 export const offer = offerInput.extend({
+  startsAt: isoTime.nullable(),
+  durationMinutes: offerInput.shape.durationMinutes.nullable(),
+  validUntil: isoTime.nullable(),
+  slot: z.string().max(60).optional(),
   id,
   revision: z.number().int().positive(),
   state: z.enum(['active', 'superseded', 'withdrawn', 'expired', 'accepted', 'not_selected']),
-  sentAt: isoTime,
+  sentAt: isoTime.nullable(),
 })
 export type Offer = z.infer<typeof offer>
 
@@ -99,7 +107,8 @@ export const partnerRequest = z.strictObject({
   need: text(2000),
   category: z.string().max(60),
   details: z.array(z.strictObject({ label: text(40), value: text(200) })).max(20),
-  area: z.strictObject({ city: text(60), district: z.string().max(60) }),
+  /** An empty city or district means the record does not say. */
+  area: z.strictObject({ city: z.string().max(60), district: z.string().max(60) }),
   wantedAt: z.string().max(80),
   attachments: z.array(attachment).max(8),
   contact: z.strictObject({ phone: text(20), sharedAt: isoTime }).nullable(),
@@ -111,7 +120,7 @@ export const partnerRequest = z.strictObject({
   respondBy: isoTime,
   offers: z.array(offer),
   discountRequest: z
-    .strictObject({ at: isoTime, message: z.string().max(300), answered: z.boolean() })
+    .strictObject({ at: isoTime.nullable(), message: z.string().max(300), answered: z.boolean() })
     .nullable(),
   appointment: z
     .strictObject({

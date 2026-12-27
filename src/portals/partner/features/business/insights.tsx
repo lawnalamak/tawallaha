@@ -1,5 +1,6 @@
 import { useApp, useData, useWorkspace } from '../../app/context'
 import { href } from '../../app/router'
+import { activeOffer } from '../../domain/machine'
 import { rates, confirmedValue } from '../../domain/metrics'
 import { toLocalInput } from '../../domain/time'
 import { fill } from '../../i18n'
@@ -37,15 +38,30 @@ export function Calendar() {
     <Loaded data={data} error={error} retry={retry}>
       {(items) => {
         if (!items.length) return <Empty>{t.business.noCalendar}</Empty>
+        // A record may know of an appointment without a date for it. It is listed, not left out.
+        const undated = items.filter((r) => !r.appointment)
         const days = new Map<string, PartnerRequest[]>()
-        for (const r of [...items].sort(
-          (a, b) => Date.parse(a.appointment!.startsAt) - Date.parse(b.appointment!.startsAt),
-        )) {
+        for (const r of items
+          .filter((r) => r.appointment)
+          .sort((a, b) => Date.parse(a.appointment!.startsAt) - Date.parse(b.appointment!.startsAt))) {
           const day = toLocalInput(Date.parse(r.appointment!.startsAt)).slice(0, 10)
           days.set(day, [...(days.get(day) ?? []), r])
         }
         return (
           <div className="stack">
+            {undated.length > 0 && (
+              <section className="panel stack tight">
+                <h2>{t.business.undated}</h2>
+                <ul className="list">
+                  {undated.map((r) => (
+                    <li key={r.id}>
+                      <a href={href(`requests/${r.id}`)}>{r.title}</a>
+                      <span className="muted small"> {activeOffer(r)?.slot}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {[...days].map(([day, list]) => (
               <section key={day} className="panel stack tight">
                 <h2 className="row">
@@ -107,6 +123,9 @@ export function Reports() {
           <>
             <section className="panel stack tight">
               <p className="muted small">{t.business.reportsNote}</p>
+              {all.some((r) => r.events.length === 0) && (
+                <p className="small">{t.business.reportsCurrentOnly}</p>
+              )}
               {rows.map(([label, v]) => (
                 <div className="measure" key={label}>
                   <span>{label}</span>

@@ -17,6 +17,7 @@ import { fill } from '../../i18n'
 import { Button, Empty, Field, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList, FilePicker } from '../../ui/files'
 import { draftKey, Unconfirmed, useOfferSend } from './useOfferSend'
+import { SIMULATOR } from '../../app/mode'
 
 export function OfferPage({ id }: { id: string }) {
   const { data, error, retry } = useData((g) => g.get(id), [id])
@@ -116,7 +117,7 @@ function OfferForm({
     currency: current?.currency ?? 'SAR',
     extras: current?.extras.map((x) => ({ label: x.label, amount: String(x.amount) })) ?? [],
     start: toLocalInput(
-      current
+      current?.startsAt
         ? Math.max(Date.parse(current.startsAt), Date.now() + 3_600_000)
         : Date.now() + 24 * 3_600_000,
     ),
@@ -249,6 +250,13 @@ function OfferForm({
             <dd>{f.dateTime(preview.validUntil)}</dd>
           </dl>
           <FileList files={preview.attachments} />
+          {/* The WhatsApp record takes less than the form does, and asks for consent. */}
+          {!SIMULATOR && (
+            <div className="stack tight small">
+              <p className="muted">{t.offer.recordNote}</p>
+              <p>{t.offer.consent}</p>
+            </div>
+          )}
           <div className="row">
             <Button variant="primary" busy={busy} onClick={() => send(preview)}>
               {t.offer.sendNow}

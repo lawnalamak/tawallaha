@@ -39,6 +39,16 @@
 
 البوابة ترسل مع كل طلب بعد الدخول ترويسة `X-Partner-Identity` = `businessId:employeeId:role` (ثابتاها في `shared/contracts/partner/api.ts`). الخادم يشترطها على الكتابة ويرفض اختلافها عن الجلسة بـ409 `account_changed`، فلا يبقى فرق بين الفحص والإرسال. القواعد كاملة وما يلزم للتركيب في `SERVER.md`.
 
+## حقول قد لا يعرفها السجل (TA-PARTNER-08)
+
+في رد `partnerRequest` تقبل الواجهة ما لا يحمله سجل واتساب، ولا يملأ الخادم مكانه بقيمة مفترضة:
+
+- `offer.startsAt` و`durationMinutes` و`validUntil` و`sentAt`: يقبل `null`. و`offer.slot` (اختياري، حتى 60 حرفًا) نص الموعد كما في السجل.
+- `area.city` نص فارغ إن لم يُسجّل، و`discountRequest.at` يقبل `null`.
+- `events` فارغة: لا تُحسب نسبة قبول ولا قيمة مؤكدة من طلب بلا سجل.
+
+المصدر الذي ينفذ ذلك فوق Service Binding: `server/partner/binding.ts`، وعقده `shared/contracts/partner/whatsapp.ts` (`SERVER.md`).
+
 ## الدعوة ومتابعتها (TA-PARTNER-03)
 
 | الطريقة | المسار                     | الطلب      | الرد            |

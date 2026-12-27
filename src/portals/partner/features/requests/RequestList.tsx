@@ -167,10 +167,12 @@ function Row({ request: r }: { request: PartnerRequest }) {
         <h3>{r.title}</h3>
         <span className="meta">
           <bdi>{r.reference}</bdi>
-          <span>
-            {r.area.city}
-            {r.area.district && `، ${r.area.district}`}
-          </span>
+          {r.area.city && (
+            <span>
+              {r.area.city}
+              {r.area.district && `، ${r.area.district}`}
+            </span>
+          )}
           {waiting && (
             <span className={Date.parse(r.respondBy) - Date.now() < 3_600_000 ? 'urgent-time' : ''}>
               {t.detail.deadline}: {f.relative(r.respondBy)}

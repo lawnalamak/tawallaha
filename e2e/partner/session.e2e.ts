@@ -186,6 +186,8 @@ test('a changed role takes effect before anything else is shown', async ({ page,
   await reconnect(page)
   // A new role is a new screen: nothing entered under the old one stays.
   await expect(page.getByLabel('عنوان المشكلة')).toHaveValue('')
+  // Reads of the session can still be in flight here; finish them before the server closes.
+  await page.unrouteAll({ behavior: 'wait' })
 })
 
 test('the hidden screen still offers a way out', async ({ page, server }) => {

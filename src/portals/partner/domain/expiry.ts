@@ -7,7 +7,7 @@ export function expire(view: PartnerRequest, now: number) {
   if (!['new', 'open', 'offered', 'negotiating'].includes(view.state)) return false
   let changed = false
   const offer = activeOffer(view)
-  if (offer && Date.parse(offer.validUntil) <= now) {
+  if (offer?.validUntil && Date.parse(offer.validUntil) <= now) {
     offer.state = 'expired'
     view.events.push(event('offer_expired', now, 'system'))
     view.state = 'open'

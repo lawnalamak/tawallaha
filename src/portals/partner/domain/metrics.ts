@@ -10,7 +10,11 @@ const responded = (r: PartnerRequest) =>
     (e) => e.by === 'partner' && ['offer_sent', 'declined', 'clarification_asked'].includes(e.type),
   )
 
-export function rates(requests: PartnerRequest[]) {
+/** A request whose record keeps no history counts towards no rate or total: what came before is gone. */
+const withHistory = (requests: PartnerRequest[]) => requests.filter((r) => r.events.length > 0)
+
+export function rates(all: PartnerRequest[]) {
+  const requests = withHistory(all)
   const answerable = requests.filter((r) => responded(r) || r.state === 'expired')
   const decided = requests.filter((r) =>
     r.offers.some((o) => o.state === 'accepted' || o.state === 'not_selected'),
@@ -26,7 +30,7 @@ export function rates(requests: PartnerRequest[]) {
 /** Only work the customer confirmed counts, and only full prices (not inspection fees). */
 export function confirmedValue(requests: PartnerRequest[]) {
   const totals = new Map<Currency, number>()
-  for (const r of requests) {
+  for (const r of withHistory(requests)) {
     const accepted = r.offers.find((o) => o.state === 'accepted')
     if (r.state !== 'completed' || !accepted || accepted.kind !== 'total') continue
     totals.set(accepted.currency, (totals.get(accepted.currency) ?? 0) + offerTotal(accepted))
@@ -68,7 +72,7 @@ export function dashboardOf(requests: PartnerRequest[], now: number): Dashboard 
     confirmedValue: confirmedValue(requests),
     urgent: urgent.slice(0, 6),
     upcoming: sortRequests(
-      requests.filter((r) => r.state === 'scheduled' && !isLate(r, now)),
+      requests.filter((r) => r.state === 'scheduled' && r.appointment && !isLate(r, now)),
       'appointment',
     ).slice(0, 5),
   }
