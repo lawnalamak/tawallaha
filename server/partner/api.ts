@@ -1,0 +1,675 @@
+/**
+ * The partner API of docs/portals/partner/API_REQUIREMENTS.md, as far as email sign-in and
+ * registration, the session, the request list and offers. It is a plain Request -> Response handler
+ * with its storage, request record, partner registry and mail passed in; nothing here is wired to
+ * the shared Worker or to any real service.
+ *
+ * Who is asking comes only from the session cookie. It is checked inside a store transaction before
+ * the request record is asked, and again before its answer is shown.
+ */
+import {
+  CITY_WORDS,
+  CODE_MINUTES,
+  IDENTITY_HEADER,
+  IDENTITY_MINUTES,
+  NAME_WORDS,
+  PartnerError,
+  SERVICE_WORDS,
+  dashboard,
+  emailSignup,
+  identityKey,
+  listQuery,
+  listResult,
+  normalizePhone,
+  partnerRequest,
+  requestCommand,
+  session as sessionSchema,
+  validShortField,
+  workspace,
+  type Employee,
+  type PartnerRequest,
+  type RequestCommand,
+  type Session,
+} from '../../shared/contracts/partner'
+import { registryFound, registryPartner } from '../../shared/contracts/partner/registry'
+import { applyCommand } from '../../src/portals/partner/domain/commands'
+import { expire } from '../../src/portals/partner/domain/expiry'
+import { can } from '../../src/portals/partner/domain/machine'
+import { dashboardOf } from '../../src/portals/partner/domain/metrics'
+import { allows, commandPermission } from '../../src/portals/partner/domain/permissions'
+import { listOf, redact, seesBranch } from '../../src/portals/partner/domain/views'
+import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from './email'
+import { ApiError, fromRule } from './errors'
+import { RECEIPT_MS } from './expiry'
+import { connectingIp, countSource, sourceKey } from './limits'
+import { randomToken, sha256 } from './secrets'
+import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
+import type { PartnerRegistry } from './registry'
+import type { RequestSource } from './source'
+import type { SwitchboardPartner } from '../../shared/contracts/partner/switchboard'
+import type { BusinessRecord, Member, PartnerStore, Tx } from './store'
+
+export type PartnerApiOptions = {
+  store: PartnerStore
+  /** The WhatsApp record of requests and offers. */
+  requests: RequestSource
+  /**
+   * Requests linked to a partner by its registry id. There is no switchboard yet: without this a
+   * partner who has no number receives nothing, and nobody is asked.
+   */
+  switchboard?: RequestSource<SwitchboardPartner>
+  /** The original partner registry. Without it nobody new can register. */
+  registry?: PartnerRegistry
+  mailer: Mailer
+  /** Origins the portal is served from. Writes from anywhere else are refused. */
+  origins: string[]
+  /** Keys the stored code hashes. Comes from the host's secret storage, never from the repository. */
+  secret: string
+  /**
+   * The address a request came from, as the platform saw it, for the hourly limits per source.
+   * By default Cloudflare's CF-Connecting-IP. It must not be something the caller can write.
+   */
+  source?: (request: Request) => string | null
+  now?: () => number
+}
+
+const PREFIX = '/partner/v1'
+const COOKIE = 'tw_partner'
+/** Ties mail codes, and then a proven address, to one browser. It opens nothing by itself. */
+const FLOW_COOKIE = 'tw_partner_flow'
+const SESSION_MS = 12 * 3_600_000
+const BODY_LIMIT = 64 * 1024
+/** Longer than a write to the record can take; a hold left by a crash frees itself after it. */
+const HOLD_MS = 60_000
+/** Offers, and marking a request as seen. */
+const COMMANDS = ['view', 'send_offer', 'revise_offer']
+/** The switchboard also takes an offer back. */
+const SWITCHBOARD_COMMANDS = [...COMMANDS, 'withdraw_offer']
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const unauthorized = () => new ApiError(401, 'unauthorized')
+const notFound = () => new ApiError(404, 'not_found')
+const notAvailable = () => new ApiError(422, 'not_available')
+const unreachable = () => new ApiError(503, 'unavailable')
+
+/** The record's refusal of a write or a read. Its own sign-in or transport trouble is not one. */
+const REFUSALS = new Set(['invalid', 'conflict', 'expired', 'not_found', 'forbidden', 'rate_limited'])
+
+async function ask<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call()
+  } catch (error) {
+    if (error instanceof PartnerError && REFUSALS.has(error.code)) throw error
+    throw unreachable()
+  }
+}
+
+/** Only what the contract allows leaves the server: an unknown field is a fault, not extra data. */
+function checked(value: unknown, now: number): PartnerRequest {
+  const parsed = partnerRequest.safeParse(value)
+  if (!parsed.success) throw unreachable()
+  expire(parsed.data, now)
+  return parsed.data
+}
+
+const cookie = (name: string, value: string, seconds: number) =>
+  `${name}=${value}; Path=${PREFIX}; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
+const clearSession = cookie(COOKIE, '', 0)
+const flowCookie = (token: string, minutes: number) => cookie(FLOW_COOKIE, token, minutes * 60)
+
+function tokenIn(request: Request, name: string) {
+  const found = (request.headers.get('Cookie') ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(name + '='))
+  const value = found?.slice(name.length + 1) ?? ''
+  return /^[0-9a-f]{64}$/.test(value) ? value : null
+}
+
+/** The stored key of this browser's flow cookie, or empty without one. */
+async function browserOf(request: Request) {
+  const token = tokenIn(request, FLOW_COOKIE)
+  return token ? sha256(token) : ''
+}
+
+type Who = {
+  hash: string
+  member: Member
+  business: BusinessRecord
+  me: Employee
+  session: Session
+}
+
+function reply(status: number, value?: unknown, cookie?: string) {
+  const headers = new Headers({ 'Cache-Control': 'no-store' })
+  if (value !== undefined) headers.set('Content-Type', 'application/json; charset=utf-8')
+  if (cookie) headers.set('Set-Cookie', cookie)
+  return new Response(value === undefined ? null : JSON.stringify(value), { status, headers })
+}
+
+async function bodyOf(request: Request): Promise<Record<string, unknown>> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > BODY_LIMIT) throw new ApiError(413, 'size')
+  const text = await request.text()
+  if (text.length > BODY_LIMIT) throw new ApiError(413, 'size')
+  if (!text) return {}
+  if (!request.headers.get('Content-Type')?.startsWith('application/json'))
+    throw new ApiError(415, 'content_type')
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    throw new ApiError(400, 'json')
+  }
+  if (!value || typeof value !== 'object') throw new ApiError(400, 'json')
+  return value as Record<string, unknown>
+}
+
+export function createPartnerApi(options: PartnerApiOptions) {
+  const { store, requests, switchboard, registry, mailer, origins, secret, now = Date.now } = options
+  const { source = connectingIp } = options
+  const codes: CodeContext = { store, mailer, now, secret }
+  const sourceOf = (request: Request) => sourceKey(secret, source(request))
+
+  /** Commits what `work` wrote; an ApiError it returns is thrown only afterwards. */
+  async function commit<T>(work: (tx: Tx) => Promise<T | ApiError>) {
+    const result = await store.transaction(work)
+    if (result instanceof ApiError) throw result
+    return result
+  }
+
+  /** The signed-in member as the store knows them now, or null. A dead session is removed. */
+  async function lookup(tx: Tx, request: Request): Promise<Who | null> {
+    const token = tokenIn(request, COOKIE)
+    if (!token) return null
+    const hash = await sha256(token)
+    const record = await tx.session(hash)
+    if (!record) return null
+    const business = await tx.business(record.businessId)
+    const me = business?.employees.find((e) => e.id === record.employeeId)
+    if (Date.parse(record.expiresAt) <= now() || !business || !me || me.state === 'disabled') {
+      await tx.deleteSession(hash)
+      return null
+    }
+    const { businessId, employeeId, expiresAt } = record
+    return {
+      hash,
+      member: { businessId, employeeId },
+      business,
+      me,
+      session: { businessId, employeeId, role: me.role, expiresAt },
+    }
+  }
+
+  /** The screen says whom it was drawn for. Reads may omit it; writes may not. */
+  function matches(request: Request, who: Who, required: boolean) {
+    const named = request.headers.get(IDENTITY_HEADER)
+    if (!named) return required ? new ApiError(400, 'identity_required') : null
+    return named === identityKey(who.session) ? null : new ApiError(409, 'account_changed')
+  }
+
+  /** Runs `work` for a signed-in member, in the same transaction as the membership check. */
+  function signedIn<T>(
+    request: Request,
+    write: boolean,
+    work: (tx: Tx, who: Who) => Promise<T | ApiError>,
+  ) {
+    return commit<T>(async (tx) => {
+      const who = await lookup(tx, request)
+      if (!who) return unauthorized()
+      return matches(request, who, write) ?? work(tx, who)
+    })
+  }
+
+  async function openSession(tx: Tx, member: Member, request?: Request) {
+    const old = request && tokenIn(request, COOKIE)
+    if (old) await tx.deleteSession(await sha256(old))
+    const token = randomToken()
+    const expiresAt = iso(now() + SESSION_MS)
+    await tx.putSession(await sha256(token), { ...member, expiresAt })
+    return { cookie: cookie(COOKIE, token, SESSION_MS / 1000), expiresAt }
+  }
+
+  /** The member this address signs in, if it still names a person. */
+  async function linked(tx: Tx, email: string) {
+    const member = await tx.emailMember(email)
+    const business = member && (await tx.business(member.businessId))
+    const person = business?.employees.find((e) => e.id === member!.employeeId)
+    return member && person ? { member, person } : null
+  }
+
+  /**
+   * Opens the portal's record of a registry partner, making it on first sight. Null when that
+   * account has since taken another login address, which this one must not replace.
+   */
+  async function adopt(tx: Tx, made: BusinessRecord, email: string) {
+    const businessId = made.business.id
+    const known = await tx.business(businessId)
+    const owner = (known ?? made).employees.find((e) => e.role === 'owner' && e.state === 'active')
+    if (!owner) return new ApiError(403, 'member_disabled')
+    const member = { businessId, employeeId: owner.id }
+    const held = await tx.emailOf(member)
+    if (held && held !== email) return null
+    if (!known) await tx.putBusiness(made)
+    else if (!known.registryId) await tx.putBusiness({ ...known, registryId: made.registryId })
+    await tx.linkEmail(email, member)
+    return member
+  }
+
+  /** What the registry knows about a proven address; null when the host gave none to ask. */
+  async function findPartner(email: string) {
+    if (!registry) return null
+    const found = registryFound.safeParse(await ask(() => registry.find(email)))
+    if (!found.success || (found.data.partner && found.data.partner.email !== email)) throw unreachable()
+    return found.data
+  }
+
+  /** Reads the record for a member, and shows the answer only if they are still that member. */
+  async function read<T>(request: Request, load: (who: Who) => Promise<T>) {
+    const who = await signedIn(request, false, async (_tx, who) => who)
+    const value = await load(who)
+    await signedIn(request, false, async () => null)
+    return value
+  }
+
+  function bound<Ref>(from: RequestSource<Ref>, partner: Ref, commands: string[]) {
+    return {
+      commands,
+      list: () => from.list(partner),
+      get: (id: string) => from.get(partner, id),
+      apply: (id: string, sent: RequestCommand, key: string) => from.apply(partner, id, sent, key),
+    }
+  }
+
+  /**
+   * Where this partner's requests come from, decided by what is proven about it: the registry's id
+   * goes to the switchboard, a number to the WhatsApp record. Null when from nowhere, and then
+   * nobody is asked.
+   */
+  function channel(who: Who) {
+    const { registryId, business } = who.business
+    if (registryId)
+      return switchboard ? bound(switchboard, { partnerId: registryId }, SWITCHBOARD_COMMANDS) : null
+    const { whatsapp } = business.contacts
+    return whatsapp ? bound(requests, { businessId: who.member.businessId, whatsapp }, COMMANDS) : null
+  }
+
+  async function mine(who: Who) {
+    const from = channel(who)
+    if (!from) return []
+    const all = await ask(() => from.list())
+    if (!Array.isArray(all)) throw unreachable()
+    return all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
+  }
+
+  async function one(who: Who, id: string) {
+    const from = channel(who)
+    if (!from) throw notFound()
+    const found = await ask(() => from.get(id))
+    const view = found && checked(found, now())
+    // Same answer for "does not exist", "another partner's" and "another branch's".
+    if (!view || view.id !== id || !seesBranch(who.me, view)) throw notFound()
+    return view
+  }
+
+  /** The portal's own rules, tried on a copy. The record applies them again when it writes. */
+  function allowed(view: PartnerRequest, sent: RequestCommand) {
+    if (!can(view, sent.type)) throw new ApiError(view.state === 'expired' ? 410 : 409, 'state')
+    applyCommand(structuredClone(view), sent, now())
+  }
+
+  async function command(request: Request, id: string) {
+    const body = await bodyOf(request)
+    const key = request.headers.get('Idempotency-Key') ?? ''
+    let receipt = ''
+    let print = ''
+    let target = ''
+    const reused = () => new ApiError(409, 'key_reused')
+
+    // 1. Who is asking, and is this write new, finished or unsettled? Claim the request.
+    const claim = await signedIn(request, true, async (tx, who) => {
+      if (!key || key.length > 200) return new ApiError(400, 'key_required')
+      const parsed = requestCommand.safeParse(body)
+      if (!parsed.success) return new ApiError(422, 'invalid')
+      const sent = parsed.data
+      if (!(channel(who)?.commands ?? COMMANDS).includes(sent.type)) return notAvailable()
+      if (!allows(who.me.role, commandPermission(sent.type))) return new ApiError(403, 'forbidden')
+      receipt = `${who.member.businessId}:${key}`
+      print = JSON.stringify([id, sent])
+      target = `${who.member.businessId}:${id}`
+      const known = await tx.receipt(receipt)
+      if (known && known.print !== print) return reused()
+      if (known?.done) return { who, sent, known }
+      const held = await tx.hold(target)
+      if (held && held.key !== key && Date.parse(held.expiresAt) > now())
+        return new ApiError(409, 'in_progress')
+      await tx.putHold(target, { key, expiresAt: iso(now() + HOLD_MS) })
+      return { who, sent, known }
+    })
+    const { who, sent, known } = claim
+    // A finished write is answered from the record, whatever its deadline says by now.
+    if (known?.done) return one(who, id)
+
+    const release = (tx: Tx) => tx.deleteHold(target)
+    let passed = false
+    try {
+      const view = await one(who, id)
+      // A write that may already have landed goes to the record again under the same key.
+      if (!known) {
+        if (sent.type === 'view' && view.state !== 'new') {
+          await store.transaction(release)
+          return view
+        }
+        allowed(view, sent)
+      }
+      await commit(async (tx) => {
+        const current = await tx.receipt(receipt)
+        if (current && current.print !== print) return reused()
+        await tx.putReceipt(receipt, { print, done: false, expiresAt: iso(now() + RECEIPT_MS) })
+        return null
+      })
+      passed = true
+      // `one` above answered, so there is a source.
+      const written = await ask(() => channel(who)!.apply(id, sent, key))
+      await store.transaction(async (tx) => {
+        await tx.putReceipt(receipt, { print, done: true, expiresAt: iso(now() + RECEIPT_MS) })
+        await release(tx)
+      })
+      return checked(written, now())
+    } catch (error) {
+      // A refusal settles it. After a lost answer the unfinished receipt stays for the resend.
+      const refused = error instanceof PartnerError
+      await store.transaction(async (tx) => {
+        await release(tx)
+        if (passed && refused) await tx.deleteReceipt(receipt)
+      })
+      throw error
+    }
+  }
+
+  async function verify(request: Request) {
+    const { challengeId, code } = await bodyOf(request)
+    const id = String(challengeId)
+    const by = { owner: '', browser: await browserOf(request) }
+
+    const from = await sourceOf(request)
+
+    // The code is kept until the registry, if it has to be asked, has answered.
+    const proven = await commit(async (tx) => {
+      await countSource(tx, 'tries', from, now())
+      const email = await takeCode(codes, tx, id, code, by, { keep: true })
+      if (email instanceof ApiError) return email
+      const at = await linked(tx, email)
+      const record = at && (await tx.business(at.member.businessId))
+      // An account made by email before ids were kept is asked about once more.
+      const unnamed = !!record && !record.business.contacts.whatsapp && !record.registryId
+      return { email, known: !!at, unnamed }
+    })
+    // Someone already known signs in whether or not the registry answers this extra question.
+    const found = !proven.known
+      ? await findPartner(proven.email)
+      : proven.unnamed
+        ? await findPartner(proven.email).catch(() => null)
+        : null
+    const made = found?.partner ? await registeredBusiness(found.partner) : null
+    const token = randomToken()
+    const fresh = await sha256(token)
+
+    return commit(async (tx) => {
+      const email = await takeCode(codes, tx, id, code, by)
+      if (email instanceof ApiError) return email
+      const at = await linked(tx, email)
+      if (at?.person.state === 'disabled') return new ApiError(403, 'member_disabled')
+      if (at && made?.business.id === at.member.businessId) await adopt(tx, made, email)
+      const member = at?.member ?? (made && (await adopt(tx, made, email)))
+      if (member instanceof ApiError) return member
+      if (member) {
+        const { cookie: session } = await openSession(tx, member, request)
+        return reply(200, { outcome: 'signed_in' }, session)
+      }
+      // Proof of an address opens nothing: it may only be used to register, and only for a while.
+      await tx.putIdentity(fresh, {
+        email,
+        challengeId: id,
+        expiresAt: iso(now() + IDENTITY_MINUTES * 60_000),
+      })
+      const result = { outcome: 'no_partner', possibleDuplicate: !!found?.listed }
+      return reply(200, result, flowCookie(token, IDENTITY_MINUTES))
+    })
+  }
+
+  /** Registers the proven address with the partner registry and opens what it answers with. */
+  async function register(request: Request) {
+    const body = await bodyOf(request)
+    const key = request.headers.get('Idempotency-Key') ?? ''
+    const browser = await browserOf(request)
+    const stale = () => new ApiError(401, 'identity_expired')
+    const taken = () => new ApiError(409, 'already_registered')
+
+    const proof = async (tx: Tx) => {
+      const identity = browser ? await tx.identity(browser) : undefined
+      const current =
+        identity && Date.parse(identity.expiresAt) > now() && identity.challengeId === body.challengeId
+      return current ? identity : null
+    }
+    const identity = await store.transaction(proof)
+    if (!identity) throw stale()
+    if (!key || key.length > 200) throw new ApiError(400, 'key_required')
+    const parsed = emailSignup.safeParse(body)
+    if (!parsed.success) throw new ApiError(422, 'invalid')
+    const { type, name, city, service, consent } = parsed.data
+    if (
+      !validShortField(name, NAME_WORDS) ||
+      !validShortField(city, CITY_WORDS) ||
+      !validShortField(service, SERVICE_WORDS)
+    )
+      throw new ApiError(422, 'short_field')
+    const print = JSON.stringify([key, type, name, city, service])
+    const { email } = identity
+
+    let made: BusinessRecord | null = null
+    if (!identity.done) {
+      if (!registry) throw unreachable()
+      const answered = await ask(() =>
+        registry.register({ key, email, type, name, city, service, consent }),
+      )
+      const partner = registryPartner.safeParse(answered)
+      if (!partner.success || partner.data.email !== email) throw unreachable()
+      made = await registeredBusiness(partner.data)
+    }
+
+    return commit(async (tx) => {
+      const current = await proof(tx)
+      if (!current) return stale()
+      if (current.done && current.done.print !== print) return taken()
+      let member = current.done?.member
+      if (!member) {
+        if (!made) return stale()
+        const at = await linked(tx, email)
+        if (at && at.member.businessId !== made.business.id) return taken()
+        const adopted = await adopt(tx, made, email)
+        if (adopted instanceof ApiError) return adopted
+        if (!adopted) return taken()
+        member = adopted
+        await tx.putIdentity(browser, { ...current, done: { print, member } })
+      }
+      const business = await tx.business(member.businessId)
+      const me = business?.employees.find((e) => e.id === member.employeeId)
+      if (!me || me.state === 'disabled') return new ApiError(403, 'member_disabled')
+      const { cookie: session, expiresAt } = await openSession(tx, member, request)
+      return reply(200, sessionSchema.parse({ ...member, role: me.role, expiresAt }), session)
+    })
+  }
+
+  async function linkVerify(request: Request) {
+    const { challengeId, code } = await bodyOf(request)
+    const id = String(challengeId)
+    const by = (who: Who) => ({ owner: JSON.stringify(who.member), browser: '' })
+
+    const from = await sourceOf(request)
+
+    const proven = await signedIn(request, true, async (tx, who) => {
+      await countSource(tx, 'tries', from, now())
+      const email = await takeCode(codes, tx, id, code, by(who), { keep: true })
+      if (email instanceof ApiError) return email
+      return { email, held: !!(await tx.emailMember(email)) }
+    })
+    // Another partner may have registered with this address without the portal holding the link.
+    const found = proven.held ? null : await findPartner(proven.email)
+    const theirs = found?.partner ? await registeredIdOf(found.partner.id) : null
+
+    return signedIn(request, true, async (tx, who) => {
+      const { owner } = by(who)
+      const email = await takeCode(codes, tx, id, code, by(who))
+      if (email instanceof ApiError) return email
+      const held = await tx.emailMember(email)
+      // Said only after the address was proven, so it reveals nothing to anyone else.
+      if ((held && JSON.stringify(held) !== owner) || (theirs && theirs !== who.member.businessId))
+        return new ApiError(409, 'email_taken')
+      await tx.linkEmail(email, who.member)
+      return reply(204)
+    })
+  }
+
+  async function route(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    if (!url.pathname.startsWith(PREFIX + '/')) throw new ApiError(404, 'no_route')
+    const path = url.pathname.slice(PREFIX.length)
+    const method = request.method
+    if (method !== 'GET' && !origins.includes(request.headers.get('Origin') ?? ''))
+      throw new ApiError(403, 'origin')
+    const matched = /^\/requests\/([\w-]{1,80})(\/commands)?$/.exec(path)
+
+    switch (`${method} ${matched ? '/requests/:id' + (matched[2] ?? '') : path}`) {
+      case 'GET /session': {
+        const who = await store.transaction((tx) => lookup(tx, request))
+        return reply(200, who && sessionSchema.parse(who.session))
+      }
+      case 'POST /session/end': {
+        const token = tokenIn(request, COOKIE)
+        const hash = token && (await sha256(token))
+        const browser = await browserOf(request)
+        await store.transaction(async (tx) => {
+          if (hash) await tx.deleteSession(hash)
+          if (browser) await tx.deleteIdentity(browser)
+        })
+        return reply(204, undefined, clearSession)
+      }
+      case 'POST /auth/email/start': {
+        const { email } = await bodyOf(request)
+        const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
+        const browser = await sha256(token)
+        const from = await sourceOf(request)
+        const challenge = await startCode(codes, email, from, async (tx) => {
+          // Starting again withdraws whatever address this browser had proven.
+          await tx.deleteIdentity(browser)
+          return { owner: '', browser }
+        })
+        return reply(200, challenge, flowCookie(token, CODE_MINUTES))
+      }
+      case 'POST /auth/email/resend': {
+        const { challengeId } = await bodyOf(request)
+        const token = tokenIn(request, FLOW_COOKIE)
+        const browser = await browserOf(request)
+        let signingIn = false
+        const from = await sourceOf(request)
+        const challenge = await resendCode(codes, String(challengeId), from, async (tx, held) => {
+          if (!held.owner) return (signingIn = held.browser === browser)
+          const who = await lookup(tx, request)
+          return !!who && !matches(request, who, true) && JSON.stringify(who.member) === held.owner
+        })
+        const renewed = signingIn && token ? flowCookie(token, CODE_MINUTES) : undefined
+        return reply(200, challenge, renewed)
+      }
+      case 'POST /auth/email/verify':
+        return verify(request)
+      case 'POST /auth/email/register':
+        return register(request)
+      case 'POST /auth/email/link': {
+        const { email } = await bodyOf(request)
+        return reply(
+          200,
+          await startCode(codes, email, await sourceOf(request), async (tx) => {
+            const who = await lookup(tx, request)
+            if (!who) throw unauthorized()
+            const refused = matches(request, who, true)
+            if (refused) throw refused
+            return { owner: JSON.stringify(who.member), browser: '' }
+          }),
+        )
+      }
+      case 'POST /auth/email/link/verify':
+        return linkVerify(request)
+      case 'GET /workspace':
+        return reply(
+          200,
+          await signedIn(request, false, async (tx, who) => {
+            const loginEmail = await tx.emailOf(who.member)
+            const { registryId, ...shown } = who.business
+            const direct = registryId && switchboard ? { directRequests: true } : {}
+            return workspace.parse(redact({ ...shown, ...direct, loginEmail }, who.me))
+          }),
+        )
+      case 'POST /workspace/actions':
+        await bodyOf(request)
+        return signedIn<Response>(request, true, async () => notAvailable())
+      case 'GET /dashboard':
+        return reply(200, dashboard.parse(dashboardOf(await read(request, mine), now())))
+      case 'GET /requests': {
+        const given = Object.fromEntries(url.searchParams)
+        const query = listQuery.safeParse({
+          ...given,
+          limit: Number(given.limit),
+          offset: Number(given.offset),
+        })
+        const views = await read(request, async (who) => {
+          if (!query.success) throw new ApiError(422, 'query')
+          return mine(who)
+        })
+        return reply(200, listResult.parse(listOf(views, query.data!, now())))
+      }
+      case 'GET /requests/:id':
+        return reply(200, await read(request, (who) => one(who, matched![1])))
+      case 'POST /requests/:id/commands':
+        return reply(200, await command(request, matched![1]))
+      default:
+        // Not "not_found": the portal reads that as "this item is not yours".
+        throw new ApiError(404, 'no_route')
+    }
+  }
+
+  return {
+    async handle(request: Request) {
+      try {
+        return await route(request)
+      } catch (error) {
+        const known =
+          error instanceof ApiError ? error : error instanceof PartnerError ? fromRule(error) : null
+        // An unexpected failure says nothing about its cause to the caller.
+        if (!known) return reply(500, { error: 'internal' })
+        return reply(known.status, { error: known.error })
+      }
+    },
+
+    /**
+     * For the host's existing WhatsApp verification, after it has proven `phone`. `account` is what
+     * that verification holds about the partner; with it, a first visit creates the partner's own
+     * record. Without it, and with no record, nothing is created. Returns the Set-Cookie value for
+     * that browser, or null. No public route calls it.
+     */
+    async sessionForVerifiedPhone(phone: string, request?: Request, account?: VerifiedPartner) {
+      const number = normalizePhone(phone)
+      if (!number) return null
+      return store.transaction(async (tx) => {
+        let business = await tx.businessByWhatsapp(number)
+        if (!business && account) {
+          business = await newBusiness(number, account)
+          await tx.putBusiness(business)
+        }
+        const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
+        if (!business || !owner) return null
+        const member = { businessId: business.business.id, employeeId: owner.id }
+        return (await openSession(tx, member, request)).cookie
+      })
+    },
+  }
+}

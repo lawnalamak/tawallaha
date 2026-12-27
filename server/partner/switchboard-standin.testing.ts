@@ -1,0 +1,116 @@
+/**
+ * A stand-in for a switchboard that keeps the rules of shared/contracts/partner/switchboard.ts, in
+ * memory. Tests only: there is no switchboard, and this is not one.
+ */
+import type {
+  SwitchboardApply,
+  SwitchboardRefusal,
+  SwitchboardRequest,
+} from '../../shared/contracts/partner/switchboard'
+
+const HOUR = 3_600_000
+const hex = () => crypto.randomUUID().replaceAll('-', '')
+
+type Row = SwitchboardRequest & { writes: Map<string, string> }
+
+export function switchboardStandIn(now: () => number = Date.now) {
+  const rows = new Map<string, Row>()
+  const row = (id: string) => rows.get(id)!
+
+  const refuse = (error: SwitchboardRefusal) =>
+    Response.json({ error }, { status: error === 'not_found' ? 404 : 409 })
+  const shown = ({ writes, ...request }: Row): SwitchboardRequest => ({
+    ...request,
+    ...(standIn.leak ?? {}),
+  })
+
+  function apply(target: Row, sent: SwitchboardApply): Response | 'applied' | 'replayed' {
+    const print = JSON.stringify([
+      sent.command,
+      sent.command === 'withdraw_offer' ? sent.reason : sent.offer,
+    ])
+    const earlier = target.writes.get(sent.key)
+    if (earlier !== undefined) return earlier === print ? 'replayed' : refuse('conflict')
+    if (target.status === 'cancelled') return refuse('cancelled')
+    if (target.status === 'closed') return refuse('conflict')
+    const standing = target.offer && !target.offer.withdrawn ? target.offer : null
+    if (sent.command === 'send_offer' && standing) return refuse('existing_offer')
+    if (sent.command !== 'send_offer' && !standing) return refuse('conflict')
+    if (sent.command === 'withdraw_offer') target.offer = { ...standing!, withdrawn: true }
+    else
+      target.offer = {
+        ...sent.offer,
+        key: sent.key,
+        sentAt: now(),
+        withdrawn: false,
+        ...(standing ? { previousPrice: standing.price } : {}),
+      }
+    if (sent.command === 'revise_offer') target.discountRequested = false
+    target.writes.set(sent.key, print)
+    standIn.writes++
+    return 'applied'
+  }
+
+  const standIn = {
+    /** Fail every call. */
+    down: false,
+    /** Write, then lose the answer. */
+    loseReply: false,
+    /** Answers with every partner's requests: a switchboard that mixes partners up. */
+    misroute: false,
+    /** Adds these to every request it returns: a switchboard that says too much. */
+    leak: null as null | Record<string, unknown>,
+    /** Runs between the portal's read and the write. */
+    beforeApply: null as null | ((id: string) => void),
+    writes: 0,
+    /** Every body received, as sent. */
+    asked: [] as string[],
+
+    link(partnerId: string, summary = 'صيانة مكيف سبليت في الرياض') {
+      const id = `rq_${hex().slice(0, 20)}`
+      rows.set(id, {
+        id,
+        partnerId,
+        reference: hex().slice(0, 8),
+        receivedAt: now() - HOUR,
+        expiresAt: now() + 5 * HOUR,
+        language: 'ar',
+        summary,
+        status: 'open',
+        discountRequested: false,
+        offer: null,
+        writes: new Map(),
+      })
+      return id
+    },
+    cancel: (id: string) => void (row(id).status = 'cancelled'),
+    close: (id: string) => void (row(id).status = 'closed'),
+    askDiscount: (id: string) => void (row(id).discountRequested = true),
+    offerOf: (id: string) => row(id).offer,
+
+    async handle(request: Request): Promise<Response> {
+      if (standIn.down) throw Error('the switchboard is down')
+      const route = new URL(request.url).pathname
+      const text = await request.text()
+      standIn.asked.push(text)
+      const body = JSON.parse(text) as SwitchboardApply
+      const { partnerId } = body.partner
+      const theirs = (r: Row) => standIn.misroute || r.partnerId === partnerId
+      if (route === '/v1/requests/list')
+        return Response.json({ requests: [...rows.values()].filter(theirs).map(shown) })
+      let target = rows.get(body.id)
+      if (!target || !theirs(target)) return refuse('not_found')
+      if (route === '/v1/requests/get') return Response.json({ request: shown(target) })
+      standIn.beforeApply?.(target.id)
+      target = row(body.id)
+      const outcome = apply(target, body)
+      if (outcome instanceof Response) return outcome
+      if (standIn.loseReply) throw Error('the answer was lost')
+      return Response.json({ outcome, request: shown(target) })
+    },
+
+    /** As the Service Binding the portal is given. */
+    fetch: (url: string, init: RequestInit) => standIn.handle(new Request(url, init)),
+  }
+  return standIn
+}

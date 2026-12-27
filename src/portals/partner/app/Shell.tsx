@@ -1,0 +1,117 @@
+import { Bell, Bot, Briefcase, House, Inbox, LogOut } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Brand, LanguageButton } from '../features/Brand'
+import { forgetStored } from '../features/EmailCode'
+import { SimulationBar } from '../features/SimulationBar'
+import { SIMULATOR } from './mode'
+import { Button } from '../ui/core'
+import { errorText, useApp, useData, useWorkspace } from './context'
+import { forgetDestination } from './destination'
+import { href, navigate, useRoute } from './router'
+
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    addEventListener('online', update)
+    addEventListener('offline', update)
+    return () => {
+      removeEventListener('online', update)
+      removeEventListener('offline', update)
+    }
+  }, [])
+  return online
+}
+
+export function useSignOut() {
+  const { gateway, t, toast } = useApp()
+  return async function signOut() {
+    try {
+      await gateway.signOut()
+    } catch (error) {
+      // The session may still be open: say so instead of showing a signed-out screen.
+      return toast(errorText(t, error), true)
+    }
+    forgetStored()
+    navigate('login')
+    forgetDestination()
+  }
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const { t } = useApp()
+  const signOut = useSignOut()
+  const { ws } = useWorkspace()
+  const [page = ''] = useRoute().path
+  const online = useOnline()
+  const waiting = useData((g) => g.dashboard(), []).data?.counts.awaiting_reply ?? 0
+  const unread = ws.notifications.filter((n) => !n.read).length
+  const items = [
+    { page: '', label: t.nav.home, Icon: House, count: 0 },
+    { page: 'requests', label: t.nav.requests, Icon: Inbox, count: waiting },
+    { page: 'assistant', label: t.nav.assistant, Icon: Bot, count: 0 },
+    { page: 'business', label: t.nav.business, Icon: Briefcase, count: 0 },
+    { page: 'notifications', label: t.nav.notifications, Icon: Bell, count: unread },
+  ]
+  const links = (size: number) =>
+    items.map(({ page: to, label, Icon, count }) => (
+      <a key={to} href={href(to)} aria-current={page === to ? 'page' : undefined}>
+        <Icon size={size} aria-hidden />
+        <span>{label}</span>
+        {count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
+      </a>
+    ))
+  return (
+    <>
+      <a
+        href="#main"
+        className="sr-only"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+      >
+        {t.app.skip}
+      </a>
+      {SIMULATOR && <SimulationBar />}
+      {!online && (
+        <div className="banner" role="alert">
+          {t.common.offlineBanner}
+        </div>
+      )}
+      <div className="shell">
+        <aside className="sidebar">
+          <Brand />
+          <nav className="nav" aria-label={t.nav.main}>
+            {links(19)}
+          </nav>
+          <footer>
+            <strong>{ws.business.name}</strong>
+            <LanguageButton />
+            <Button compact variant="ghost" onClick={signOut}>
+              <LogOut size={15} aria-hidden />
+              {t.common.signOut}
+            </Button>
+          </footer>
+        </aside>
+        <div style={{ minWidth: 0 }}>
+          <header className="topbar">
+            <Brand />
+            <div className="row">
+              <LanguageButton />
+              <Button compact variant="ghost" onClick={signOut} aria-label={t.common.signOut}>
+                <LogOut size={17} aria-hidden />
+              </Button>
+            </div>
+          </header>
+          <main className="main" id="main" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
+      </div>
+      <nav className="tabbar" aria-label={t.nav.main}>
+        {links(21)}
+      </nav>
+    </>
+  )
+}
