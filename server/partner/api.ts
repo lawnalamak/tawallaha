@@ -34,7 +34,7 @@ import {
   changesOffer,
   leftBy,
   offerMark,
-  OFFER_SEEN_HEADER,
+  OFFER_SEEN_PARAM,
 } from '../../shared/contracts/partner'
 import { registryFound, registryPartner } from '../../shared/contracts/partner/registry'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
@@ -406,7 +406,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       const view = await one(who, id)
       // The offer on the sender's screen must still be the one on the record. A resend may find its
       // own work there instead; anything else is not written over, and nothing reaches the source.
-      const seen = request.headers.get(OFFER_SEEN_HEADER)
+      const seen = new URL(request.url).searchParams.get(OFFER_SEEN_PARAM)
       if (seen !== null && changesOffer(sent.type) && seen !== offerMark(view.offers))
         if (!(known && leftBy(view.offers, sent))) throw new ApiError(409, 'offer_changed')
       // A write that may already have landed goes to the record again under the same key.

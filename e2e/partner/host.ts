@@ -10,5 +10,16 @@ export const HOST_HEADERS = {
   'Content-Security-Policy':
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
 }
+/** The request headers it passes on to the server; any other is dropped (web-host.ts at 6fe05af). */
+export const HOST_PASSES = [
+  'cf-connecting-ip',
+  'origin',
+  'content-type',
+  'content-length',
+  'user-agent',
+  'x-partner-identity',
+  'idempotency-key',
+  'cookie',
+]
 /** The host's own route: whether a code could be sent at all. */
 export const AVAILABILITY = '/partner/v1/availability'

@@ -11,7 +11,7 @@ import { phoneStandIn } from '../../server/partner/phone-standin.testing'
 import { switchboardSource } from '../../server/partner/switchboard'
 import { switchboardStandIn } from '../../server/partner/switchboard-standin.testing'
 import { fakeServer } from '../../server/partner/testing'
-import { AVAILABILITY, HOST_HEADERS } from './host'
+import { AVAILABILITY, HOST_HEADERS, HOST_PASSES } from './host'
 
 const DIST = fileURLToPath(new URL('../../dist/partner-portal-server', import.meta.url))
 const TYPES: Record<string, string> = {
@@ -49,7 +49,7 @@ export async function apiServer({ connected = false, phone = false } = {}) {
     for await (const chunk of req) chunks.push(chunk)
     const headers = new Headers()
     for (const [name, value] of Object.entries(req.headers))
-      if (value !== undefined) headers.set(name, String(value))
+      if (value !== undefined && HOST_PASSES.includes(name)) headers.set(name, String(value))
     const response = await fake.api.handle(
       new Request(url, {
         method: req.method,

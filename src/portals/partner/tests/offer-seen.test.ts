@@ -37,16 +37,16 @@ const send = (more: Partial<Offer> = {}): RequestCommand => {
 }
 const withdraw: RequestCommand = { type: 'withdraw_offer', reason: 'x' }
 
-test('the mark changes with the price, the state and each new revision, and fits a header', () => {
+test('the mark changes with the price, the state and each new revision, and shows none of them', () => {
   const mark = offerMark([offer()])
   assert.equal(offerMark([offer()]), mark)
   assert.notEqual(offerMark([offer({ price: 180 })]), mark)
   assert.notEqual(offerMark([offer({ state: 'withdrawn' })]), mark)
   assert.notEqual(offerMark([offer({ sentAt: '2027-01-01T11:00:00.000Z' })]), mark)
   assert.notEqual(offerMark([]), mark)
-  // Only the latest offer counts, and a record with words for a time still makes a legal header.
+  // Only the latest offer counts, and the address it goes in does not carry the price.
   assert.equal(offerMark([offer({ price: 90, state: 'superseded' }), offer()]), mark)
-  new Headers({ x: offerMark([offer({ startsAt: null, slot: 'غدًا صباحًا' })]) })
+  assert.match(mark, /^[0-9a-f]{16}$/)
 })
 
 test('leftBy: the latest offer is what this write would have left behind', () => {
@@ -78,10 +78,13 @@ test('the simulator refuses a write over an offer the sender has not seen', asyn
   assert.equal((await sim.command(id, down, 'b', old)).offers.at(-1)!.price, 180)
 })
 
-test('the live gateway sends the mark as a header and rereads after a refusal', async () => {
-  const sent: (Record<string, string> | undefined)[] = []
-  const live = httpGateway('', (async (_url: string, init: RequestInit) => {
-    sent.push(init.headers as Record<string, string>)
+test('the live gateway sends the mark in the address and rereads after a refusal', async () => {
+  const sent: { url: URL; headers: Record<string, string> }[] = []
+  const live = httpGateway('', (async (url: string, init: RequestInit) => {
+    sent.push({
+      url: new URL(url, 'https://portal.test'),
+      headers: init.headers as Record<string, string>,
+    })
     return Response.json({ error: 'offer_changed' }, { status: 409 })
   }) as typeof fetch)
   let reread = 0
@@ -93,7 +96,9 @@ test('the live gateway sends the mark as a header and rereads after a refusal', 
       (e: unknown) => e instanceof PartnerError && e.message === 'offer_changed',
     )
   stop()
-  assert.equal(sent[0]!['X-Partner-Offer-Seen'], 'mark')
-  assert.equal('X-Partner-Offer-Seen' in sent[1]!, false)
+  // Not a header of its own: the portal host passes only the headers it lists.
+  assert.equal(sent[0]!.url.searchParams.get('offer'), 'mark')
+  assert.equal(sent[1]!.url.search, '')
+  assert.deepEqual(Object.keys(sent[0]!.headers), Object.keys(sent[1]!.headers))
   assert.equal(reread, 2)
 })

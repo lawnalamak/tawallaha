@@ -64,7 +64,7 @@ async function reviewOffer(page: Page) {
 /** Runs `meanwhile` after the portal has checked the session and before its write leaves. */
 async function beforeTheWrite(page: Page, meanwhile: (route: Route) => Promise<void>) {
   let done = false
-  await page.route('**/commands', async (route) => {
+  await page.route(/\/commands(\?|$)/, async (route) => {
     const offer = route.request().postData()?.includes('send_offer')
     if (!offer || done) return route.continue()
     done = true

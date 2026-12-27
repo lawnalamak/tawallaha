@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import {
   IDENTITY_HEADER,
-  OFFER_SEEN_HEADER,
+  OFFER_SEEN_PARAM,
   PartnerError,
   ROUTES,
   dashboard,
@@ -76,9 +76,9 @@ function client(
     } = {},
   ): Promise<T> {
     const [method, path] = route
-    const search = query
-      ? '?' + new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))
-      : ''
+    const params = Object.entries(query ?? {}).map(([k, v]) => [k, String(v)])
+    if (seen !== undefined) params.push([OFFER_SEEN_PARAM, seen])
+    const search = params.length ? '?' + new URLSearchParams(params) : ''
     let response: Response
     try {
       response = await fetcher(base + path.replace(':id', encodeURIComponent(id ?? '')) + search, {
@@ -88,7 +88,6 @@ function client(
           Accept: 'application/json',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(key ? { 'Idempotency-Key': key } : {}),
-          ...(seen === undefined ? {} : { [OFFER_SEEN_HEADER]: seen }),
           ...(screen ? { [IDENTITY_HEADER]: screen } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),

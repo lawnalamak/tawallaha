@@ -7,6 +7,9 @@ import { press, sendOffer } from './helpers'
 import { open, register, test } from './switchboard-fixture'
 import type { ApiServer } from './api-server'
 
+/** The command route, with or without the offer mark in its address. */
+const COMMANDS = /\/commands(\?|$)/
+
 const CHANGED = 'تغيّر العرض منذ عرضناه لك'
 
 /** A request with an offer of 200 standing, open in one tab. */
@@ -27,19 +30,19 @@ async function secondTab(page: Page, api: ApiServer, hash: string) {
 
 /** The server takes the write and saves it; the answer never reaches the tab. */
 async function loseAnswer(page: Page, type: string) {
-  await page.route('**/commands', async (route) => {
+  await page.route(COMMANDS, async (route) => {
     if (route.request().postDataJSON().type !== type) return route.fallback()
     await route.fetch()
     await route.abort()
-    await page.unroute('**/commands')
+    await page.unroute(COMMANDS)
   })
 }
 
 /** The write never leaves the tab. */
 async function loseWrite(page: Page) {
-  await page.route('**/commands', async (route) => {
+  await page.route(COMMANDS, async (route) => {
     await route.abort()
-    await page.unroute('**/commands')
+    await page.unroute(COMMANDS)
   })
 }
 

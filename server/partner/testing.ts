@@ -2,7 +2,7 @@
 import {
   identityKey,
   IDENTITY_HEADER,
-  OFFER_SEEN_HEADER,
+  OFFER_SEEN_PARAM,
   PartnerError,
   type PartnerRequest,
   type Session,
@@ -230,9 +230,10 @@ export function browser(server: FakeServer, address?: string) {
       const identity = options.identity === undefined ? self.identity : options.identity
       if (identity) headers.set(IDENTITY_HEADER, identity)
       if (options.key) headers.set('Idempotency-Key', options.key)
-      if (options.seen !== undefined) headers.set(OFFER_SEEN_HEADER, options.seen)
+      const mark =
+        options.seen === undefined ? '' : `?${new URLSearchParams({ [OFFER_SEEN_PARAM]: options.seen })}`
       const response = await server.api.handle(
-        new Request(`${ORIGIN}/partner/v1${path}`, {
+        new Request(`${ORIGIN}/partner/v1${path}${mark}`, {
           method,
           headers,
           body: method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,

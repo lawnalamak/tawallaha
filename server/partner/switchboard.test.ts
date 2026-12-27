@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { offerMark, workspace, type PartnerRequest } from '../../shared/contracts/partner'
 import { switchboardSource } from './switchboard'
 import { switchboardStandIn } from './switchboard-standin.testing'
+import { HOST_PASSES } from '../../e2e/partner/host'
 import { browser, fakeServer, ORIGIN, PHONE_A, type FakeServer } from './testing'
 
 const HOUR = 3_600_000
@@ -305,6 +306,13 @@ const OFFERED = 'offer_changed'
 
 async function twoTabs() {
   const { board, server } = setup()
+  // Behind the release host, which passes on only the headers it lists.
+  const handle = server.api.handle
+  server.api.handle = (request) => {
+    const headers = new Headers()
+    for (const [name, value] of request.headers) if (HOST_PASSES.includes(name)) headers.set(name, value)
+    return handle(new Request(request, { headers }))
+  }
   const { tab, partnerId } = await emailPartner(server)
   const id = board.link(partnerId)
   const look = async () => offerMark((await tab.get(`/requests/${id}`)).body.offers)

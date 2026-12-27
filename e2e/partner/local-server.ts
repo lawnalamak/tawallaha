@@ -13,6 +13,7 @@ import {
   PartnerError,
   type ErrorCode,
   type ListQuery,
+  OFFER_SEEN_PARAM,
   type PartnerRequest,
 } from '../../shared/contracts/partner'
 import { SimulatorGateway, type CustomerEvent } from '../../src/portals/partner/data/simulator/gateway'
@@ -151,7 +152,7 @@ export async function localServer() {
           url.searchParams,
           text ? JSON.parse(text) : undefined,
           String(req.headers['idempotency-key'] ?? ''),
-          req.headers['x-partner-offer-seen'] as string | undefined,
+          url.searchParams.get(OFFER_SEEN_PARAM) ?? undefined,
         ),
       )
       // A new session gets a new cookie.
