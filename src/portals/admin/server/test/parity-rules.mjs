@@ -82,16 +82,16 @@ export function compare(known, { requests, ascending, users, byStatus, overview 
   if (unknown.length) found.push(`requests: ${unknown.length} name a person who is not listed`)
 
   const counted = statuses(requests.rows)
+  for (const [status, read] of Object.entries(byStatus))
+    differ(`${status} filtered`, read.rows.map((r) => r.id), requests.rows.filter((r) => r.status === status).map((r) => r.id))
   if (partial) {
     for (const [key, figure] of Object.entries(overview.figures)) if (figure.state === 'ok') found.push(`overview ${key}: given from a partial reading`)
     return [...new Set(found)]
   }
 
   for (const page of requests.pages) differ('counts beside the list', sorted(page.counts ?? {}), counted)
-  for (const [status, read] of Object.entries(byStatus)) {
-    differ(`${status} filtered`, read.rows.map((r) => r.id), requests.rows.filter((r) => r.status === status).map((r) => r.id))
+  for (const [status, read] of Object.entries(byStatus))
     for (const page of read.pages) differ(`${status} filtered total`, page.total, counted[status] ?? 0)
-  }
 
   const value = (key, expected) => {
     const figure = overview.figures[key]

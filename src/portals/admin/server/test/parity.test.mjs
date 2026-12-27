@@ -132,5 +132,7 @@ test('a partial reading is compared page by page, and none of its counters may b
     return o
   }
   assert.deepEqual(await found({ partial: true, home: silent() }), [])
+  // Choosing by status is not counting: the filtered lists are held to the records all the same.
+  await says({ partial: true, home: silent(), spoil: (page, q) => (q.filters ? { ...page, rows: page.rows.slice(1) } : page) }, 'filtered')
   await says({ partial: true }, 'partial')
 })

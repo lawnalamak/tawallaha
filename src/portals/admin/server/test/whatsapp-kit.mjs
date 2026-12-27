@@ -2,7 +2,7 @@
 // that reads what it stored; signed messages into its webhook; and the stand-in producer used while it has none. Only
 // the model's answer and Meta are faked. The customers, the partner and the messages are invented and nothing leaves.
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { noNetwork } from './workerd-kit.mjs'
@@ -119,6 +119,8 @@ export function whatsapp({ theirs, script, events, customers }) {
     OPENAI_API_KEY: 'fixture-openai', OPENAI_MODEL: 'test', GRAPH_VERSION: 'v24.0', PILOT: 'on',
     PILOT_SENDERS: [...customers, PARTNER.number].join(), REPLY_MODE: 'assistant', PARTNER_NETWORK: 'on',
     TASKS_ORIGIN: 'https://pilot.example', INTELLIGENCE: 'off', ENABLE_MEDIA: 'off',
+    // Their producer stays off without a key to derive ids with. This one is made for the run and never written down.
+    ...(events && { ADMIN_ID_KEY: randomBytes(32).toString('hex') }),
   }
   const sent = []
   /** The only two places the Worker speaks to, both answered here. */
@@ -178,7 +180,7 @@ export function whatsapp({ theirs, script, events, customers }) {
     }
     return { say, thread, join, offer }
   }
-  return { definition, talk, sent }
+  return { definition, talk, sent, idKey: settings.ADMIN_ID_KEY }
 }
 
 export async function until(check, what) {

@@ -84,6 +84,12 @@ test('a secret written in a file is refused, and its value is not repeated', () 
   assert.ok(!lines[0].includes('aaaa'))
 })
 
+test("the key their producer derives ids with is a secret, and never a line of a file", () => {
+  const lines = after((f) => (f.source.vars.ADMIN_ID_KEY = 'k'.repeat(40)))
+  only(lines, 'reject', 'source', 'ADMIN_ID_KEY')
+  assert.ok(!lines[0].includes('kkkk'))
+})
+
 test('each missing piece of the link is named', () => {
   only(after((f) => delete f.console.services), 'missing', 'console', 'ADMIN_SOURCE')
   only(after((f) => delete f.console.vars), 'missing', 'console', 'ADMIN_SOURCE_SERVES')

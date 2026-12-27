@@ -75,7 +75,7 @@ const mf = new tools.Miniflare({
 })
 
 try {
-  const secrets = [CUSTOMER, PARTNER.number, NEED, 'ميزانيتي', PARTNER.name, 'fixture-']
+  const secrets = [CUSTOMER, PARTNER.number, NEED, 'ميزانيتي', PARTNER.name, 'fixture-', ...(source.idKey ? [source.idKey] : [])]
   const { api, cut } = await signedIn(mf, owner, secrets)
   const chat = source.talk(mf)
   const thread = () => chat.thread(CUSTOMER)

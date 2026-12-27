@@ -7,8 +7,9 @@
 //
 // The producer is intelligence-engine's own when its code has one. While it has none, the run says so and then tries
 // the rest of the way with a stand-in, whose result is reported apart and never counts as theirs.
-// Exit 0: their producer matched. 2: not built, or it promises no coverage so no counter can be compared. 1: they
-// differ, or a check failed.
+// A producer that promises no coverage gets no counters in the console. Its pages are compared as it sends them, and
+// its counters under a promise this check makes itself; the run says which is which.
+// Exit 0: their producer matched as it is. 2: not built, or no coverage promised. 1: they differ, or a check failed.
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -55,10 +56,16 @@ async function run(events) {
       worker(site, siteScript, { services: { ASSETS: () => new Response('console') }, bindings }),
       worker(reader, readerScript),
       source.definition,
+      // This check's own hand on the events door, for the one promise below that the producer does not make.
+      {
+        name: 'promise', modules: true, compatibilityDate: reader.compatibility_date, outboundService: noNetwork,
+        serviceBindings: { EVENTS: { name: reader.name, entrypoint: 'AdminEvents' } },
+        script: 'export default { fetch: (request, env) => env.EVENTS.fetch(request) }',
+      },
     ],
   })
   try {
-    const secrets = [...CUSTOMERS, PARTNER.number, PARTNER.name, NEED, 'ميزانيتي', 'fixture-']
+    const secrets = [...CUSTOMERS, PARTNER.number, PARTNER.name, NEED, 'ميزانيتي', 'fixture-', ...(source.idKey ? [source.idKey] : [])]
     const { api } = await signedIn(mf, owner, secrets)
     const chat = source.talk(mf)
     const cleared = new Set()
@@ -116,7 +123,8 @@ async function run(events) {
     /** A producer may deliver a while after the fact: agreement is waited for, and the last differences reported. */
     const agreement = async () => {
       let seen, differences
-      for (let i = 0; i < 40; i++) {
+      // A producer that is refused at first tries again after thirty seconds.
+      for (let i = 0; i < 90; i++) {
         const listed = await api('list/requests', {})
         if (listed.status === 200) {
           seen = await read()
@@ -134,12 +142,25 @@ async function run(events) {
       return differences.length
     }
 
-    const first = await agreement()
+    let first = await agreement()
     const partial = first.seen.requests.pages.some((p) => p.partial)
-    const pages = first.seen.requests.pages.length
-    let wrong = report(first.differences, partial
-      ? `${pages} pages of requests agree with what is stored; no counter was given, the source promising no coverage`
-      : `${pages} pages of requests and ${first.seen.users.pages.length} of people, forward and back, and every counter agree with what is stored`)
+    const size = ({ seen }) => `${seen.requests.pages.length} pages of requests and ${seen.users.pages.length} of people, forward and back`
+    let wrong = 0
+    if (partial) {
+      wrong += report(first.differences, `as the producer sends it: ${size(first)} agree with what is stored; it promises no coverage, so no counter is given`)
+      // Without a promise there is no counter to compare. This check makes one itself, knowing that in this closed
+      // world everything has arrived, to compare the counters built from the producer's events. It is not theirs.
+      const version = Date.now()
+      const promised = await (await mf.getWorker('promise')).fetch('https://admin-events/v1/events', {
+        method: 'POST', body: JSON.stringify({ events: ['requests', 'users'].map((resource) => ({ type: 'coverage', resource, version, complete: true, since: 0 })) }),
+      })
+      assert.deepEqual((await promised.json()).results, ['applied', 'applied'])
+      first = await agreement()
+      wrong += report(first.differences, "with this check's own promise of coverage: every counter agrees with what is stored")
+    } else wrong += report(first.differences, `${size(first)}, and every counter agree with what is stored`)
+    // A figure the producer gives no field for is not compared, and says so.
+    const absent = Object.entries(first.seen.overview.figures).filter(([, figure]) => figure.state === 'not_provided').map(([key]) => key)
+    if (absent.length) console.log('     the producer gives no field for, so not compared:', absent.join(', '))
 
     // While someone is paging, one request is cleared and another arrives.
     const opened = await list('requests')({ pageSize: PAGE })
@@ -168,7 +189,10 @@ async function run(events) {
   }
 }
 
-const RESULT = { matched: 'MATCHED', mismatch: 'MISMATCH', not_built: 'NOT BUILT', partial: 'PAGES ONLY: no coverage promised' }
+const RESULT = {
+  matched: 'MATCHED', mismatch: 'MISMATCH', not_built: 'NOT BUILT',
+  partial: 'PAGES MATCH, NO COUNTERS SHOWN: it promises no coverage (they match under this check\'s own promise)',
+}
 const attempt = async (events) => {
   try {
     return await run(events)

@@ -73,6 +73,7 @@ export function judge({ console: site, reader, source }, { account = STAGING_ACC
   door('console', site, 'ADMIN_SOURCE', 'AdminRead')
   door('source', source, 'ADMIN_EVENTS', 'AdminEvents')
 
+  if (source.vars?.ADMIN_ID_KEY !== undefined) reject('source', 'ADMIN_ID_KEY belongs in the secret store, not in a file')
   for (const key of Object.keys(site.vars ?? {}))
     if (key !== 'ADMIN_SOURCE_SERVES') reject('console', `the variable ${key} belongs in the secret store, not in a file`)
   const serves = String(site.vars?.ADMIN_SOURCE_SERVES ?? '').split(',').map((s) => s.trim()).filter(Boolean)
