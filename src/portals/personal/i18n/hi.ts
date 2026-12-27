@@ -372,6 +372,7 @@ const hi: Dict = {
   deleteAccount: 'मेरा खाता हटाएँ',
   deleteConfirm: 'खाता, अनुरोध और याददाश्त हमेशा के लिए हट जाएँगे।',
   deleteDone: 'हटा दिया।',
+  signedOutOffline: 'आप इस डिवाइस से साइन आउट हो गए। कनेक्शन लौटते ही सर्वर पर सत्र खत्म होगा।',
   legal: 'शर्तें और निजता',
   privacyPolicy: 'निजता नीति',
   termsOfUse: 'उपयोग की शर्तें',

@@ -35,13 +35,14 @@ async function built(mode: string) {
     /\.(js|html|css|json|webmanifest)$/.test(f),
   )
   const text = files.map((f) => readFileSync(join(outDir, f), 'utf8')).join('\n')
-  const precache = readFileSync(join(outDir, 'precache.js'), 'utf8')
-  const listed = JSON.parse(precache.split('self.__FILES__=')[1]) as string[]
+  const worker = {} as { __FILES__: string[]; __LAZY__: string[] }
+  new Function('self', readFileSync(join(outDir, 'precache.js'), 'utf8'))(worker)
+  const listed = worker.__FILES__
   const cached = listed
     .filter((f) => f.endsWith('.js'))
     .map((f) => readFileSync(join(outDir, f), 'utf8'))
     .join('\n')
-  const missing = listed.filter((f) => !existsSync(join(outDir, f)))
+  const missing = [...listed, ...worker.__LAZY__].filter((f) => !existsSync(join(outDir, f)))
   rmSync(outDir, { recursive: true, force: true })
   return { text, cached, missing }
 }

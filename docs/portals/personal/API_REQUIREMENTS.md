@@ -21,7 +21,7 @@
 | `POST /auth/email/verify` `{ challengeId, code }` | `200 { account }` + كوكي الجلسة · `400 { attemptsLeft }` رمز خاطئ · `410` منتهٍ · `429` بعد ٥ محاولات |
 | `POST /link` `{ phone }` | `LinkStart`: ‏`linkId`, `code`, `waUrl`, `expiresAt` |
 | `GET /link/:id` | `LinkStatus`؛ عند `verified` يضع كوكي الجلسة |
-| `DELETE /session` | إنهاء جلسة هذا الجهاز |
+| `DELETE /session` | إنهاء جلسة هذا الجهاز. يقبل `x-tawallaha-account` للخروج المؤجل: إن خالف صاحب الجلسة `409` دون إنهاء |
 | `DELETE /account` | حذف الحساب وبياناته وملفاته |
 
 ## دخول البريد (دون جوال)

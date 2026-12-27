@@ -63,6 +63,8 @@ export class PersonalAccount {
         if (body.account !== profile.id) return fail(409, 'identity')
         return this.command(profile, state, session.id, body.command as Command)
       case 'logout':
+        // خروج مؤجل من حساب سابق لا ينهي جلسة حساب آخر. دون الترويسة: خروج هذه الجلسة.
+        if (body.account && body.account !== profile.id) return fail(409, 'identity')
         state.sessions = state.sessions.filter((s) => s.id !== session.id)
         await this.db.put('state', state)
         return empty()

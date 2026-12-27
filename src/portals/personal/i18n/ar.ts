@@ -386,6 +386,7 @@ export default {
   deleteAccount: 'احذف حسابي',
   deleteConfirm: 'يُحذف حسابك وطلباتك وذاكرتك نهائيًا ولا يمكن استرجاعها.',
   deleteDone: 'تم الحذف.',
+  signedOutOffline: 'خرجت من هذا الجهاز. تُنهى الجلسة على الخادم حين يعود الاتصال.',
   legal: 'الشروط والخصوصية',
   privacyPolicy: 'سياسة الخصوصية',
   termsOfUse: 'شروط الاستخدام',

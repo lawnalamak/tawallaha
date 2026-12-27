@@ -227,6 +227,65 @@ test('الربط الحقيقي يصنف الأخطاء ولا يقبل ردًا
   assert.equal(new Headers(seen!.init!.headers).get('x-tawallaha-client'), 'personal')
 })
 
+test('الخروج دون اتصال: لا يُطلب شيء باسم الجلسة قبل إنهائها على الخادم', async () => {
+  const kept = memory()
+  const storage = { ...kept, set: async (k: string, v: unknown) => (await kept.set(k, v), true) }
+  let online = false
+  const seen: string[] = []
+  const snapshot = await setup().gateway.load()
+  const gateway = httpGateway(
+    '/api/personal',
+    async (url, init) => {
+      if (!online) throw new TypeError('offline')
+      const owner = new Headers(init?.headers).get('x-tawallaha-account')
+      seen.push([init?.method ?? 'GET', String(url).replace('/api/personal', ''), owner].join(' '))
+      return init?.method === 'DELETE'
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify(snapshot))
+    },
+    storage,
+  )
+  assert.equal(await gateway.unlink('acc_a'), 'pending')
+  // ما دام دون اتصال فلا جلسة على هذا الجهاز.
+  await assert.rejects(gateway.load(), { kind: 'auth' })
+  await assert.rejects(gateway.startEmail('b@example.com', 'ar'), { kind: 'network' })
+  online = true
+  await gateway.load()
+  await gateway.load()
+  assert.deepEqual(seen, ['DELETE /session acc_a', 'GET /snapshot ', 'GET /snapshot '])
+})
+
+test('طلبان معًا بعد خروج مؤجل ينهيان الجلسة مرة واحدة، فلا يمسح ردٌّ متأخر جلسة جديدة', async () => {
+  const kept = memory()
+  await kept.set('logout', 'acc_a')
+  const snapshot = await setup().gateway.load()
+  let deletes = 0
+  const gateway = httpGateway(
+    '/api/personal',
+    async (_url, init) => {
+      if (init?.method !== 'DELETE') return new Response(JSON.stringify(snapshot))
+      deletes++
+      await new Promise((done) => setTimeout(done, 20))
+      return new Response(null, { status: 204 })
+    },
+    { ...kept, set: async () => true },
+  )
+  await Promise.all([gateway.load(), gateway.load()])
+  assert.equal(deletes, 1)
+})
+
+test('خروج دون اتصال يتعذر حفظه على الجهاز لا يدّعي أنه تم', async () => {
+  const gateway = httpGateway(
+    '/api/personal',
+    async () => {
+      throw new TypeError('offline')
+    },
+    { ...memory(), set: async () => false },
+  )
+  await assert.rejects(gateway.unlink('acc_a'), { kind: 'network' })
+  await assert.rejects(gateway.load(), { kind: 'network' })
+})
+
 test('كل لغة تحمل كل المفاتيح ونفس المتغيرات', async () => {
   const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
   for (const [code, info] of Object.entries(LANGUAGES)) {

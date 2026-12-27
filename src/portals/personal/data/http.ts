@@ -13,9 +13,15 @@ import { idb } from './idb'
  * الربط الحقيقي مع server/personal. المسارات موصوفة في
  * docs/portals/personal/API_REQUIREMENTS.md
  */
-export function httpGateway(base: string, fetcher: typeof fetch = fetch): Gateway {
+export function httpGateway(
+  base: string,
+  fetcher: typeof fetch = fetch,
+  storage: Pick<typeof idb, 'get' | 'set' | 'del'> = idb,
+): Gateway {
   const root = base.replace(/\/$/, '')
-  async function request(path: string, init?: RequestInit, owner?: string | null) {
+  /** رقم الحساب الذي خرج على هذا الجهاز دون اتصال، ولم يبلغ الخادم بعد. */
+  const LEFT = 'logout'
+  async function fetchApi(path: string, init?: RequestInit, owner?: string | null) {
     try {
       return await fetcher(root + path, {
         credentials: 'include',
@@ -32,6 +38,27 @@ export function httpGateway(base: string, fetcher: typeof fetch = fetch): Gatewa
     } catch {
       throw new GatewayError('network', 'network')
     }
+  }
+  let settling: Promise<void> | null = null
+  /** طلب واحد لإنهاء الجلسة مهما تعدد المنتظرون، فلا يصل ردّه بعد دخول جديد. */
+  const settle = () => (settling ??= endSession().finally(() => (settling = null)))
+  /** يُنهي الخروج المعلق. 401: انتهت أصلًا. 409: الجلسة الآن لحساب آخر فلا تُمس. */
+  async function endSession() {
+    const left = await storage.get<string>(LEFT)
+    if (!left) return
+    const response = await fetchApi('/session', { method: 'DELETE' }, left)
+    if (!response.ok && response.status !== 401 && response.status !== 409)
+      throw new GatewayError('server ' + response.status, 'network')
+    await storage.del(LEFT)
+  }
+  /** ما دام الخروج معلقًا فلا جلسة على هذا الجهاز: لا تحميل ولا إرسال باسمها. */
+  const signedOut = () =>
+    settle().catch(() => {
+      throw new GatewayError('signed out', 'auth')
+    })
+  async function request(path: string, init?: RequestInit, owner?: string | null) {
+    await settle()
+    return fetchApi(path, init, owner)
   }
   async function call(path: string, init?: RequestInit, owner?: string | null) {
     return read(await request(path, init, owner))
@@ -69,8 +96,12 @@ export function httpGateway(base: string, fetcher: typeof fetch = fetch): Gatewa
   }
   return {
     mode: 'server',
-    load: async () => parse(snapshotSchema, await call('/snapshot')),
+    async load() {
+      await signedOut()
+      return parse(snapshotSchema, await call('/snapshot'))
+    },
     async send(command, owner) {
+      await signedOut()
       const body = JSON.stringify(await upload(command, owner))
       return parse(snapshotSchema, await call('/commands', { method: 'POST', body }, owner))
     },
@@ -105,7 +136,19 @@ export function httpGateway(base: string, fetcher: typeof fetch = fetch): Gatewa
     },
     linkStatus: async (linkId) =>
       parse(linkStatusSchema, await call('/link/' + encodeURIComponent(linkId))),
-    unlink: async () => void (await call('/session', { method: 'DELETE' })),
+    async unlink(owner) {
+      try {
+        await call('/session', { method: 'DELETE' })
+      } catch (error) {
+        if (!(error instanceof GatewayError) || error.kind !== 'network' || !owner) throw error
+        // لا نقول «خرجت» إلا إذا حُفظ الخروج ليُنهى لاحقًا، حتى بعد إغلاق التطبيق.
+        if (!(await storage.set(LEFT, owner))) {
+          await storage.del(LEFT)
+          throw error
+        }
+        return 'pending'
+      }
+    },
     deleteAccount: async () => void (await call('/account', { method: 'DELETE' })),
   }
 }

@@ -1,27 +1,54 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
-/** يضع قائمة ملفات البناء في service worker ليعمل التطبيق بلا اتصال من أول زيارة. */
+/**
+ * يعطي service worker القائمة المغلقة لما يجوز تخزينه: ما يُجلب عند التثبيت ليعمل التطبيق بلا
+ * اتصال من أول زيارة، وما يُحفظ عند أول استخدام. الخصوصية والترخيص وعامل الخدمة خارجها.
+ */
 function precache(): Plugin {
+  let publicDir = ''
   return {
     name: 'personal-precache',
     apply: 'build',
     enforce: 'post',
+    configResolved(config) {
+      publicDir = config.publicDir
+    },
     generateBundle(_, bundle) {
-      const files = Object.keys(bundle)
-        .filter((name) => name !== 'index.html' && !name.endsWith('.map'))
-        // خطوط اللغات الأخرى تُخزَّن عند أول استخدام.
-        .filter((name) => !name.endsWith('.woff2') || /(arabic|latin)-wght/.test(name))
-        .map((name) => './' + name)
-      const version = Object.keys(bundle)
-        .join('|')
-        .split('')
-        .reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0)
+      const built = Object.keys(bundle).filter((name) => name !== 'index.html' && !name.endsWith('.map'))
+      const copied = (readdirSync(publicDir, { recursive: true }) as string[])
+        .map((name) => name.replaceAll('\\', '/'))
+        .filter((name) => statSync(join(publicDir, name)).isFile())
+        .sort()
+      const icons = copied.filter((name) => /^icons\/.*\.png$/.test(name))
+      // خطوط اللغات الأخرى تُخزَّن عند أول استخدام.
+      const later = (name: string) => name.endsWith('.woff2') && !/(arabic|latin)-wght/.test(name)
+      const files = [
+        '',
+        'manifest.webmanifest',
+        'icons/mark.svg',
+        'fonts/readex-ar.woff2',
+        'brand/friend.webp',
+        ...built.filter((name) => !later(name)),
+      ].map((name) => './' + name)
+      const lazy = [...built.filter(later), ...icons].map((name) => './' + name)
+
+      const hash = createHash('sha256')
+      for (const name of Object.keys(bundle).sort()) {
+        const item = bundle[name]
+        hash.update(name).update(item.type === 'chunk' ? item.code : item.source)
+      }
+      for (const name of copied) hash.update(name).update(readFileSync(join(publicDir, name)))
       this.emitFile({
         type: 'asset',
         fileName: 'precache.js',
-        source: `self.__BUILD__=${JSON.stringify(version.toString(36))};self.__FILES__=${JSON.stringify(files)}\n`,
+        source:
+          `self.__BUILD__=${JSON.stringify(hash.digest('hex').slice(0, 12))};` +
+          `self.__FILES__=${JSON.stringify(files)};self.__LAZY__=${JSON.stringify(lazy)}\n`,
       })
     },
   }

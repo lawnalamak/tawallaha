@@ -104,6 +104,15 @@ describe('دخول البريد والجلسات', () => {
     assert.equal((await c.get('/snapshot')).status, 200)
   })
 
+  test('خروج مؤجل لحساب سابق لا ينهي جلسة حساب آخر', async () => {
+    const { c, account } = await signIn(srv, 'later@example.com')
+    const leave = (id: string) => c.call('DELETE', '/session', undefined, { 'x-tawallaha-account': id })
+    assert.equal((await leave('acc_someone_else')).status, 409)
+    assert.equal((await c.get('/snapshot')).status, 200)
+    assert.equal((await leave(account.id)).status, 204)
+    assert.equal((await c.get('/snapshot')).status, 401)
+  })
+
   test('كوكي مزورة لا تفتح حساب أحد', async () => {
     const { c, account } = await signIn(srv, 'victim@example.com')
     assert.equal((await c.get('/snapshot')).status, 200)

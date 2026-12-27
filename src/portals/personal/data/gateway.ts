@@ -33,6 +33,7 @@ export interface Gateway {
   verifyEmail(challengeId: string, code: string): Promise<EmailVerify>
   startLink(phone: string): Promise<LinkStart>
   linkStatus(linkId: string): Promise<LinkStatus>
-  unlink(): Promise<void>
+  /** 'pending': تم الخروج على الجهاز دون اتصال، وتُنهى الجلسة على الخادم قبل أي طلب تالٍ. */
+  unlink(owner?: string | null): Promise<void | 'pending'>
   deleteAccount(): Promise<void>
 }

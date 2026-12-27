@@ -50,10 +50,11 @@ export function Account() {
 
   async function leave(remove: boolean) {
     try {
-      await (remove ? gateway.deleteAccount() : gateway.unlink())
+      const state = await (remove ? gateway.deleteAccount() : gateway.unlink(account?.id))
       await wipe()
       await reload()
       if (remove) toast('deleteDone')
+      else if (state === 'pending') toast('signedOutOffline')
       go('/welcome', true)
     } catch {
       toast('errNetwork')

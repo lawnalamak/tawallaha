@@ -273,7 +273,9 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
       return inAccount(env, request, 'snapshot')
     case 'DELETE /session':
     case 'DELETE /account': {
-      const done = await inAccount(env, request, path === '/session' ? 'logout' : 'destroy')
+      const done = await inAccount(env, request, path === '/session' ? 'logout' : 'destroy', {
+        account: request.headers.get('x-tawallaha-account'),
+      })
       if (!done.ok && done.status !== 401) return done
       return empty({ 'set-cookie': sessionCookie('', 0) })
     }
