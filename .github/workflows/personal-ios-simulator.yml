@@ -1,0 +1,56 @@
+name: Tawallaha iOS simulator
+# بناء تطبيق آيفون وتشغيل رحلة الدخول والحذف على المحاكي أمام خادم محلي داخل المشغّل نفسه.
+# دون توقيع أو أسرار أو اتصال بالخادم المنشور. المشغّلات القياسية مجانية للمستودعات العامة.
+on:
+  push:
+    branches:
+      - feature/personal-app
+    paths:
+      - 'src/portals/personal/ios/**'
+      - 'e2e/personal/ios/**'
+      - '.github/workflows/personal-ios-simulator.yml'
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Start the local server behind a throwaway certificate
+        run: |
+          dir="$RUNNER_TEMP/tls"; mkdir -p "$dir"; cd "$dir"
+          printf '[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\n[leaf]\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > ext.cnf
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout ca.key -out ca.pem -subj /CN=tawallaha-test-ca -config ext.cnf -extensions ca
+          openssl req -newkey rsa:2048 -nodes -keyout leaf.key -out leaf.csr -subj /CN=127.0.0.1 -config ext.cnf
+          openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -out leaf.pem -extfile ext.cnf -extensions leaf
+          cd "$GITHUB_WORKSPACE"
+          nohup node --import tsx e2e/personal/ios/server.ts 8787 "$dir/leaf.pem" "$dir/leaf.key" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 100); do grep -q ready "$RUNNER_TEMP/server.log" && exit 0; sleep 0.3; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - name: Boot an iPhone simulator that trusts it
+        run: |
+          udid=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0));const all=Object.entries(d.devices).filter(([k])=>k.includes("iOS")).sort().reverse().flatMap(([,v])=>v);console.log(all.find((x)=>x.name.startsWith("iPhone")).udid)')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl keychain "$udid" add-root-cert "$RUNNER_TEMP/tls/ca.pem"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+      - name: Build and run the simulator journey, unsigned
+        run: |
+          xcodebuild test -project src/portals/personal/ios/Tawallaha.xcodeproj -scheme Tawallaha \
+            -destination "id=$UDID" -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
+            CODE_SIGNING_ALLOWED=NO TEST_RUNNER_TW_API_ORIGIN=https://127.0.0.1:8787
+      - name: Keep the result and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-result
+          path: ${{ runner.temp }}/result.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

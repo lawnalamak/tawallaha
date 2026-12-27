@@ -1,0 +1,516 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		09812EBDE7F17E097A9FA490 /* BridgeCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22EFBC34EE5EF8EB731EFECF /* BridgeCore.swift */; };
+		1F226E138295DEBEC1D60B1D /* WebViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF573D8C91F21E9B571F714 /* WebViewController.swift */; };
+		303055EF403A7DF458D96B6D /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9501E555193BBC8201CA1E4B /* App.swift */; };
+		3D315CD5BCD8C0B2B039D200 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0D8B8E233A68A7BB02456675 /* Assets.xcassets */; };
+		55FC94AF4D6B775728F8DBF6 /* TawallahaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B1A548D2FC684951B56C508 /* TawallahaUITests.swift */; };
+		63ABC217FA59F352B9E2536D /* SchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F9E65F9FB66D8D0E19246D6 /* SchemeHandler.swift */; };
+		8BCAAA603A9DB4BD6967F46B /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 38EFC946762C097B8CC7637D /* InfoPlist.strings */; };
+		A638E812C350F0EFF79B6DB7 /* web in Resources */ = {isa = PBXBuildFile; fileRef = 19BFF721380B0BC7CA932743 /* web */; };
+		AC50E689D9190A572E6F05B4 /* bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 5656914367FDC65B336B73A8 /* bridge.js */; };
+		D15EEA7CBCF90321CA47259C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E19E98071AA74CBF42B709A5 /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D275D094B0CF6D22EA83796C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 365D90C6D035D176263E714F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FB43E373D109601C3A6E45B4;
+			remoteInfo = Tawallaha;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0D8B8E233A68A7BB02456675 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		164D826051B69F490287C3DC /* TawallahaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TawallahaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		19BFF721380B0BC7CA932743 /* web */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = web; sourceTree = "<group>"; };
+		22EFBC34EE5EF8EB731EFECF /* BridgeCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BridgeCore.swift; sourceTree = "<group>"; };
+		2D91BC2B8D365D0689F9DCAB /* bn */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = bn; path = bn.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		3B1A548D2FC684951B56C508 /* TawallahaUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TawallahaUITests.swift; sourceTree = "<group>"; };
+		5656914367FDC65B336B73A8 /* bridge.js */ = {isa = PBXFileReference; includeInIndex = 1; path = bridge.js; sourceTree = "<group>"; };
+		665D946AC311399762D751B6 /* ur */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ur; path = ur.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		6D7E6B7D7C1C7BFF998DFA0A /* hi */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		8F9E65F9FB66D8D0E19246D6 /* SchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SchemeHandler.swift; sourceTree = "<group>"; };
+		9501E555193BBC8201CA1E4B /* App.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		A91A9D5954311052BDE46993 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		B2D6F74F7281004B3F5C5F5F /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BAA321E5AA89A8F22EFA70CE /* Tawallaha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tawallaha.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E19E98071AA74CBF42B709A5 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		EBF573D8C91F21E9B571F714 /* WebViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebViewController.swift; sourceTree = "<group>"; };
+		F95C2C93D5C07E62440154D0 /* ar */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		99CCED4E28454CFD8DED4F06 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FFED9639D11338AC06F5CCDF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		20FFC1693F2359103978BD00 /* Tawallaha */ = {
+			isa = PBXGroup;
+			children = (
+				9501E555193BBC8201CA1E4B /* App.swift */,
+				8F9E65F9FB66D8D0E19246D6 /* SchemeHandler.swift */,
+				EBF573D8C91F21E9B571F714 /* WebViewController.swift */,
+				B96005F80F956DCD19854CDD /* Core */,
+				5656914367FDC65B336B73A8 /* bridge.js */,
+				0D8B8E233A68A7BB02456675 /* Assets.xcassets */,
+				E19E98071AA74CBF42B709A5 /* PrivacyInfo.xcprivacy */,
+				B2D6F74F7281004B3F5C5F5F /* Info.plist */,
+				38EFC946762C097B8CC7637D /* InfoPlist.strings */,
+			);
+			name = Tawallaha;
+			path = Tawallaha;
+			sourceTree = "<group>";
+		};
+		3CD54A9B3405E4EB05417C26 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BAA321E5AA89A8F22EFA70CE /* Tawallaha.app */,
+				164D826051B69F490287C3DC /* TawallahaUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		56BBC7FFAC70E5317C3EF500 = {
+			isa = PBXGroup;
+			children = (
+				3CD54A9B3405E4EB05417C26 /* Products */,
+				20FFC1693F2359103978BD00 /* Tawallaha */,
+				19BFF721380B0BC7CA932743 /* web */,
+				ACADD5C61BA256B6D67D552A /* TawallahaUITests */,
+			);
+			sourceTree = "<group>";
+		};
+		ACADD5C61BA256B6D67D552A /* TawallahaUITests */ = {
+			isa = PBXGroup;
+			children = (
+				3B1A548D2FC684951B56C508 /* TawallahaUITests.swift */,
+			);
+			name = TawallahaUITests;
+			path = TawallahaUITests;
+			sourceTree = "<group>";
+		};
+		B96005F80F956DCD19854CDD /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				22EFBC34EE5EF8EB731EFECF /* BridgeCore.swift */,
+			);
+			name = Core;
+			path = Core;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1A64B488072949A024B1049A /* TawallahaUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7F26224B2F41BE8E80795B5D /* Build configuration list for PBXNativeTarget "TawallahaUITests" */;
+			buildPhases = (
+				15D1EB17AB358FECB840CABD /* Sources */,
+				99CCED4E28454CFD8DED4F06 /* Frameworks */,
+				B2C011996A23EC3B263251CF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DAD5FDD5D6C40DD932DFB536 /* PBXTargetDependency */,
+			);
+			name = TawallahaUITests;
+			productName = TawallahaUITests;
+			productReference = 164D826051B69F490287C3DC /* TawallahaUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		FB43E373D109601C3A6E45B4 /* Tawallaha */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2836C7AE5794040CDDDDCDAA /* Build configuration list for PBXNativeTarget "Tawallaha" */;
+			buildPhases = (
+				9C41D26C14C851E566F186BD /* بناء الواجهة المضمّنة */,
+				2AC1D2CD622A1D4DC9DE8BA3 /* Sources */,
+				FFED9639D11338AC06F5CCDF /* Frameworks */,
+				036DB06923D6745EEAF9FC9B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Tawallaha;
+			productName = Tawallaha;
+			productReference = BAA321E5AA89A8F22EFA70CE /* Tawallaha.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		365D90C6D035D176263E714F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = B932C721277CC2E7F6EFAD1D /* Build configuration list for PBXProject "Tawallaha" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = ar;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ar,
+				en,
+				ur,
+				hi,
+				bn,
+				Base,
+			);
+			mainGroup = 56BBC7FFAC70E5317C3EF500;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 3CD54A9B3405E4EB05417C26 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FB43E373D109601C3A6E45B4 /* Tawallaha */,
+				1A64B488072949A024B1049A /* TawallahaUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		036DB06923D6745EEAF9FC9B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC50E689D9190A572E6F05B4 /* bridge.js in Resources */,
+				3D315CD5BCD8C0B2B039D200 /* Assets.xcassets in Resources */,
+				D15EEA7CBCF90321CA47259C /* PrivacyInfo.xcprivacy in Resources */,
+				8BCAAA603A9DB4BD6967F46B /* InfoPlist.strings in Resources */,
+				A638E812C350F0EFF79B6DB7 /* web in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2C011996A23EC3B263251CF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		9C41D26C14C851E566F186BD /* بناء الواجهة المضمّنة */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "بناء الواجهة المضمّنة";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "bash \"$SRCROOT/build-web.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		15D1EB17AB358FECB840CABD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				55FC94AF4D6B775728F8DBF6 /* TawallahaUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2AC1D2CD622A1D4DC9DE8BA3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				303055EF403A7DF458D96B6D /* App.swift in Sources */,
+				63ABC217FA59F352B9E2536D /* SchemeHandler.swift in Sources */,
+				1F226E138295DEBEC1D60B1D /* WebViewController.swift in Sources */,
+				09812EBDE7F17E097A9FA490 /* BridgeCore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DAD5FDD5D6C40DD932DFB536 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Tawallaha;
+			target = FB43E373D109601C3A6E45B4 /* Tawallaha */;
+			targetProxy = D275D094B0CF6D22EA83796C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		38EFC946762C097B8CC7637D /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				F95C2C93D5C07E62440154D0 /* ar */,
+				A91A9D5954311052BDE46993 /* en */,
+				665D946AC311399762D751B6 /* ur */,
+				6D7E6B7D7C1C7BFF998DFA0A /* hi */,
+				2D91BC2B8D365D0689F9DCAB /* bn */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		1A11836A808E477F07ECD227 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		26C918F46C417A3D9D3D148E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tawallaha.personal.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Tawallaha;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		69787237B8962D9C74DB9AB3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Tawallaha/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tawallaha.personal;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		733560227EC80414780FF07A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		BB063C5E7D4DFCF1D4FE5432 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Tawallaha/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tawallaha.personal;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C59A6182FCBA0B79AE887302 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tawallaha.personal.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Tawallaha;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2836C7AE5794040CDDDDCDAA /* Build configuration list for PBXNativeTarget "Tawallaha" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				69787237B8962D9C74DB9AB3 /* Release */,
+				BB063C5E7D4DFCF1D4FE5432 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7F26224B2F41BE8E80795B5D /* Build configuration list for PBXNativeTarget "TawallahaUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				26C918F46C417A3D9D3D148E /* Release */,
+				C59A6182FCBA0B79AE887302 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B932C721277CC2E7F6EFAD1D /* Build configuration list for PBXProject "Tawallaha" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A11836A808E477F07ECD227 /* Debug */,
+				733560227EC80414780FF07A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 365D90C6D035D176263E714F /* Project object */;
+}

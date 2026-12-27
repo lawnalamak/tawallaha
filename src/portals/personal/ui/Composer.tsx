@@ -15,6 +15,7 @@ import { idb } from '../data/idb'
 import { useStore } from '../data/store'
 import type { Key } from '../i18n'
 import { locate } from '../lib/device'
+import { isNative } from '../lib/native'
 import { normalizeText, safeUrl } from '../lib/format'
 import { useRecorder } from '../lib/recorder'
 import { AttachmentView } from './Attachments'
@@ -100,7 +101,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
   })
   function record() {
     recording.current = { owner: draftScope(), since: Date.now() }
-    void recorder.start().catch(() => toast('micDenied'))
+    void recorder.start().catch(() => toast(isNative() ? 'micDeniedApp' : 'micDenied'))
   }
   // خرج صاحب التسجيل من تبويب آخر: يقف الميكروفون ولا يُحفظ ما سُجّل له.
   const finish = useRef(recorder.finish)
@@ -120,7 +121,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
       const { lat, lng } = await locate()
       add({ id: crypto.randomUUID(), kind: 'location', name: t('myLocation'), lat, lng }, scope, since)
     } catch {
-      toast('locationDenied')
+      toast(isNative() ? 'locationDeniedApp' : 'locationDenied')
     }
   }
 

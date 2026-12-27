@@ -91,6 +91,8 @@ const hi: Dict = {
   recording: 'रिकॉर्ड हो रहा है…',
   micDenied: 'माइक्रोफ़ोन बंद है। ब्राउज़र सेटिंग में अनुमति दें।',
   locationDenied: 'स्थान नहीं मिला। अनुमति दें या इलाका लिखें।',
+  micDeniedApp: 'माइक्रोफ़ोन बंद है। iPhone सेटिंग में Tawallaha को अनुमति दें।',
+  locationDeniedApp: 'स्थान नहीं मिला। iPhone सेटिंग में अनुमति दें या इलाका लिखें।',
   removeAttachment: 'अटैचमेंट हटाएँ',
   tooMany: 'एक संदेश में अधिकतम 10 अटैचमेंट।',
   tooBig: 'फ़ाइल 15 MB से बड़ी है।',

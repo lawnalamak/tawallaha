@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Tawallaha";
+"NSMicrophoneUsageDescription" = "रिकॉर्ड दबाने पर आपका वॉइस संदेश रिकॉर्ड करने के लिए।";
+"NSCameraUsageDescription" = "संदेश के साथ फ़ोटो लेने के लिए।";
+"NSLocationWhenInUseUsageDescription" = "आपके कहने पर संदेश के साथ स्थान जोड़ने के लिए।";

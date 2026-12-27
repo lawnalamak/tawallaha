@@ -1,0 +1,286 @@
+// نواة تطبيق آيفون: ملفات الواجهة المضمّنة، والاتصال بخادم تولاها، وحدود ما تفتحه الصفحة.
+// Foundation فقط عمدًا: تُترجم وتُختبر على لينكس أمام الخادم الحقيقي (e2e/personal/ios/run.sh).
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+let appScheme = "tawallaha"
+let appHost = "app"
+let apiPrefix = "/api/personal/"
+
+/** تسمح لملفات الحزمة وحدها؛ لا تتصل الصفحة بأي مكان إلا عبر الجسر. */
+let pagePolicy = [
+  "default-src 'self' tawallaha:",
+  "script-src 'self' tawallaha:",
+  "style-src 'self' tawallaha: 'unsafe-inline'",
+  "img-src 'self' tawallaha: data: blob:",
+  "font-src 'self' tawallaha: data:",
+  "media-src 'self' tawallaha: blob:",
+  "connect-src 'self' tawallaha: blob: data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].joined(separator: "; ")
+
+enum Route: Equatable {
+  /** صفحة من الحزمة. */
+  case app
+  /** مرفق محفوظ على الخادم: ينزل ويُشارك، لا يُفتح كصفحة. */
+  case apiFile
+  /** يُفتح خارج التطبيق. */
+  case external
+  /** ومنه الاتصال الهاتفي: التطبيق محادثات فقط. */
+  case blocked
+}
+
+func route(_ url: URL) -> Route {
+  switch url.scheme?.lowercased() {
+  case appScheme:
+    guard url.host == appHost else { return .blocked }
+    if url.path.hasPrefix(apiPrefix + "files/") { return .apiFile }
+    return url.path.hasPrefix("/api/") ? .blocked : .app
+  case "http", "https", "mailto": return .external
+  default: return .blocked
+  }
+}
+
+enum NavigationAction: Equatable { case allow, share, save, open, cancel }
+
+/** ماذا يفعل التطبيق برابط ضُغط. `download`: الرابط بخاصية download. */
+func action(for url: URL, download: Bool) -> NavigationAction {
+  // تنزيل WebKit للبيانات المحلية وحدها (تصدير البيانات، ملف الموعد). الملف المحفوظ على الخادم
+  // لا يمر تنزيله بمعالج مخططنا ولا بجلسة التطبيق، فيُجلب ويُشارك.
+  if download, ["blob", "data"].contains(url.scheme?.lowercased() ?? "") { return .save }
+  switch route(url) {
+  case .app: return .allow
+  case .apiFile: return .share
+  case .external: return .open
+  case .blocked: return .cancel
+  }
+}
+
+struct NativeResponse {
+  var status: Int
+  /** مفاتيح صغيرة. */
+  var headers: [String: String]
+  var body: Data
+}
+
+/** المسار بعد فك الترميز، أو لا شيء إن حاول الخروج. */
+private func safePath(_ raw: String) -> String? {
+  guard let path = raw.removingPercentEncoding, path.hasPrefix("/"), !path.contains("//"),
+    !path.contains("\\"), !path.contains("\0")
+  else { return nil }
+  let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+  return parts.contains { $0 == ".." || $0 == "." } ? nil : path
+}
+
+private let mimeTypes = [
+  "html": "text/html; charset=utf-8",
+  "js": "text/javascript; charset=utf-8",
+  "css": "text/css; charset=utf-8",
+  "json": "application/json",
+  "webmanifest": "application/manifest+json",
+  "svg": "image/svg+xml",
+  "png": "image/png",
+  "jpg": "image/jpeg",
+  "webp": "image/webp",
+  "ico": "image/x-icon",
+  "woff": "font/woff",
+  "woff2": "font/woff2",
+  "txt": "text/plain; charset=utf-8",
+]
+
+struct WebFile {
+  let data: Data
+  let mime: String
+}
+
+func webFile(root: URL, path: String) -> WebFile? {
+  guard var clean = safePath(path) else { return nil }
+  if clean == "/" { clean = "/index.html" }
+  let file = root.appendingPathComponent(String(clean.dropFirst()))
+  var directory: ObjCBool = false
+  guard FileManager.default.fileExists(atPath: file.path, isDirectory: &directory), !directory.boolValue,
+    let data = try? Data(contentsOf: file)
+  else { return nil }
+  return WebFile(data: data, mime: mimeTypes[file.pathExtension.lowercased()] ?? "application/octet-stream")
+}
+
+/** مشغّل الوسائط يطلب أجزاء، والخادم يرد بالملف كاملًا. */
+func partial(_ data: Data, range: String?, headers: [String: String] = [:]) -> NativeResponse {
+  var out = headers
+  out["accept-ranges"] = "bytes"
+  func full() -> NativeResponse {
+    out["content-length"] = String(data.count)
+    return NativeResponse(status: 200, headers: out, body: data)
+  }
+  guard let range, range.hasPrefix("bytes="), !range.contains(",") else { return full() }
+  let ends = range.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+  guard ends.count == 2 else { return full() }
+  let from = Int(ends[0]), to = Int(ends[1])
+  let start: Int, end: Int
+  if let from {
+    start = from
+    end = min(to ?? data.count - 1, data.count - 1)
+  } else if let to, to > 0 {
+    start = max(data.count - to, 0)
+    end = data.count - 1
+  } else {
+    return full()
+  }
+  guard start >= 0, start < data.count, start <= end else {
+    out["content-range"] = "bytes */\(data.count)"
+    out["content-length"] = "0"
+    return NativeResponse(status: 416, headers: out, body: Data())
+  }
+  let base = data.startIndex
+  let body = data.subdata(in: (base + start)..<(base + end + 1))
+  out["content-range"] = "bytes \(start)-\(end)/\(data.count)"
+  out["content-length"] = String(body.count)
+  return NativeResponse(status: 206, headers: out, body: body)
+}
+
+private let extensions = [
+  "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp",
+  "audio/mp4": "m4a", "audio/webm": "webm", "audio/wav": "wav", "audio/mpeg": "mp3",
+  "text/plain": "txt",
+]
+
+/** اسم ملف للمشاركة من ترويسة الخادم، بلا مجلدات ولا ملفات مخفية. */
+func fileName(disposition: String?, mime: String) -> String {
+  let ending = extensions[mime.lowercased()]
+  var name = ""
+  if let disposition, let mark = disposition.range(of: "filename*=UTF-8''") {
+    let encoded = String(disposition[mark.upperBound...].prefix { $0 != ";" })
+    name = encoded.removingPercentEncoding ?? ""
+  }
+  name = name.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
+  while name.hasPrefix(".") { name.removeFirst() }
+  if name.isEmpty { name = "file" }
+  name = String(name.suffix(100))
+  if let ending, !name.contains(".") { name += "." + ending }
+  return name
+}
+
+struct BridgeRequest {
+  var method: String
+  /** مسار تحت ‎/api/personal/‎ مع استعلامه. */
+  var path: String
+  var headers: [String: String] = [:]
+  var body: Data?
+}
+
+private let pageHeaders: Set<String> = ["content-type", "accept", "x-tawallaha-client", "x-tawallaha-account"]
+private let droppedHeaders: Set<String> = ["set-cookie", "content-encoding", "content-length", "transfer-encoding"]
+
+/** لا تحويل: كوكي الجلسة ونص الرسالة لا يتبعان عنوانًا آخر. */
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+
+/**
+ * يرسل طلبات الصفحة من الجانب الأصلي. كوكي الجلسة (HttpOnly) تبقى في مخزن النظام
+ * ولا تصل إلى جافاسكربت، ولا تضيف الصفحة كوكي أو أصلًا أو تصريحًا من عندها.
+ */
+final class ApiClient: @unchecked Sendable {
+  let server: URL
+  private let agent: String
+  private let web: URL?
+  private let session: URLSession
+
+  /** `device` يظهر في «أجهزتي»: ‏iPhone أو iPad. */
+  init(server: URL, device: String, web: URL? = nil) {
+    self.server = server
+    self.web = web
+    agent = "Tawallaha-iOS/1.0 (\(device))"
+    let configuration = URLSessionConfiguration.default
+    configuration.httpCookieStorage = HTTPCookieStorage.shared
+    configuration.urlCache = nil
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+    session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+  }
+
+  func request(_ wanted: BridgeRequest) -> URLRequest? {
+    let method = wanted.method.uppercased()
+    guard ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].contains(method),
+      wanted.path.hasPrefix(apiPrefix), !wanted.path.contains("#")
+    else { return nil }
+    let path = String(wanted.path.prefix { $0 != "?" })
+    guard safePath(path)?.hasPrefix(apiPrefix) == true else { return nil }
+    var base = server.absoluteString
+    while base.hasSuffix("/") { base.removeLast() }
+    guard let url = URL(string: base + wanted.path), url.host == server.host, url.port == server.port else {
+      return nil
+    }
+    var request = URLRequest(url: url, timeoutInterval: 20)
+    request.httpMethod = method
+    for (name, value) in wanted.headers where pageHeaders.contains(name.lowercased()) {
+      if value.contains(where: \.isNewline) { return nil }
+      request.setValue(value, forHTTPHeaderField: name)
+    }
+    request.setValue(agent, forHTTPHeaderField: "User-Agent")
+    if method != "GET" && method != "HEAD" { request.httpBody = wanted.body }
+    return request
+  }
+
+  func send(_ request: URLRequest) async throws -> NativeResponse {
+    let (data, response) = try await session.data(for: request)
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    var headers: [String: String] = [:]
+    for (name, value) in http.allHeaderFields {
+      let key = String(describing: name).lowercased()
+      if !droppedHeaders.contains(key) { headers[key] = String(describing: value) }
+    }
+    headers["content-length"] = String(data.count)
+    return NativeResponse(status: http.statusCode, headers: headers, body: data)
+  }
+
+  /** رسالة bridge.js: ‏{method, path, headers, body بترميز base64}. */
+  func reply(to message: Any) async -> (value: [String: Any]?, error: String?) {
+    guard let fields = message as? [String: Any], let method = fields["method"] as? String,
+      let path = fields["path"] as? String
+    else { return (nil, "refused") }
+    var wanted = BridgeRequest(method: method, path: path)
+    wanted.headers = fields["headers"] as? [String: String] ?? [:]
+    if let encoded = fields["body"] as? String {
+      guard let body = Data(base64Encoded: encoded) else { return (nil, "refused") }
+      wanted.body = body
+    }
+    guard let request = request(wanted) else { return (nil, "refused") }
+    do {
+      let response = try await send(request)
+      return (
+        ["status": response.status, "headers": response.headers, "body": response.body.base64EncodedString()],
+        nil)
+    } catch {
+      return (nil, "network")
+    }
+  }
+
+  /** طلب مورد من الصفحة: ملف من الحزمة، أو مرفق خاص يُجلب بجلسة صاحبه. */
+  func respond(to url: URL, range: String?) async throws -> NativeResponse {
+    let missing = NativeResponse(status: 404, headers: ["content-length": "0"], body: Data())
+    guard url.scheme == appScheme, url.host == appHost,
+      let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    else { return missing }
+    let raw = parts.percentEncodedPath
+    if raw.hasPrefix(apiPrefix) {
+      let path = raw + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
+      guard let request = request(BridgeRequest(method: "GET", path: path)) else { return missing }
+      let response = try await send(request)
+      guard response.status == 200 else { return response }
+      return partial(response.body, range: range, headers: response.headers)
+    }
+    guard let web, let file = webFile(root: web, path: raw.isEmpty ? "/" : raw) else { return missing }
+    var headers = ["content-type": file.mime, "x-content-type-options": "nosniff"]
+    if file.mime.hasPrefix("text/html") { headers["content-security-policy"] = pagePolicy }
+    return partial(file.data, range: range, headers: headers)
+  }
+}

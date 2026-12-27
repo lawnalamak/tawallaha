@@ -10,6 +10,7 @@ import { useStore } from '../data/store'
 import { download, permissionState, shareText, type PermissionKind } from '../lib/device'
 import { looksSensitive } from '../lib/format'
 import { useInstall } from '../lib/install'
+import { isNative } from '../lib/native'
 import { go, goToSignIn } from '../lib/router'
 import { useAct } from '../ui/actions'
 import { Confirm, Empty, Page, Segmented, Sheet } from '../ui/common'
@@ -134,7 +135,7 @@ export function Account() {
       />
 
       <nav className="menu-list">
-        {ACCOUNT_PAGES.map((page) => (
+        {ACCOUNT_PAGES.filter((page) => !(page === 'install' && isNative())).map((page) => (
           <a key={page} href={'#/account/' + page}>
             {t(titles[page])}
             <ChevronLeft className="flip" size={18} />
@@ -381,7 +382,7 @@ function Alerts() {
         </button>
       )}
       {permission === 'granted' && <p>{t('browserOn')}</p>}
-      {permission === 'denied' && <p>{t('browserDenied')}</p>}
+      {permission === 'denied' && !isNative() && <p>{t('browserDenied')}</p>}
       <p className="hint">{t('pushNote')}</p>
     </>
   )
@@ -389,7 +390,9 @@ function Alerts() {
 
 function Privacy() {
   const { t } = usePrefs()
-  const kinds: PermissionKind[] = ['microphone', 'camera', 'geolocation', 'notifications']
+  // لا تنبيهات جهاز داخل تطبيق آيفون بعد، فلا يُعرض لها إذن.
+  const kinds: PermissionKind[] = ['microphone', 'camera', 'geolocation']
+  if (!isNative()) kinds.push('notifications')
   const [states, setStates] = useState<Record<string, 'granted' | 'denied' | 'prompt'>>({})
   useEffect(() => {
     let alive = true

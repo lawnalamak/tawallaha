@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "تولاها";
+"NSMicrophoneUsageDescription" = "لتسجيل رسالتك الصوتية عندما تضغط زر التسجيل.";
+"NSCameraUsageDescription" = "لالتقاط صورة ترفقها برسالتك.";
+"NSLocationWhenInUseUsageDescription" = "لإرفاق موقعك برسالتك عندما تطلب ذلك.";

@@ -1,0 +1,222 @@
+// فحص نواة تطبيق آيفون (BridgeCore.swift) بمترجم Swift على لينكس أمام الخادم الحقيقي المحلي.
+// التشغيل: e2e/personal/ios/run.sh
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+nonisolated(unsafe) var failures = 0
+nonisolated(unsafe) var checks = 0
+
+func check(_ condition: Bool, _ label: String, _ detail: @autoclosure () -> String = "") {
+  checks += 1
+  if !condition {
+    failures += 1
+    print("FAIL \(label) \(detail())")
+  }
+}
+
+func json(_ data: Data) -> [String: Any] {
+  (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+}
+
+func url(_ text: String) -> URL { URL(string: text)! }
+
+@main struct CoreTests {
+  static func main() async {
+    routes()
+    files()
+    ranges()
+    names()
+    let environment = ProcessInfo.processInfo.environment
+    let server = url(environment["TW_SERVER"] ?? "http://127.0.0.1:8787")
+    requests(server)
+    do { try await live(server) } catch { check(false, "live flow threw", "\(error)") }
+    print("\(checks) checks, \(failures) failed")
+    exit(failures == 0 ? 0 : 1)
+  }
+
+  static func routes() {
+    check(route(url("tawallaha://app/index.html#/chat")) == .app, "app page stays inside")
+    check(route(url("tawallaha://app/api/personal/files/abc")) == .apiFile, "attachment is a file")
+    // رابط الملف المحفوظ يحمل خاصية download. تنزيل WebKit لا يمر بمعالج مخططنا، فيُجلب ويُشارك.
+    let stored = url("tawallaha://app/api/personal/files/abc")
+    check(action(for: stored, download: true) == .share, "stored file with download attribute is shared")
+    check(action(for: stored, download: false) == .share, "stored file opened is shared")
+    check(action(for: url("blob:tawallaha://app/1234"), download: true) == .save, "local export is saved")
+    check(action(for: url("https://wa.me/1"), download: false) == .open, "web link opens outside")
+    check(action(for: url("https://example.com/a.pdf"), download: true) == .open, "remote download opens outside")
+    check(action(for: url("tawallaha://app/privacy.html"), download: false) == .allow, "bundled page allowed")
+    check(action(for: url("tel:123"), download: false) == .cancel, "call links stay blocked")
+    check(action(for: url("blob:tawallaha://app/1234"), download: false) == .cancel, "blob is not a page")
+    for outside in ["https://wa.me/966500000000", "http://example.com", "mailto:a@b.co"] {
+      check(route(url(outside)) == .external, "opens outside", outside)
+    }
+    for refused in [
+      "tel:+966500000000", "facetime:a@b.co", "facetime-audio:a@b.co", "sms:0500000000",
+      "tawallaha://evil/index.html", "file:///etc/passwd", "javascript:alert(1)",
+    ] {
+      check(route(url(refused)) == .blocked, "blocked (no calls, no other origins)", refused)
+    }
+  }
+
+  static func files() {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("tw-web-\(getpid())")
+    try? FileManager.default.createDirectory(
+      at: root.appendingPathComponent("assets"), withIntermediateDirectories: true)
+    try? Data("<p>".utf8).write(to: root.appendingPathComponent("index.html"))
+    try? Data("1".utf8).write(to: root.appendingPathComponent("assets/a.js"))
+    try? Data("secret".utf8).write(
+      to: root.deletingLastPathComponent().appendingPathComponent("tw-secret-\(getpid())"))
+    check(webFile(root: root, path: "/")?.mime == "text/html; charset=utf-8", "root is index.html")
+    check(webFile(root: root, path: "/assets/a.js")?.mime.hasPrefix("text/javascript") == true, "js type")
+    for bad in [
+      "/../tw-secret-\(getpid())", "/assets/../../tw-secret-\(getpid())", "/%2e%2e/tw-secret-\(getpid())",
+      "/nope.js", "/assets",
+    ] {
+      check(webFile(root: root, path: bad) == nil, "no file outside the bundle", bad)
+    }
+  }
+
+  static func ranges() {
+    let data = Data("0123456789".utf8)
+    let full = partial(data, range: nil)
+    check(full.status == 200 && full.body == data, "no range is full")
+    let head = partial(data, range: "bytes=0-1")
+    check(head.status == 206 && head.body == Data("01".utf8), "first bytes")
+    check(head.headers["content-range"] == "bytes 0-1/10", "content-range")
+    check(partial(data, range: "bytes=8-").body == Data("89".utf8), "open end")
+    check(partial(data, range: "bytes=-3").body == Data("789".utf8), "suffix")
+    check(partial(data, range: "bytes=20-30").status == 416, "past the end")
+  }
+
+  static func names() {
+    check(
+      fileName(disposition: "attachment; filename*=UTF-8''%D9%81%D8%A7%D8%AA%D9%88%D8%B1%D8%A9.pdf", mime: "application/pdf")
+        == "فاتورة.pdf", "server name")
+    check(
+      fileName(disposition: "inline; filename*=UTF-8''..%2F..%2Fsecret", mime: "image/png") == "secret.png",
+      "no directories", fileName(disposition: "inline; filename*=UTF-8''..%2F..%2Fsecret", mime: "image/png"))
+    check(fileName(disposition: nil, mime: "audio/mp4") == "file.m4a", "fallback")
+    check(fileName(disposition: "inline; filename*=UTF-8''..", mime: "text/plain") == "file.txt", "dots only")
+  }
+
+  static func requests(_ server: URL) {
+    let client = ApiClient(server: server, device: "iPhone")
+    for path in [
+      "/index.html", "/api/personal/../admin", "/api/personal/%2e%2e/admin",
+      "//evil.example/api/personal/x", "https://evil.example/api/personal/x", "/api/personalx/y",
+      "/api/personal/a%2f..%2fb",
+    ] {
+      check(client.request(BridgeRequest(method: "GET", path: path)) == nil, "refused path", path)
+    }
+    let made = client.request(
+      BridgeRequest(
+        method: "POST", path: "/api/personal/commands?x=1",
+        headers: [
+          "x-tawallaha-client": "personal", "x-tawallaha-account": "a", "Content-Type": "application/json",
+          "cookie": "tw_s=stolen", "authorization": "Bearer x", "origin": "https://evil.example",
+          "host": "evil.example",
+        ], body: Data("{}".utf8)))
+    let sent = made?.allHTTPHeaderFields ?? [:]
+    let names = Set(sent.keys.map { $0.lowercased() })
+    check(made?.url?.host == server.host && made?.url?.port == server.port, "only our server")
+    check(made?.url?.path == "/api/personal/commands" && made?.url?.query == "x=1", "path and query")
+    check(names.isSuperset(of: ["x-tawallaha-client", "x-tawallaha-account", "content-type"]), "app headers")
+    check(names.isDisjoint(with: ["cookie", "authorization", "origin", "host"]), "page cannot set", "\(names)")
+    check(sent.first { $0.key.lowercased() == "user-agent" }?.value.contains("iPhone") == true, "device")
+  }
+
+  static func live(_ server: URL) async throws {
+    let cookies = HTTPCookieStorage.shared
+    cookies.cookies?.forEach(cookies.deleteCookie)
+    let client = ApiClient(server: server, device: "iPhone")
+    let app = ["x-tawallaha-client": "personal", "content-type": "application/json"]
+
+    /** الرسالة كما يرسلها bridge.js، والرد كما يستقبله. */
+    func call(
+      _ method: String, _ path: String, _ body: Any? = nil, _ headers: [String: String]? = nil,
+      raw: Data? = nil, through: ApiClient? = nil
+    ) async -> (status: Int, headers: [String: String], body: Data) {
+      var message: [String: Any] = ["method": method, "path": "/api/personal" + path, "headers": headers ?? app]
+      if let raw { message["body"] = raw.base64EncodedString() }
+      if let body { message["body"] = try! JSONSerialization.data(withJSONObject: body).base64EncodedString() }
+      let (value, error) = await (through ?? client).reply(to: message)
+      guard let value else { return (0, [:], Data((error ?? "").utf8)) }
+      return (
+        value["status"] as! Int, value["headers"] as! [String: String],
+        Data(base64Encoded: value["body"] as! String)!)
+    }
+
+    func signIn(_ email: String) async throws -> String {
+      let start = await call("POST", "/auth/email/start", ["email": email, "lang": "ar"])
+      check(start.status == 200, "email start", "\(start.status) \(String(decoding: start.body, as: UTF8.self))")
+      var codeRequest = URLRequest(url: server.appendingPathComponent("__test/code"))
+      var parts = URLComponents(url: codeRequest.url!, resolvingAgainstBaseURL: false)!
+      parts.queryItems = [URLQueryItem(name: "email", value: email)]
+      codeRequest.url = parts.url
+      let code = String(decoding: try await URLSession.shared.data(for: codeRequest).0, as: UTF8.self)
+      let verified = await call(
+        "POST", "/auth/email/verify",
+        ["challengeId": json(start.body)["challengeId"] as? String ?? "", "code": code])
+      check(verified.status == 200, "email verify", "\(verified.status)")
+      check(!verified.headers.keys.contains { $0.lowercased() == "set-cookie" }, "session cookie never reaches the page")
+      return (json(verified.body)["account"] as? [String: Any])?["id"] as? String ?? ""
+    }
+
+    check(await call("GET", "/health").status == 200, "health")
+    check(await call("GET", "/snapshot").status == 401, "signed out at first")
+    let account = try await signIn("iphone@example.com")
+    var mine = app
+    mine["x-tawallaha-account"] = account
+    let kept = await call("GET", "/snapshot")
+    check(
+      kept.status == 200, "cookie kept natively",
+      "\(kept.status) \(cookies.cookies?.map { "\($0.name) \($0.domain) \($0.path)" } ?? [])")
+
+    let boundary = "tw-boundary"
+    let wave = Data("RIFF\u{24}\0\0\0WAVEfmt ".utf8) + Data(repeating: 0, count: 2000)
+    var form = Data()
+    form += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"id\"\r\n\r\nvoice-0001\r\n".utf8)
+    form += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note\"\r\nContent-Type: audio/wav\r\n\r\n".utf8)
+    form += wave
+    form += Data("\r\n--\(boundary)--\r\n".utf8)
+    var upload = mine
+    upload["content-type"] = "multipart/form-data; boundary=\(boundary)"
+    let stored = await call("POST", "/attachments", nil, upload, raw: form)
+    check(stored.status == 200, "voice upload", "\(stored.status) \(String(decoding: stored.body, as: UTF8.self))")
+    let fileURL = json(stored.body)["url"] as? String ?? ""
+
+    let sent = await call(
+      "POST", "/commands",
+      [
+        "id": UUID().uuidString.lowercased(), "type": "message.send", "text": "أبي دهان",
+        "attachments": [["id": "voice-0001", "kind": "audio", "name": "تسجيل", "mime": "audio/wav", "size": wave.count, "url": fileURL, "durationSec": 1]],
+      ] as [String: Any], mine)
+    check(sent.status == 200, "message with voice", "\(sent.status) \(String(decoding: sent.body, as: UTF8.self))")
+
+    let file = await (try? client.respond(to: url("tawallaha://app" + fileURL), range: "bytes=0-3"))
+    check(file?.status == 206 && file?.body == Data("RIFF".utf8), "player reads a range", "\(file?.status ?? 0)")
+    check(file?.headers["content-type"] == "audio/wav", "type kept")
+
+    let again = ApiClient(server: server, device: "iPhone")
+    check(await call("GET", "/snapshot", through: again).status == 200, "session survives a new client")
+
+    var other = app
+    other["x-tawallaha-account"] = "00000000-0000-4000-8000-000000000000"
+    check(await call("DELETE", "/account", nil, other).status == 409, "cannot delete another account")
+    check(await call("DELETE", "/account", nil, mine).status == 204, "delete account")
+    check(await call("GET", "/snapshot").status == 401, "cookie cleared after deletion")
+    let fresh = try await signIn("iphone2@example.com")
+    var second = app
+    second["x-tawallaha-account"] = fresh
+    check(await call("DELETE", "/session", nil, second).status == 204, "sign out")
+    check(await call("GET", "/snapshot").status == 401, "signed out")
+
+    let dead = ApiClient(server: url("https://127.0.0.1:1"), device: "iPhone")
+    let (value, error) = await dead.reply(to: ["method": "GET", "path": "/api/personal/health", "headers": app])
+    check(value == nil && error == "network", "network failure is an error", "\(String(describing: error))")
+    let (junk, why) = await client.reply(to: ["method": "GET", "path": "/elsewhere"])
+    check(junk == nil && why == "refused", "bad message refused")
+  }
+}

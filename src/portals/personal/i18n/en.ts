@@ -93,6 +93,8 @@ const en: Dict = {
   recording: 'Recording…',
   micDenied: 'Microphone is blocked. Allow it in browser settings and try again.',
   locationDenied: 'Could not get your location. Allow it in the browser or type the district.',
+  micDeniedApp: 'Microphone is blocked. Allow it for Tawallaha in iPhone Settings and try again.',
+  locationDeniedApp: 'Could not get your location. Allow it in iPhone Settings or type the district.',
   removeAttachment: 'Remove attachment',
   tooMany: 'Up to 10 attachments per message.',
   tooBig: 'The file is larger than 15 MB.',

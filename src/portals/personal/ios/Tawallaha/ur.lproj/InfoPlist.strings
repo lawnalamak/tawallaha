@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "تولاها";
+"NSMicrophoneUsageDescription" = "ریکارڈ دبانے پر آپ کا صوتی پیغام ریکارڈ کرنے کے لیے۔";
+"NSCameraUsageDescription" = "پیغام کے ساتھ تصویر لینے کے لیے۔";
+"NSLocationWhenInUseUsageDescription" = "آپ کے کہنے پر پیغام کے ساتھ مقام منسلک کرنے کے لیے۔";

@@ -130,3 +130,9 @@ GitHub لا يمنع زر الترويج في Play Console؛ الفحص خطوة
 - حذف الحساب داخل التطبيق وبرابط: https://support.google.com/googleplay/android-developer/answer/13327111
 - الإبلاغ عن محتوى الذكاء الاصطناعي: https://support.google.com/googleplay/android-developer/answer/13985936
 - الاختبار المغلق (١٢ مختبرًا) للحسابات الشخصية الجديدة، وحساب «سطرين» حساب مؤسسة: https://support.google.com/googleplay/android-developer/answer/14151465
+
+## آيفون (٢٨ ديسمبر ٢٠٢٦): غير جاهز للرفع
+
+المشروع في `src/portals/personal/ios/`، وخطوات البناء وما بقي لمتجر آبل في `README.md` هناك. لم يُترجم على SDK
+آبل ولم يُشغَّل على محاكي أو جهاز، ولا توقيع ولا حزمة ولا دخول إلى حسابات آبل.
+

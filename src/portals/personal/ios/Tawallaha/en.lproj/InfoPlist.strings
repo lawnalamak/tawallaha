@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Tawallaha";
+"NSMicrophoneUsageDescription" = "To record your voice message when you tap record.";
+"NSCameraUsageDescription" = "To take a photo to attach to your message.";
+"NSLocationWhenInUseUsageDescription" = "To attach your location to a message when you ask.";
