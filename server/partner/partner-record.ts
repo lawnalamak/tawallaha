@@ -16,6 +16,7 @@ export type VerifiedPartner = {
   receiving: boolean
   /** When the partner agreed to receive opportunities, or null if the record does not say. */
   consentedAt: string | null
+  type?: AccountType
 }
 
 const CLOSED_WEEK = [0, 1, 2, 3, 4, 5, 6].map((day) => ({
@@ -31,7 +32,7 @@ const registrySeed = (partnerId: string) => `registry:${partnerId}`
 export const registeredIdOf = (partnerId: string) => businessIdOf(registrySeed(partnerId))
 
 export async function newBusiness(whatsapp: string, account: VerifiedPartner) {
-  return record(await businessIdOf(whatsapp), whatsapp, 'individual', account)
+  return record(await businessIdOf(whatsapp), whatsapp, account.type ?? 'individual', account)
 }
 
 /** A partner who registered by email: no number, and no agreement yet to receive requests. */

@@ -12,6 +12,7 @@ import {
   CODE_MINUTES,
   IDENTITY_HEADER,
   IDENTITY_MINUTES,
+  MAX_SENDS_PER_HOUR,
   NAME_WORDS,
   PartnerError,
   SERVICE_WORDS,
@@ -45,9 +46,9 @@ import { allows, commandPermission } from '../../src/portals/partner/domain/perm
 import { listOf, redact, seesBranch } from '../../src/portals/partner/domain/views'
 import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from './email'
 import { ApiError, fromRule } from './errors'
-import { RECEIPT_MS } from './expiry'
+import { RECEIPT_MS, SEND_WINDOW_MS } from './expiry'
 import { connectingIp, countSource, sourceKey } from './limits'
-import { randomToken, sameText, sha256 } from './secrets'
+import { hmac, randomToken, sameText, sha256 } from './secrets'
 import {
   phoneHandoff,
   phoneStarted,
@@ -55,7 +56,13 @@ import {
   type PhoneReturn,
 } from '../../shared/contracts/partner/phone'
 import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
-import type { PhoneProofs } from './phone'
+import type { PhoneCodes, PhoneProofs } from './phone'
+import {
+  phoneCodeProof,
+  phoneCodeSent,
+  type PhoneCodeSent,
+  type PhoneCodeVerify,
+} from '../../shared/contracts/partner/phone-code'
 import type { PartnerRegistry } from './registry'
 import type { RequestSource } from './source'
 import type { SwitchboardPartner } from '../../shared/contracts/partner/switchboard'
@@ -105,6 +112,22 @@ const PROOF_MS = 10 * 60_000
 const stateOf = (flowToken: string) => sha256('phone:' + flowToken)
 /** Longer than a write to the record can take; a hold left by a crash frees itself after it. */
 const HOLD_MS = 60_000
+/** What a registration form says about the partner; the same limits for email and phone. */
+function checkShortFields({ name, city, service }: { name: string; city: string; service: string }) {
+  if (
+    !validShortField(name, NAME_WORDS) ||
+    !validShortField(city, CITY_WORDS) ||
+    !validShortField(service, SERVICE_WORDS)
+  )
+    throw new ApiError(422, 'short_field')
+}
+const phoneRegistration = emailSignup.pick({
+  type: true,
+  name: true,
+  city: true,
+  service: true,
+  consent: true,
+})
 /** Offers, and marking a request as seen. */
 const COMMANDS = ['view', 'send_offer', 'revise_offer']
 /** The switchboard also takes an offer back. */
@@ -512,12 +535,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const parsed = emailSignup.safeParse(body)
     if (!parsed.success) throw new ApiError(422, 'invalid')
     const { type, name, city, service, consent } = parsed.data
-    if (
-      !validShortField(name, NAME_WORDS) ||
-      !validShortField(city, CITY_WORDS) ||
-      !validShortField(service, SERVICE_WORDS)
-    )
-      throw new ApiError(422, 'short_field')
+    checkShortFields(parsed.data)
     const print = JSON.stringify([key, type, name, city, service])
     const { email } = identity
 
@@ -630,6 +648,98 @@ export function createPartnerApi(options: PartnerApiOptions) {
     }
   }
 
+  /**
+   * Asks the WhatsApp side to send a code to `phone`, because the person asked for it. The answer
+   * says it went only when that side says so: a refusal means nothing was sent, and anything else
+   * is told as unknown.
+   */
+  async function codeSend(request: Request, codes: PhoneCodes) {
+    const body = await bodyOf(request)
+    const number = normalizePhone(String(body.phone ?? ''))
+    if (!number) throw new ApiError(422, 'phone')
+    if (body.consent !== true) throw new ApiError(422, 'consent_required')
+    const challengeId = typeof body.challengeId === 'string' ? body.challengeId : undefined
+    const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
+    const state = await stateOf(token)
+    const from = await sourceOf(request)
+    // The number's own hourly allowance, whoever asks, kept under a keyed hash of it.
+    const allowance = 'whatsapp:' + (await hmac(secret, 'whatsapp:' + number))
+    const at = now()
+    await store.transaction(async (tx) => {
+      await countSource(tx, 'sends', from, at)
+      const recent = (await tx.sends(allowance)).filter((t) => t > at - SEND_WINDOW_MS)
+      if (recent.length >= MAX_SENDS_PER_HOUR) throw new ApiError(429, 'send_limit')
+      await tx.putSends(allowance, [...recent, at])
+    })
+    const kept = flowCookie(token, PHONE_MINUTES)
+
+    let sent: PhoneCodeSent
+    try {
+      sent = phoneCodeSent.parse(
+        await codes.send({
+          state,
+          phone: number,
+          source: from,
+          consent: true,
+          ...(challengeId ? { challengeId } : {}),
+        }),
+      )
+    } catch (error) {
+      if (!(error instanceof PartnerError)) return reply(503, { error: 'send_unconfirmed' }, kept)
+      // Nothing went, so it does not count against the number.
+      await store.transaction(async (tx) => {
+        const times = await tx.sends(allowance)
+        const mine = times.indexOf(at)
+        if (mine >= 0) await tx.putSends(allowance, [...times.slice(0, mine), ...times.slice(mine + 1)])
+      })
+      throw error
+    }
+    const { expiresAt, resendAt } = sent
+    return reply(
+      200,
+      {
+        challengeId: sent.challengeId,
+        expiresAt: iso(expiresAt),
+        resendAt: iso(resendAt),
+        from: sent.from,
+      },
+      kept,
+    )
+  }
+
+  /**
+   * The code typed on the same page. A right one is a proof of the number like a claimed link, and
+   * passes through the same checks: this browser, once, and no account merged into another.
+   */
+  async function codeVerify(request: Request, codes: PhoneCodes) {
+    const body = await bodyOf(request)
+    const flow = tokenIn(request, FLOW_COOKIE)
+    if (!flow) throw new ApiError(403, 'other_browser')
+    const { challengeId, code } = body
+    if (typeof challengeId !== 'string' || !/^[\w-]{16,128}$/.test(challengeId))
+      throw new ApiError(410, 'code_expired')
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new ApiError(422, 'code_format')
+    // Checked before the code is spent, so a form to correct costs no new message.
+    let register: PhoneCodeVerify['register']
+    if (body.register !== undefined) {
+      const form = phoneRegistration.safeParse(body.register)
+      if (!form.success) throw new ApiError(422, 'invalid')
+      checkShortFields(form.data)
+      const { type, name, city, service } = form.data
+      register = { type, name, city, service }
+    }
+    const from = await sourceOf(request)
+    await store.transaction((tx) => countSource(tx, 'tries', from, now()))
+
+    const state = await stateOf(flow)
+    const answered = phoneCodeProof.safeParse(
+      await ask(() => codes.verify({ state, challengeId, code, ...(register ? { register } : {}) })),
+    )
+    if (!answered.success || (register && !answered.data.account)) throw unreachable()
+    const { existing, ...handoff } = answered.data
+    return reply(200, { existing }, await sessionForPhoneProof(request, handoff))
+  }
+
   async function route(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (!url.pathname.startsWith(PREFIX + '/')) throw new ApiError(404, 'no_route')
@@ -656,10 +766,16 @@ export function createPartnerApi(options: PartnerApiOptions) {
       }
       // Outside auth/: the host limits those by the readiness of mail, which this does not use.
       case 'GET /phone/availability':
-        return reply(200, { enabled: !!phone })
+        return reply(200, { enabled: !!phone, ...(phone?.proofs.code ? { code: true } : {}) })
       case 'POST /phone/start':
         if (!phone) throw new ApiError(404, 'no_route')
         return phoneStart(request, phone.proofs)
+      case 'POST /phone/code':
+        if (!phone?.proofs.code) throw new ApiError(404, 'no_route')
+        return codeSend(request, phone.proofs.code)
+      case 'POST /phone/code/verify':
+        if (!phone?.proofs.code) throw new ApiError(404, 'no_route')
+        return codeVerify(request, phone.proofs.code)
       case 'GET /phone/return':
         if (!phone) throw new ApiError(404, 'no_route')
         return phoneReturn(request, phone)

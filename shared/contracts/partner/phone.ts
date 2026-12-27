@@ -11,6 +11,7 @@
  * `other_browser` (the proof stays unspent) and `expired`. Anything else is an unknown outcome.
  */
 import { z } from 'zod'
+import { accountType } from './business'
 
 export type PhoneStart = {
   state: string
@@ -39,6 +40,8 @@ export const phoneHandoff = z.strictObject({
       service: z.string(),
       receiving: z.boolean(),
       consentedAt: z.string().nullable(),
+      /** Held only when the partner registered with a code (phone-code.ts). */
+      type: accountType.optional(),
     })
     .optional(),
   proof: z.strictObject({
