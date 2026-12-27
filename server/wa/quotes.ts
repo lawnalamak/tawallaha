@@ -110,11 +110,17 @@ export function compare(c: Collection) {
   ].join('\n')
 }
 
+const closing =
+  /^(?:[إا]لغاء الطلب|[أا]لغ[يِ]? الطلب|قفل الرابط|[إا]غلاق الطلب|cancel request|close link)$/iu
+const command = (text: string) => text.trim().replace(/[.!؟?]+$/u, '')
+/** The words that close an open request, as quoteCommand reads them. */
+export const closesRequest = (text: string) => closing.test(command(text))
+
 export function quoteCommand(s: Tasks, text: string, now: number, base: string) {
   const language = languageHint(text)
   const m = copy(language)
   const c = s.collection
-  const raw = text.trim().replace(/[.!؟?]+$/u, '')
+  const raw = command(text)
   const ar = language === 'ar'
   if (c && speedQuestion.test(raw) && raw.length < 85 && !/^(?:اجمع|طلب جديد|get quotes)/iu.test(raw))
     return fastest({ ...c, language }, now, raw)
@@ -181,11 +187,7 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string) 
       ' Is the proposed time still available?'
     )
   }
-  if (
-    /^(?:[إا]لغاء الطلب|[أا]لغ[يِ]? الطلب|قفل الرابط|[إا]غلاق الطلب|cancel request|close link)$/iu.test(
-      raw,
-    )
-  ) {
+  if (closing.test(raw)) {
     if (!c && !s.proposal) return m.none
     delete s.collection
     delete s.proposal
@@ -193,7 +195,7 @@ export function quoteCommand(s: Tasks, text: string, now: number, base: string) 
   }
   if (!c && !s.proposal && /^(?:قارن العروض|compare quotes)$/iu.test(raw)) return
   if (
-    /^(?:عروضي|وش وصل|وش وصلني|قارن العروض|طلباتي|my quotes|compare quotes|رابط الطلب|quote link)$/iu.test(
+    /^(?:عروضي|وش وصل|وش وصلني|وش صار (?:على |في |ب)طلبي|قارن العروض|طلباتي|my quotes|compare quotes|رابط الطلب|quote link)$/iu.test(
       raw,
     )
   ) {

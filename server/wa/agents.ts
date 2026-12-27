@@ -10,6 +10,7 @@ import {
   confirmedText,
   unprovenText,
 } from '../intelligence/quality/cancellation.js'
+import { claimsAction, noActionText } from '../intelligence/quality/action.js'
 import { whichChangeText, whichText } from '../intelligence/quality/target.js'
 import type { Evidence, Task } from '../intelligence/contracts/index.js'
 import { z } from 'zod'
@@ -248,6 +249,7 @@ async function lookup(
         if (
           !urls.length ||
           clean === unavailable ||
+          claimsAction(clean) ||
           contradictsRequest(query, clean) ||
           contradictsRequest(constraints, clean)
         )
@@ -265,7 +267,7 @@ async function lookup(
       ? 'ما قدرت أوثّق نتيجة تطابق كل شروطك. وش الشرط اللي ممكن نوسّع فيه البحث؟'
       : noSearch
   const reply = verify + '\n' + answer + '\n' + [...sources].join('\n')
-  if (answer === unavailable || reply.length > 3800) {
+  if (answer === unavailable || claimsAction(answer) || reply.length > 3800) {
     return cfg.tasks ? unverified + '\n' + [...sources].slice(0, 3).join('\n') : noSearch
   }
   return reply
@@ -770,7 +772,13 @@ If the user is asking about a service already in progress, do not restart the se
       return noSearch
     return lookup(cfg, query, language, request, cfg.network ? text : query)
   }
-  let reply = safeReply(decision.reply, unavailable)
+  // Nor can it contact or book anyone. Drafts and translations only quote such wording.
+  let reply =
+    decision.role !== 'draft' && !/ترجم|translat/iu.test(caption) && claimsAction(decision.reply)
+      ? base === 'ar' || base === 'en'
+        ? noActionText(base === 'ar')
+        : unavailable
+      : safeReply(decision.reply, unavailable)
   // Retry only a script mismatch. No chat history, search tools or customer message needed.
   if (roman && language.endsWith('-Latn') && reply !== unavailable && nativeLetters.test(reply)) {
     const converted = await generate(cfg, request, {

@@ -32,7 +32,7 @@ import {
   type Tasks,
 } from './tasks.js'
 import { budgetIn } from './prices.js'
-import { addOffer, compare, page, previewQuote, quoteCommand } from './quotes.js'
+import { addOffer, closesRequest, compare, page, previewQuote, quoteCommand } from './quotes.js'
 import { copyFor, languageHint, welcome } from './languages.js'
 import { assist, findProviders, type Turn } from './agents.js'
 import { readMedia } from './media.js'
@@ -260,6 +260,10 @@ interface Thread extends Tasks {
   needs?: Task[]
   expires: number
 }
+/** The customer has closed the request a waiting alert is about, and it is not yet processed. */
+const moot = (t: Thread) =>
+  !!t.outgoing?.alert && t.pending.some((m) => m.type === 'text' && closesRequest(m.text))
+
 const key = 'thread'
 const clear =
   /^(امسح المحادثة|احذف المحادثة|طلب جديد|ابدأ من جديد|clear chat|new request|start over|نئی درخواست|چیٹ صاف کریں|नई शुरुआत|नई रिक्वेस्ट|चैट साफ़ करें|নতুন অনুরোধ|চ্যাট মুছুন)[! .،۔।]*$/iu
@@ -1178,6 +1182,7 @@ export class PilotChat {
     prune(thread, now)
     const due = thread.reminders?.[0]
     const c = thread.collection
+    const alert = !!c && !(due && due.due <= now) // reminders and expiry notices always go
     let alternatives = false
     let reason = ''
     let unheard = '' // a change to the customer's offers that only this turn would tell them
@@ -1284,7 +1289,7 @@ export class PilotChat {
       active.matches = c.matches
       thread = latest
     }
-    thread.outgoing = delivery.queue(from, reply, target.timestamp)
+    thread.outgoing = { ...delivery.queue(from, reply, target.timestamp), alert }
     await this.save(thread)
     return this.flush(thread)
   }
@@ -1343,6 +1348,10 @@ export class PilotChat {
   private async flush(thread: Thread) {
     const job = thread.outgoing!
     const now = Date.now()
+    if (job.phase === 'ready' && moot(thread)) {
+      delete thread.outgoing
+      return this.save(thread)
+    }
     if (job.next > now) return this.save(thread)
     const expires = Math.min(thread.expires, job.timestamp * 1000 + windowMs)
     const dest = { from: job.to, timestamp: job.timestamp, type: 'text', id: 'outbox', text: '' }
@@ -1370,6 +1379,7 @@ export class PilotChat {
         saved.history = saved.history.slice(-8)
       }
     } else if (
+      !moot(saved) &&
       !saved.pending.some(
         (m) => stopAlerts.test(m.text) || clear.test(m.text) || net.leave.test(m.text),
       ) &&

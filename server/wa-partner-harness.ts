@@ -96,6 +96,11 @@ export async function world(
   const script = await bundle({ stdin: { contents: SEEDED, resolveDir: resolve('.'), loader: 'ts' } })
   const sent: { to: string; text: { body: string } }[] = []
   const gates: { match: string; arrived: () => void; open: Promise<void> }[] = []
+  /** Graph sends to refuse, per number. Refused messages are not in `sent`. */
+  const refusals = new Map<string, number[]>()
+  const refused: string[] = []
+  /** Answers model calls when a test sets it; otherwise the answer is empty. */
+  let model: ((body: any) => unknown) | undefined
   const mf = new Miniflare({
     workers: [
       {
@@ -108,7 +113,13 @@ export async function world(
         serviceBindings: (more.services ?? {}) as never,
         outboundService: async (req: { url: string; json(): Promise<unknown> }) => {
           const graph = req.url.startsWith('https://graph.facebook.com/')
-          if (graph) sent.push((await req.json()) as (typeof sent)[number])
+          let status: number | undefined
+          if (graph) {
+            const message = (await req.json()) as (typeof sent)[number]
+            status = refusals.get(message.to)?.shift()
+            if (status) refused.push(message.to)
+            else sent.push(message)
+          }
           const at = gates.findIndex((g) => req.url.includes(g.match))
           if (at >= 0) {
             const [gate] = gates.splice(at, 1)
@@ -116,6 +127,9 @@ export async function world(
             await gate.open
           }
           // An empty model answer: search and understanding fall back to their fixed copy.
+          if (status) return Response.json({ error: { code: 1 } }, { status })
+          if (!graph && model && req.url.includes('api.openai.com'))
+            return Response.json(model(await req.json()) as object)
           return Response.json(
             graph ? { messages: [{ id: 'wamid.' + sent.length }] } : { status: 'completed', output: [] },
           )
@@ -258,6 +272,9 @@ export async function world(
     named,
     raw,
     writeRaw,
+    refused,
+    refuse: (to: string, ...status: number[]) => void refusals.set(to, status),
+    answer: (fn: (body: any) => unknown) => void (model = fn),
   }
 }
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

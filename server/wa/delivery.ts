@@ -11,6 +11,8 @@ export type Outbox = {
   attempts: number
   next: number
   phase: 'ready' | 'sending'
+  /** An unprompted note about the open request, moot once the customer closes it. */
+  alert?: boolean
 }
 
 const rank = { accepted: 0, sent: 1, failed: 2, delivered: 3, read: 4 }
