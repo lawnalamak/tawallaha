@@ -13,8 +13,9 @@ permissions:
   contents: read
 jobs:
   simulator:
-    runs-on: macos-15
-    timeout-minutes: 30
+    # مشغّلات arm64 لم تستلم المهمة (ازدحام لدى GitHub)، وهذا مشغّل قياسي مجاني أيضًا.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
