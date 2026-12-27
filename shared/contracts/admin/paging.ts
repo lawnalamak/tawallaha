@@ -19,10 +19,17 @@ export interface PageAsk {
   cursor?: string
 }
 
-/** Why events are being refused: the binding declares no identity, or another than the records held came from. */
-export const STOP_REASONS = ['undeclared', 'other'] as const
-/** Said while refusals go on. It names no source and no record; `at` is the last refusal. */
-export interface Stopped { reason: (typeof STOP_REASONS)[number]; at: number }
+/**
+ * Why events are being refused. `undeclared`: the binding declares no name. `other`: another source than the records
+ * held came from. `mismatch`: the producer says it is not the one its binding declares. `missing` and `unconfirmed`,
+ * in the strict mode only: the producer says nothing of itself, or the binding declares no producer.
+ */
+export const STOP_REASONS = ['undeclared', 'other', 'mismatch', 'missing', 'unconfirmed'] as const
+/**
+ * Said while refusals go on. It names no record and no other source; `at` is the last refusal. `offered`, with
+ * `unconfirmed` alone, is what that producer says it is, for the owner to declare on its binding once sure of it.
+ */
+export interface Stopped { reason: (typeof STOP_REASONS)[number]; at: number; offered?: string }
 
 export interface SourcePage<T> {
   rows: T[]

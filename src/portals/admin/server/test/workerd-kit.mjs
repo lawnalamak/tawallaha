@@ -174,3 +174,42 @@ export async function isolated({ bundle }) {
   }
   return { site, reader, workers }
 }
+
+/** Test builds only: the console's entry with a route that changes the one account's role. */
+export const consoleWithRoles = ({ bundle }) =>
+  bundle({
+    stdin: {
+      resolveDir: server + 'test',
+      contents: `
+        import worker, {AdminIdentity as Real} from '../host.ts'
+        import {createDurableStore} from '../durable-store.ts'
+        export class AdminIdentity extends Real {
+          async fetch(request) {
+            const url = new URL(request.url)
+            if (url.pathname !== '/api/admin/__role') return super.fetch(request)
+            await createDurableStore(this.state.storage).transaction(async (tx) => {
+              for (const [id, staff] of await tx.entries('staff')) await tx.put('staff', id, {...staff, role: url.searchParams.get('role')})
+            })
+            return new Response(null, {status: 204})
+          }
+        }
+        export default worker
+      `,
+    },
+  })
+
+/** The owner is told why the import is stopped; the others who may see the list are not, and see a part. */
+export async function toldOwnerOnly(mf, api, reason) {
+  const asRole = async (role) => assert.equal((await mf.dispatchFetch(origin + '/api/admin/__role?role=' + role)).status, 204)
+  const answers = [await api('list/users', {}), await api('snapshot')]
+  for (const { body } of answers) assert.equal(body.stopped?.reason, reason)
+  for (const role of ['general_manager', 'support', 'viewer']) {
+    await asRole(role)
+    const list = await api('list/users', {})
+    const home = await api('snapshot')
+    assert.deepEqual([list.body.partial, list.body.stopped, home.body.stopped], [true, undefined, undefined], role)
+    assert.ok(!JSON.stringify([list.body, home.body]).includes('sr_'), role + ' was given a producer identity')
+  }
+  await asRole('owner')
+  return answers[0].body.stopped
+}

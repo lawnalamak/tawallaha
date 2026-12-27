@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { precheck } from './source-rules.mjs'
 import { door, TAP, uses, whatsapp, whatsappScript } from './whatsapp-kit.mjs'
-import { isolated, jsonc, noNetwork, numbers, server, signedIn, toolsIn } from './workerd-kit.mjs'
+import { consoleWithRoles, isolated, jsonc, noNetwork, numbers, signedIn, toolsIn, toldOwnerOnly } from './workerd-kit.mjs'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { tools: { type: 'string' } } })
 assert.ok(positionals[0], 'usage: identity.workerd.mjs <intelligence-engine checkout> [--tools …]')
@@ -33,27 +33,7 @@ const NAMES = { first: 'whatsapp-a', second: 'whatsapp-b', copied: 'whatsapp-a' 
 const sources = Object.fromEntries(Object.keys(NAMES).map((side) =>
   [side, whatsapp({ theirs, script, idKey, customers: [CUSTOMER], name: side, events: { name: `tap-${side}`, entrypoint: 'Tap' } })]))
 const { owner, list: [site, reader] } = stand.workers()
-// Test build only: the console's entry with a route that changes the one account's role.
-const withRoles = await tools.bundle({
-  stdin: {
-    resolveDir: server + 'test',
-    contents: `
-      import worker, {AdminIdentity as Real} from '../host.ts'
-      import {createDurableStore} from '../durable-store.ts'
-      export class AdminIdentity extends Real {
-        async fetch(request) {
-          const url = new URL(request.url)
-          if (url.pathname !== '/api/admin/__role') return super.fetch(request)
-          await createDurableStore(this.state.storage).transaction(async (tx) => {
-            for (const [id, staff] of await tx.entries('staff')) await tx.put('staff', id, {...staff, role: url.searchParams.get('role')})
-          })
-          return new Response(null, {status: 204})
-        }
-      }
-      export default worker
-    `,
-  },
-})
+const withRoles = await consoleWithRoles(tools)
 const mf = new tools.Miniflare({
   workers: [
     { ...site, script: withRoles },
@@ -85,20 +65,7 @@ try {
   }
   const tried = async (side) => (await tap(side)).delivered
   const people = async () => (await api('list/users', {})).body
-  const asRole = async (role) =>
-    assert.equal((await mf.dispatchFetch('https://tawallaha.com/api/admin/__role?role=' + role)).status, 204)
-  /** The owner is told the reason; the others who may see the list are not, and see a part. */
-  const told = async (reason) => {
-    assert.equal((await people()).stopped?.reason, reason)
-    assert.equal((await api('snapshot')).body.stopped?.reason, reason)
-    for (const role of ['general_manager', 'support', 'viewer']) {
-      await asRole(role)
-      const list = await people()
-      assert.deepEqual([list.partial, list.stopped], [true, undefined], role)
-      assert.equal((await api('snapshot')).body.stopped, undefined, role)
-    }
-    await asRole('owner')
-  }
+  const told = (reason) => toldOwnerOnly(mf, api, reason)
 
   await greet('first')
   await eventually(async () => (await tried('first')).length > 0, 'the first batch')

@@ -35,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -66,9 +66,10 @@ const many: OverviewSources = {
 /** A source that can read only some of its records, as the partner directory does. */
 const partial: OverviewSources = { partners: async () => ({ ...(await good.partners!()), partial: true }) }
 /** The real summary index behind the real binding code: two lists that are read a page at a time. */
-/** `refused`: the identity of a later batch the index turns away; `''` is a binding that declares none. */
-async function summaryIndex(promised: boolean, refused?: string): Promise<OverviewSources> {
-  const index = recordIndex(memoryIndex().storage)
+/** A batch the index must turn away: the door it came in by, what the binding expects of the producer and what the producer says it is. */
+interface Refused { door: string; declared?: string; said?: string; strict?: boolean }
+async function summaryIndex(promised: boolean, refused?: Refused): Promise<OverviewSources> {
+  const index = recordIndex(memoryIndex().storage, Date.now, { strict: refused?.strict })
   const version = Date.now() - 60_000
   const at = (i: number) => version - 60_000 + i * 10
   const events = [
@@ -83,16 +84,27 @@ async function summaryIndex(promised: boolean, refused?: string): Promise<Overvi
     ...['bn-Latn', 'bn', 'ar-SA'].map((language, i) => ({ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(i)}`, createdAt: at(i), language } })),
     ...(promised ? ['requests', 'users'].map((resource) => ({ type: 'coverage', resource, version, complete: true, since: 0 })) : []),
   ]
-  const send = (door: string, batch: object[]) => index.events(new Request('https://index/v1/events', {
-    method: 'POST', headers: { 'content-type': 'application/json', ...(door && { 'x-admin-source': door }) }, body: JSON.stringify({ events: batch }),
+  const send = ({ door, declared, said }: Refused, batch: object[]) => index.events(new Request('https://index/v1/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(door && { 'x-admin-source': door }), ...(declared && { 'x-admin-producer': declared }) },
+    body: JSON.stringify({ events: batch, ...(said && { source: said }) }),
   }))
-  if (!(await send('local', events)).ok) throw new Error('the fixture index refused its events')
+  // A strict reader takes the records only from the producer its binding declares.
+  const own = refused?.strict ? { door: 'local', declared: PRODUCER, said: PRODUCER } : { door: 'local' }
+  if (!(await send(own, events)).ok) throw new Error('the fixture index refused its events')
   // The same conversations from somewhere else, under other ids: what a source that has moved would send.
-  if (refused !== undefined && (await send(refused, [{ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(40)}` } }])).status !== 409)
+  if (refused && (await send(refused, [{ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(40)}` } }])).status !== 409)
     throw new Error('the fixture index took another source')
   return bindingSources({ fetch: (request) => index.read(request) }, 'requests,users')
 }
-const indexed = { paged: await summaryIndex(true), unpromised: await summaryIndex(false), moved: await summaryIndex(true, 'elsewhere'), unnamed: await summaryIndex(true, '') }
+const PRODUCER = `sr_${letters(1)}`
+const indexed = {
+  paged: await summaryIndex(true), unpromised: await summaryIndex(false),
+  moved: await summaryIndex(true, { door: 'elsewhere' }), unnamed: await summaryIndex(true, { door: '' }),
+  mismatched: await summaryIndex(true, { door: 'local', declared: PRODUCER, said: `sr_${letters(2)}` }),
+  silentid: await summaryIndex(true, { door: 'local', declared: PRODUCER, strict: true }),
+  unconfirmed: await summaryIndex(true, { door: 'local', said: PRODUCER, strict: true }),
+}
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
@@ -140,7 +152,7 @@ async function control(path: string, body: Record<string, string>) {
     sources = { ...good }
     for (const [name, mode] of Object.entries(body) as [keyof OverviewSources, string][]) {
       if (mode === 'absent') delete sources[name]
-      else if (mode === 'paged' || mode === 'unpromised' || mode === 'moved' || mode === 'unnamed') sources[name] = indexed[mode][name] as never
+      else if (mode in indexed) sources[name] = indexed[mode as keyof typeof indexed][name] as never
       else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name] ?? broken)) as never
     }
   }

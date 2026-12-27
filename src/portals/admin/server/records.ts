@@ -7,7 +7,7 @@
 import {
   ApiError, APPOINTMENT_STAGES, ATTENTION, CURSOR, MAX_PAGE, REQUEST_STATUSES,
   type Feature, type Page, type PageAsk, type PartnerRow, type Permission, type Query, type RequestExtras, type RequestRow, type RequestStatus,
-  type RequestView, type SourcePage, type Unavailable, type UserRow, STOP_REASONS, type Stopped,
+  type RequestView, type SourcePage, type Unavailable, type UserRow, STOP_REASONS, type Stopped, PRODUCER_SOURCE,
 } from '../../../../shared/contracts/admin/index.js'
 import { runQuery, statusCounts } from '../src/api/query.js'
 import { readQuery } from './lists.js'
@@ -138,9 +138,10 @@ export function isPartial(data: SourceData<unknown>) {
 /** A source's word that it is refusing events: one of the known reasons and a time, and nothing else of it. */
 export function stoppedBy(value: unknown): Stopped | undefined {
   if (value === undefined) return
-  const { reason, at } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const { reason, at, offered } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   if (!STOP_REASONS.includes(reason as Stopped['reason']) || !Number.isFinite(at)) bad()
-  return { reason: reason as Stopped['reason'], at: at as number }
+  if (offered !== undefined && (reason !== 'unconfirmed' || typeof offered !== 'string' || !PRODUCER_SOURCE.test(offered))) bad()
+  return { reason: reason as Stopped['reason'], at: at as number, ...(offered !== undefined && { offered: offered as string }) }
 }
 
 /** `not_connected` without a source; `unavailable` when it fails, is late or sends something else than agreed. */

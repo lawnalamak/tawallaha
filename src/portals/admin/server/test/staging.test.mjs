@@ -154,3 +154,19 @@ test('the isolated test settings are the deployed ones under other names, with n
     assert.deepEqual([file.workers_dev, file.preview_urls], [false, false])
   }
 })
+
+const PRODUCER = `sr_${'c'.repeat(24)}`
+const declare = (f, producer = PRODUCER) => (f.source.services[0].props.producer = producer)
+
+test('the reader may be told how strict to be about the producer identity, and nothing else', () => {
+  assert.deepEqual(after((f) => (f.reader.vars = { ADMIN_SOURCE_CHECK: 'optional' })), [])
+  assert.deepEqual(after((f) => { f.reader.vars = { ADMIN_SOURCE_CHECK: 'strict' }; declare(f) }), [])
+  only(after((f) => (f.reader.vars = { ADMIN_SOURCE_CHECK: 'Strict' })), 'reject', 'reader', 'ADMIN_SOURCE_CHECK')
+  only(after((f) => (f.reader.vars = { ADMIN_ID_KEY: 'x' })), 'reject', 'reader', 'ADMIN_ID_KEY')
+})
+
+test('a declared producer identity must be in its form, and a strict reader needs one', () => {
+  assert.deepEqual(after((f) => declare(f)), [])
+  only(after((f) => declare(f, 'sr_short')), 'reject', 'source', 'props.producer')
+  only(after((f) => (f.reader.vars = { ADMIN_SOURCE_CHECK: 'strict' })), 'missing', 'source', 'props.producer')
+})

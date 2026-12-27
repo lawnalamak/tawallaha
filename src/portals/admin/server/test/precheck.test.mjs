@@ -75,3 +75,35 @@ test('a file that cannot be read is not passed over', () => {
 test('with no file that declares the door, nothing was checked', () => {
   assert.deepEqual(precheck([worker('a:w', 'wa', NEW)]), { checked: 0, findings: [] })
 })
+
+const A = `sr_${'a'.repeat(24)}`
+const B = `sr_${'b'.repeat(24)}`
+const declaring = (source, producer) => door(source, { props: { source, producer } })
+
+test('a producer identity is optional, and one in the agreed form on each Worker is clean', () => {
+  const files = [worker('a:w', 'wa', NEW, declaring('one', A)), worker('b:w', 'wa-stage', NEW, declaring('two', B)), worker('c:w', 'x', NEW, door('three'))]
+  assert.deepEqual(precheck(files).findings, [])
+})
+
+test('a producer identity not in its form is refused, as the reader would refuse every event', () => {
+  for (const producer of ['', 'sr_abc', `sr_${'z'.repeat(24)}`, 7, null]) {
+    const [finding, ...rest] = precheck([worker('a:w', 'wa', NEW, declaring('one', producer))]).findings
+    assert.deepEqual([finding.level, finding.code, rest], ['reject', 'producer_invalid', []], String(producer))
+    assert.match(explain(finding), /props\.producer.*sr_/s)
+  }
+})
+
+test('one producer identity declared on two Workers is a copied line, whatever their source names', () => {
+  const original = worker('old:wrangler.jsonc', 'wa', OLD, declaring('wa-old', A))
+  const copy = worker('new:wrangler.jsonc', 'wa', NEW, declaring('wa-new', A))
+  const [finding, ...rest] = precheck([original, copy]).findings
+  assert.deepEqual([finding.level, finding.code, rest], ['reject', 'producer_duplicate', []])
+  const text = explain(finding)
+  assert.ok(text.includes('old:wrangler.jsonc') && text.includes('new:wrangler.jsonc'), 'both places are named')
+  assert.ok(!text.includes(A), 'the identity is not printed')
+})
+
+test('one Worker whose files declare different producers is said', () => {
+  for (const other of [declaring('one', B), door('one')])
+    assert.deepEqual(codes([worker('a:w', 'wa', NEW, declaring('one', A)), worker('b:w', 'wa', NEW, other)]), ['note two_producers'])
+})

@@ -127,3 +127,82 @@ test('a new source is never taken by itself: not after many tries, a long silenc
   }
   assert.equal(await everything(index), held)
 })
+
+const OTHER = `sr_${'b'.repeat(24)}`
+/** A batch of one person from a producer that says `source`, or says nothing. */
+const sends = (index: ReturnType<typeof setup>, source?: string, c = 'a', version = T) =>
+  index.post({ events: [person(c, version)], ...(source !== undefined && { source }) })
+const answer = (reply: { status: number; body: any }) => [reply.status, reply.body.refused]
+
+test('a binding that declares the producer holds it to that from the first batch, in either mode', async () => {
+  for (const strict of [false, true]) {
+    const index = setup({ strict })
+    index.from('wa', FINGERPRINT)
+    // The settings copied to another Worker: its producer says otherwise, even to an empty index.
+    assert.deepEqual(answer(await sends(index, OTHER)), [409, 'mismatch'])
+    assert.deepEqual(await index.rows('users'), [])
+    assert.equal((await sends(index, FINGERPRINT)).status, 200)
+    assert.deepEqual(answer(await sends(index, OTHER, 'b')), [409, 'mismatch'])
+    assert.equal((await index.rows('users')).length, 1)
+  }
+})
+
+test('without the strict mode an older producer, which says nothing, is taken as before', async () => {
+  const index = setup()
+  index.from('wa', FINGERPRINT)
+  assert.equal((await sends(index)).status, 200)
+  // And a copy of an older one is not told apart: the limit of the optional check.
+  assert.equal((await sends(index, undefined, 'b')).status, 200)
+})
+
+test('the strict mode refuses a producer that says nothing, and keeps nothing of it', async () => {
+  const index = setup({ strict: true })
+  index.from('wa', FINGERPRINT)
+  assert.deepEqual(answer(await sends(index)), [409, 'missing'])
+  assert.deepEqual(await index.rows('users'), [])
+  // The producer kept the batch: the same one is taken once it says who it is.
+  assert.equal((await sends(index, FINGERPRINT)).status, 200)
+})
+
+test('the strict mode refuses until the binding declares the producer, and offers the owner what to declare', async () => {
+  const index = setup({ strict: true })
+  index.from('wa')
+  assert.deepEqual(answer(await sends(index, FINGERPRINT)), [409, 'unconfirmed'])
+  const page = (await index.read('users')).body
+  assert.deepEqual([page.rows, page.stopped], [[], { reason: 'unconfirmed', at: NOW, offered: FINGERPRINT }])
+  // Nothing is taken by itself, however often it is sent.
+  for (let i = 0; i < 5; i++) assert.equal((await sends(index, FINGERPRINT)).status, 409)
+  index.from('wa', FINGERPRINT)
+  assert.equal((await sends(index, FINGERPRINT)).status, 200)
+})
+
+test('turning the strict mode on keeps what is held and asks the same producer to say who it is', async () => {
+  const index = setup()
+  index.from('wa')
+  assert.equal((await sends(index)).status, 200)
+  const held = await index.rows('users')
+  index.restart({ strict: true })
+  assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'missing'])
+  assert.deepEqual(await index.rows('users'), held)
+  index.from('wa', FINGERPRINT)
+  assert.equal((await sends(index, FINGERPRINT, 'b')).status, 200)
+})
+
+test('only an unconfirmed producer is offered: a refused other one is never named', async () => {
+  const index = setup({ strict: true })
+  index.from('wa', FINGERPRINT)
+  await sends(index, FINGERPRINT)
+  for (const [door, declared, source] of [['wa', FINGERPRINT, OTHER], ['copy', OTHER, OTHER], ['wa', undefined, OTHER]] as const) {
+    index.from(door, declared)
+    assert.equal((await sends(index, source, 'b')).status, 409)
+    const said = JSON.stringify((await index.read('users')).body)
+    assert.ok(!said.includes(OTHER) && !said.includes('copy'), said)
+  }
+})
+
+test('a declared producer that is not in the agreed form refuses everything', async () => {
+  const index = setup()
+  index.from('wa', 'not-a-fingerprint')
+  assert.deepEqual(answer(await sends(index, FINGERPRINT)), [409, 'mismatch'])
+  assert.deepEqual(answer(await sends(index)), [409, 'mismatch'])
+})

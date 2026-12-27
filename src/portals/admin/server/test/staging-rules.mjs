@@ -19,7 +19,7 @@ const EXPECTED = {
     main: 'src/portals/admin/server/host.ts', also: ['assets', 'routes', 'services', 'vars'],
     object: { name: 'ADMIN_IDENTITY', class_name: 'AdminIdentity' },
   },
-  reader: { main: 'server/directory-worker.ts', also: ['services'], object: { name: 'ADMIN_INDEX', class_name: 'AdminIndex' } },
+  reader: { main: 'server/directory-worker.ts', also: ['services', 'vars'], object: { name: 'ADMIN_INDEX', class_name: 'AdminIndex' } },
 }
 
 export function judge({ console: site, reader, source }, { account = STAGING_ACCOUNT } = {}) {
@@ -79,9 +79,19 @@ export function judge({ console: site, reader, source }, { account = STAGING_ACC
     if (name === undefined) missing('source', 'props.source on the ADMIN_EVENTS binding: the index takes nothing from an unnamed source')
     else if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(name))
       reject('source', 'props.source is not a short name in small letters, digits and hyphens')
+    // Optional until the reader is strict: it then takes nothing from a producer the binding does not declare.
+    const producer = events.props?.producer
+    if (producer === undefined) {
+      if (reader.vars?.ADMIN_SOURCE_CHECK === 'strict')
+        missing('source', 'props.producer on the ADMIN_EVENTS binding: the strict reader takes nothing from an undeclared producer')
+    } else if (typeof producer !== 'string' || !/^sr_[a-p]{24}$/.test(producer))
+      reject('source', 'props.producer is not sr_ and 24 letters from a to p')
   }
 
   if (source.vars?.ADMIN_ID_KEY !== undefined) reject('source', 'ADMIN_ID_KEY belongs in the secret store, not in a file')
+  for (const [key, value] of Object.entries(reader.vars ?? {}))
+    if (key !== 'ADMIN_SOURCE_CHECK') reject('reader', `vars.${key} is not one the reader takes from a file`)
+    else if (value !== 'optional' && value !== 'strict') reject('reader', 'ADMIN_SOURCE_CHECK is neither optional nor strict')
   for (const key of Object.keys(site.vars ?? {}))
     if (key !== 'ADMIN_SOURCE_SERVES') reject('console', `the variable ${key} belongs in the secret store, not in a file`)
   const serves = String(site.vars?.ADMIN_SOURCE_SERVES ?? '').split(',').map((s) => s.trim()).filter(Boolean)

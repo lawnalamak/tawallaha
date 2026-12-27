@@ -99,24 +99,49 @@ export function Partial({ of }: { of?: string }) {
   )
 }
 
-/** The source's events are being refused. Only the owner is given this; it names no source and no record. */
+/** The source's events are being refused. Only the owner is given this; it names no record. */
 export function ImportStopped({ stopped }: { stopped: Stopped }) {
   const { L, when } = useI18n()
+  const offered = <bdi dir="ltr"><code>"producer": "{stopped.offered}"</code></bdi>
+  const why: Record<Stopped['reason'], { happened: string; remedy: ReactNode }> = {
+    other: {
+      happened: L('وصلت أحداث من مصدر بهوية غير هوية مصدر السجلات المحفوظة.', 'Events arrived from a source with another identity than the one the records came from.'),
+      remedy: L('إن أُضيف سطر ADMIN_EVENTS إلى عامل آخر فأزل السطر منه. وإن تغيّرت قيمة props.source في عاملك فأعد قيمته السابقة، وكذلك مفتاح المنتج ADMIN_ID_KEY ورقم واتساب إن تغيّرا. وإن أُعيد منتج أقدم لا يرسل هويته فأعد الأحدث. لا يُقبل مصدر جديد تلقائيًا.',
+        "If the ADMIN_EVENTS line was added to another Worker, take it out there. If your own Worker's props.source was changed, put the old value back, and the same for the producer's ADMIN_ID_KEY or WhatsApp number. If an older producer that does not send its identity was put back, deploy the newer one. A new source is never accepted by itself."),
+    },
+    undeclared: {
+      happened: L('وصلت أحداث من ربط لا يعلن هوية مصدره.', 'Events arrived over a binding that declares no source identity.'),
+      remedy: L('أضف props.source باسم خاص إلى سطر ADMIN_EVENTS في إعداد العامل المرسل، وافحصه بـ source-precheck قبل النشر. ما رُفض يحتفظ به المنتج ويعيد إرساله.',
+        'Add props.source, a name of its own, to the ADMIN_EVENTS line of the sending Worker, and check it with source-precheck before deploying. The producer keeps what was refused and sends it again.'),
+    },
+    mismatch: {
+      happened: L('وصلت أحداث من منتج هويته غير الهوية المعلنة في الربط.', 'Events arrived from a producer whose identity is not the one the binding declares.'),
+      remedy: L('إن نُسخ سطر ADMIN_EVENTS إلى عامل آخر فأزله منه. وإن تغيّر مفتاح المنتج ADMIN_ID_KEY أو رقم واتساب فأعد القيمة السابقة. وإلا فصحّح props.producer في السطر. ما رُفض يحتفظ به المنتج.',
+        "If the ADMIN_EVENTS line was copied to another Worker, take it out there. If the producer's ADMIN_ID_KEY or WhatsApp number was changed, put the old value back. Otherwise correct props.producer on that line. The producer keeps what was refused."),
+    },
+    missing: {
+      happened: L('المنتج لا يرسل هوية مصدره، والقارئ في الوضع الصارم.', 'The producer does not send its source identity, and the reader is strict.'),
+      remedy: L('حدّث المنتج ليرسل الحقل source مع الأحداث. وإن لم يتوفر التحديث فاجعل ADMIN_SOURCE_CHECK في القارئ optional. ما رُفض يحتفظ به المنتج ويعيد إرساله.',
+        'Update the producer to send the source field with its events. Until then, set ADMIN_SOURCE_CHECK on the reader to optional. The producer keeps what was refused and sends it again.'),
+    },
+    unconfirmed: {
+      happened: L('وصلت أحداث من منتج لم تُعلن هويته في الربط، والقارئ في الوضع الصارم.', 'Events arrived from a producer the binding does not declare, and the reader is strict.'),
+      remedy: <>
+        {L('تأكد أولًا أن العامل المرسل هو المنتج المقصود، ثم أضف هذا إلى props في سطر ADMIN_EVENTS وانشره:', 'First make sure the sending Worker is the producer you mean, then add this to props on its ADMIN_EVENTS line and deploy it:')}{' '}
+        {stopped.offered && offered}{' '}
+        {L('لا تُعتمد الهوية تلقائيًا، وما رُفض يحتفظ به المنتج.', 'The identity is never taken by itself, and the producer keeps what was refused.')}
+      </>,
+    },
+  }
   return (
     <p className="callout" role="status" data-testid="stopped">
       <b>{L('الاستيراد متوقف.', 'Import is stopped.')}</b>{' '}
-      {stopped.reason === 'other'
-        ? L('وصلت أحداث من مصدر بهوية غير هوية مصدر السجلات المحفوظة.', 'Events arrived from a source with another identity than the one the records came from.')
-        : L('وصلت أحداث من ربط لا يعلن هوية مصدره.', 'Events arrived over a binding that declares no source identity.')}{' '}
+      {why[stopped.reason].happened}{' '}
       {L('لم يُستورد منها شيء ولم يُمسح شيء.', 'Nothing of them was imported, and nothing was removed.')}{' '}
       {L('آخر رفض', 'Last refused')}: {when(stopped.at)}
       <br />
       <b>{L('التصحيح:', 'To put it right:')}</b>{' '}
-      {stopped.reason === 'other'
-        ? L('إن أُضيف سطر ADMIN_EVENTS إلى عامل آخر فأزل السطر منه. وإن تغيّرت قيمة props.source في عاملك فأعد قيمته السابقة. لا يُقبل مصدر جديد تلقائيًا.',
-            'If the ADMIN_EVENTS line was added to another Worker, take it out there. If your own Worker\'s props.source was changed, put the old value back. A new source is never accepted by itself.')
-        : L('أضف props.source باسم خاص إلى سطر ADMIN_EVENTS في إعداد العامل المرسل، وافحصه بـ source-precheck قبل النشر. ما رُفض يحتفظ به المنتج ويعيد إرساله.',
-            'Add props.source, a name of its own, to the ADMIN_EVENTS line of the sending Worker, and check it with source-precheck before deploying. The producer keeps what was refused and sends it again.')}
+      {why[stopped.reason].remedy}
     </p>
   )
 }

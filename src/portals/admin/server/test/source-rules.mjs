@@ -4,6 +4,8 @@
 
 /** As DOOR_SOURCE in shared/contracts/admin/events.ts. */
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
+/** As PRODUCER_SOURCE there: what `props.producer`, which is optional, must look like. */
+const PRODUCER = /^sr_[a-p]{24}$/
 
 /** The Workers a file describes: itself, and each environment, which inherits no binding. */
 function described({ where, config }) {
@@ -28,15 +30,16 @@ export function precheck(files) {
     for (const { name, account, services, where } of described(file)) {
       for (const service of services.filter((s) => s.entrypoint === 'AdminEvents' || s.binding === 'ADMIN_EVENTS')) {
         const key = `${account ?? '?'}/${name}`
-        const worker = workers.get(key) ?? { name, account, sources: new Map() }
+        const worker = workers.get(key) ?? { name, account, sources: new Map(), producers: new Map() }
         workers.set(key, worker)
-        const source = service.props?.source
-        worker.sources.set(source, [...(worker.sources.get(source) ?? []), where])
+        for (const [values, value] of [[worker.sources, service.props?.source], [worker.producers, service.props?.producer]])
+          values.set(value, [...(values.get(value) ?? []), where])
       }
     }
   }
 
   const named = new Map()
+  const declared = new Map()
   for (const worker of workers.values()) {
     const places = [...worker.sources.values()].flat()
     if (!worker.account) found('reject', 'account_unknown', { places, name: worker.name })
@@ -46,7 +49,16 @@ export function precheck(files) {
       else named.set(source, [...(named.get(source) ?? []), { worker, at }])
     }
     if (worker.sources.size > 1) found('note', 'two_names', { places, name: worker.name })
+    for (const [producer, at] of worker.producers) {
+      if (producer === undefined) continue
+      if (typeof producer !== 'string' || !PRODUCER.test(producer)) found('reject', 'producer_invalid', { places: at, name: worker.name })
+      else declared.set(producer, [...(declared.get(producer) ?? []), { at }])
+    }
+    if (worker.producers.size > 1) found('note', 'two_producers', { places, name: worker.name })
   }
+  // An identity comes from a Worker's own storage and key, so two Workers cannot truly share one.
+  for (const users of declared.values())
+    if (users.length > 1) found('reject', 'producer_duplicate', { places: users.flatMap((u) => u.at) })
   for (const [source, users] of named) {
     if (users.length < 2) continue
     const last = users.at(-1).worker
@@ -68,5 +80,8 @@ export function explain({ code, places, source, suggestion, name }) {
     duplicate: `${at}: القيمة "${source}" مكررة بين عاملين. الفهرس يعدّهما مصدرًا واحدًا، فيتكرر الأشخاص ولا يُرفض شيء. ` +
       `اجعل لكل عامل قيمة خاصة: غيّر قيمة الذي لم تُستورد منه أحداث بعد (مثلًا: ${line(suggestion)})، ولا تغيّر قيمة الذي يغذي الفهرس، وإلا توقف استيراده.`,
     two_names: `${at}: العامل ${name} له أكثر من قيمة. نشر الملف الآخر يوقف الاستيراد منه. وحّد القيمة.`,
+    producer_invalid: `${at}: قيمة props.producer للعامل ${name} ليست بالصيغة sr_ ثم 24 حرفًا من a إلى p، فسيرفض القارئ كل أحداثه. صحّحها أو احذف props.producer.`,
+    producer_duplicate: `${at}: هوية منتج واحدة في props.producer لعاملين. هوية المنتج من تخزينه ومفتاحه فلا يشترك فيها عاملان، فالسطر منسوخ. احذف props.producer من العامل الذي لم تُعلن له أصلًا.`,
+    two_producers: `${at}: العامل ${name} تختلف props.producer بين ملفاته. نشر الملف الآخر يغيّر التحقق منه. وحّد القيمة.`,
   }[code]
 }

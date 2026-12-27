@@ -231,7 +231,7 @@ test('when the source is refused the owner is told why, and no one else, with no
   }
 })
 
-test('a reason that is not one of the two is not passed on: the source is taken as faulty', async () => {
+test('a reason that is not an agreed one is not passed on: the source is taken as faulty', async () => {
   for (const stopped of [{ reason: 'because', at: NOW }, { reason: 'other' }, 'other']) {
     const page = { rows: [], asOf: NOW, since: NOW, partial: true, fields: [], dated: [], stopped }
     const h = await harness({ sources: { users: { page: async () => page as never, figures: async () => ({ asOf: NOW, since: NOW, partial: true, tally: {}, stopped }) as never } } })
@@ -241,4 +241,27 @@ test('a reason that is not one of the two is not passed on: the source is taken 
     assert.equal((await owner.post('/list/users', {})).status, 503)
     assert.equal((await owner.get('/snapshot')).body.figures.newUsers.state, 'failed')
   }
+})
+
+test('the offered producer identity reaches the owner alone, with that reason alone and in its form', async () => {
+  const offered = `sr_${'a'.repeat(24)}`
+  const answering = async (stopped: object) => {
+    const page = { rows: [], asOf: NOW, since: NOW, partial: true, fields: [], dated: [], stopped }
+    const h = await harness({ sources: { users: { page: async () => page as never, figures: async () => ({}) as never } } })
+    h.clock.now = NOW
+    const list = async (role: Role) => {
+      await h.addStaff(role, role)
+      return (await h.signIn(role)).post('/list/users', {})
+    }
+    return list
+  }
+  const list = await answering({ reason: 'unconfirmed', at: NOW, offered, secret: 'kept back' })
+  assert.deepEqual((await list('owner')).body.stopped, { reason: 'unconfirmed', at: NOW, offered })
+  assert.ok(!JSON.stringify((await list('general_manager')).body).includes('sr_'))
+  for (const reason of ['mismatch', 'missing'] as const)
+    assert.deepEqual((await (await answering({ reason, at: NOW }))('owner')).body.stopped, { reason, at: NOW })
+  for (const wrong of [
+    { reason: 'unconfirmed', at: NOW, offered: '966500000000' }, { reason: 'mismatch', at: NOW, offered },
+    { reason: 'unconfirmed', at: NOW, offered: 7 },
+  ]) assert.equal((await (await answering(wrong))('owner')).status, 503, JSON.stringify(wrong))
 })

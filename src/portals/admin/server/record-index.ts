@@ -184,13 +184,24 @@ async function batch(request: Request): Promise<{ events: unknown[]; source: unk
     return { events, source: (body as Record<string, unknown>).source }
 }
 
-/** Why this batch's source may not write here, or nothing. `pin` makes it the source from now on. */
-async function refusal(tx: IndexTx, door: string | null, source: unknown): Promise<Stopped['reason'] | undefined> {
-  if (!door) return 'undeclared'
-  if (source !== undefined && !(typeof source === 'string' && PRODUCER_SOURCE.test(source))) return 'other'
-  const producer = source as string | undefined
+/** Who a batch comes from: what its binding declares (`door`, `declared`), and what its producer says of itself. */
+interface Claim { door: string | null; declared: string | null; said: unknown }
+const isProducer = (value: unknown): value is string => typeof value === 'string' && PRODUCER_SOURCE.test(value)
+
+/**
+ * Why this batch's source may not write here, or nothing. `pin` makes it the source from now on. `strict`: nothing is
+ * taken unless the producer says who it is and its binding declares the same.
+ */
+async function refusal(tx: IndexTx, { door, declared, said }: Claim, strict: boolean): Promise<Omit<Stopped, 'at'> | undefined> {
+  if (!door) return { reason: 'undeclared' }
+  if (said !== undefined && !isProducer(said)) return { reason: 'other' }
+  // What the binding declares is held to even by an empty index: settings copied to another Worker carry it along.
+  if (declared !== null && (!isProducer(declared) || (said !== undefined && said !== declared))) return { reason: 'mismatch' }
   const held = await tx.get<Identity>('source/pinned')
-  if (held && (held.door !== door || (held.producer !== undefined && held.producer !== producer))) return 'other'
+  if (held && held.door !== door) return { reason: 'other' }
+  if (strict && said === undefined) return { reason: 'missing' }
+  if (held?.producer !== undefined && held.producer !== said) return { reason: 'other' }
+  if (strict && declared === null) return { reason: 'unconfirmed', offered: said as string }
 }
 async function pin(tx: IndexTx, door: string, source: unknown) {
   const producer = source as string | undefined
@@ -225,7 +236,7 @@ function numbers(resource: IndexResource, body: unknown) {
   return async (tx: IndexTx, whole: Whole): Promise<object> => ({ ...whole, tally: await figures(tx, resource, windows) })
 }
 
-export function recordIndex(storage: IndexStorage, now: () => number = Date.now) {
+export function recordIndex(storage: IndexStorage, now: () => number = Date.now, { strict = false } = {}) {
   return {
     /** The producer's door. */
     async events(request: Request): Promise<Response> {
@@ -235,10 +246,10 @@ export function recordIndex(storage: IndexStorage, now: () => number = Date.now)
         if (!sent) return reply(400, {})
         return await storage.transaction(async (tx) => {
           const door = request.headers.get('x-admin-source')
-          const reason = await refusal(tx, door, sent.source)
-          if (reason) {
-            await tx.put<Stopped>('source/refused', { reason, at: now() })
-            return reply(409, { refused: reason })
+          const refused = await refusal(tx, { door, declared: request.headers.get('x-admin-producer'), said: sent.source }, strict)
+          if (refused) {
+            await tx.put<Stopped>('source/refused', { ...refused, at: now() })
+            return reply(409, { refused: refused.reason })
           }
           const outcomes: EventOutcome[] = []
           for (const event of sent.events) {

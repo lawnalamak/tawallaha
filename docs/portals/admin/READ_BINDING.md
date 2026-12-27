@@ -140,7 +140,7 @@ if (cmd?.op === 'all') return Response.json(rows)
 { filters: Record<string, string>, q?, from?, to?, timeField?: 'createdAt' | 'completedAt',
   order: 'created' | 'attention', dir: 'asc' | 'desc', limit: 1..200, cursor?: string }
 // الرد
-{ rows, asOf, since, partial?, stopped?: { reason: 'undeclared' | 'other', at }, next?, prev?, total?, counts?, fields: string[], dated: string[] }
+{ rows, asOf, since, partial?, stopped?: { reason: 'undeclared' | 'other' | 'mismatch' | 'missing' | 'unconfirmed', at, offered? }, next?, prev?, total?, counts?, fields: string[], dated: string[] }
 ```
 
 | البند | السلوك |

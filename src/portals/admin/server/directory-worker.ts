@@ -7,7 +7,7 @@
  * only takes a producer's events, and neither has an address.
  */
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import { DOOR_SOURCE } from '../../../../shared/contracts/admin/index.js'
+import { DOOR_SOURCE, PRODUCER_SOURCE } from '../../../../shared/contracts/admin/index.js'
 import { directoryReader, type ReadDirectory } from './directory-read.js'
 import { recordIndex, type IndexStorage } from './record-index.js'
 
@@ -25,6 +25,8 @@ interface Env {
   ADMIN_INDEX: Namespace
   WABA_ID: string
   PHONE_ID: string
+  /** `strict`: take events only from a producer that says who it is, as its binding declares (SOURCE_BINDING.md). */
+  ADMIN_SOURCE_CHECK?: string
 }
 
 /** As `directoryId` and `registry` in server/wa/network.ts, for the one object that holds the directory. */
@@ -44,8 +46,10 @@ const reader = directoryReader(read)
 /** One object holds the whole index, so a list is one consistent reading. */
 export class AdminIndex {
   private readonly index: ReturnType<typeof recordIndex>
-  constructor(state: { storage: IndexStorage }) {
-    this.index = recordIndex(state.storage)
+  constructor(state: { storage: IndexStorage }, env: Pick<Env, 'ADMIN_SOURCE_CHECK'>) {
+    // A word that is not understood must not loosen the check.
+    const check = env.ADMIN_SOURCE_CHECK
+    this.index = recordIndex(state.storage, Date.now, { strict: check !== undefined && check !== 'optional' })
   }
   fetch(request: Request) {
     return new URL(request.url).pathname === EVENTS ? this.index.events(request) : this.index.read(request)
@@ -79,8 +83,11 @@ export class AdminEvents extends WorkerEntrypoint<Env> {
     if (request.method !== 'POST' || new URL(request.url).pathname !== EVENTS) return none()
     // Who is sending is what their binding was deployed with, never what the request says of itself.
     const headers = new Headers({ 'content-type': 'application/json' })
-    const source = (this.ctx.props as { source?: unknown } | undefined)?.source
+    const { source, producer } = (this.ctx.props ?? {}) as { source?: unknown; producer?: unknown }
     if (typeof source === 'string' && DOOR_SOURCE.test(source)) headers.set('x-admin-source', source)
+    // Declared but not in the agreed form is passed as such, so that it refuses and is not read as undeclared.
+    if (producer !== undefined)
+      headers.set('x-admin-producer', typeof producer === 'string' && PRODUCER_SOURCE.test(producer) ? producer : '!')
     return indexed(this.env, new Request(request.url, { method: 'POST', headers, body: request.body }))
   }
 }

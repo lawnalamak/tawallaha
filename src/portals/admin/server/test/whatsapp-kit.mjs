@@ -65,15 +65,35 @@ export class PilotChat extends Real {
 }
 `
 
-/** The WhatsApp Worker of `checkout`. A probe reads what it stored; partners join through its own functions. */
-export const whatsappScript = (tools, checkout, { standIn = false } = {}) => tools.bundle({
+/**
+ * The producer change EVENTS.md proposes, added here and nowhere else: each batch names its producer, derived as their
+ * own ids are (their key, over their relay object's id). Their file is not touched.
+ */
+const PROPOSED = `
+const derived = async (env) => {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.ADMIN_ID_KEY), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign'])
+  const relay = env.CHATS.idFromName('admin-events/' + env.WABA_ID + '/' + env.PHONE_ID)
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('sr_' + relay))
+  return 'sr_' + Array.from(new Uint8Array(mac, 0, 12), (b) => 'abcdefghijklmnop'[b >> 4] + 'abcdefghijklmnop'[b & 15]).join('')
+}
+const naming = (env) => ({...env, ADMIN_EVENTS: env.ADMIN_EVENTS && {
+  fetch: async (url, init) => env.ADMIN_EVENTS.fetch(url, {...init, body: JSON.stringify({source: await derived(env), ...JSON.parse(init.body)})}),
+}})
+`
+
+/**
+ * The WhatsApp Worker of `checkout`. A probe reads what it stored; partners join through its own functions.
+ * `proposed`: their producer with the proposed source line; without it, theirs as it is.
+ */
+export const whatsappScript = (tools, checkout, { standIn = false, proposed = false } = {}) => tools.bundle({
   stdin: {
     resolveDir: checkout + '/server/wa',
     contents: `
       import worker, {PilotChat as Theirs} from './worker.ts'
       import {registry, validPartner} from './network.ts'
+      ${proposed ? PROPOSED : ''}
       class Real extends Theirs {
-        constructor(state, env) { super(state, env); this.probed = state.storage }
+        constructor(state, env) { super(state, ${proposed ? 'naming(env)' : 'env'}); this.probed = state.storage }
         async fetch(request) {
           if (new URL(request.url).hostname === 'probe') {
             if (request.method === 'POST') for (const [k, v] of Object.entries(await request.json())) await this.probed.put(k, v)

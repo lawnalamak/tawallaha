@@ -11,15 +11,17 @@ export const us = (c = 'a') => `us_${c.repeat(24)}`
 /** A distinct derived id for every number. */
 export const letters = (n: number) => [...n.toString(16).padStart(24, '0')].map((c) => 'abcdefghijklmnop'[Number.parseInt(c, 16)]).join('')
 
-export function setup() {
+export function setup({ strict = false } = {}) {
   const store = memoryIndex()
   let now = NOW
-  let index = recordIndex(store.storage, () => now)
+  let index = recordIndex(store.storage, () => now, { strict })
   /** The identity the door is bound under; `undefined` is a binding that declares none. */
   let door: string | undefined = 'test-source'
+  /** The producer's identity the binding declares, if it declares one. */
+  let declared: string | undefined
   const post = async (body: unknown, path = '/v1/events', method = 'POST') => {
     const response = await index.events(new Request(`https://index${path}`, {
-      method, headers: { 'content-type': 'application/json', ...(door && { 'x-admin-source': door }) },
+      method, headers: { 'content-type': 'application/json', ...(door && { 'x-admin-source': door }), ...(declared && { 'x-admin-producer': declared }) },
       body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
     }))
     return { status: response.status, body: (await response.json()) as { results?: string[] } }
@@ -44,8 +46,8 @@ export function setup() {
   const rows = async (resource: string, ask: Partial<PageAsk> = {}) => (await read(resource, ask)).body.rows as any[]
   return {
     ...store, post, send, feed, call, read, rows, at: (time: number) => { now = time },
-    from: (identity: string | undefined) => { door = identity },
+    from: (identity: string | undefined, producer?: string) => { door = identity; declared = producer },
     /** The same storage behind a new object, as after a restart. */
-    restart: () => { index = recordIndex(store.storage, () => now) },
+    restart: (mode = { strict }) => { index = recordIndex(store.storage, () => now, mode) },
   }
 }
