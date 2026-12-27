@@ -1,7 +1,7 @@
 /** ما يُعرض قبل تأكيد الجلسة، وما يُزال من بقايا المحاكي عند الترقية. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { visible, type Queued } from '../../src/portals/personal/data/outbox'
+import { nextToSend, unclaimed, visible, type Queued } from '../../src/portals/personal/data/outbox'
 import { simulatorLeftovers, splitOutbox } from '../../src/portals/personal/data/upgrade'
 
 const item = (id: string, owner?: string, files: string[] = []): Queued => ({
@@ -20,6 +20,19 @@ test('قبل تأكيد الجلسة لا تظهر رسائل آخر حساب، 
   assert.deepEqual(ids(visible(queue, 'a', false, new Set(['typed']))), ['guest', 'typed'])
   assert.deepEqual(ids(visible(queue, 'a', true)), ['old', 'typed'])
   assert.deepEqual(ids(visible(queue, 'b', true, new Set(['typed']))), [])
+})
+
+test('المكتوب بعد انتهاء جلسة حساب لا يراه غيره ولا يأخذه', () => {
+  const queue = [{ ...item('late'), after: 'a' }, item('guest')]
+  assert.deepEqual(ids(unclaimed(queue, 'a')), ['late', 'guest'])
+  assert.deepEqual(ids(unclaimed(queue, 'b')), ['guest'])
+  assert.deepEqual(ids(visible(queue, 'b', true, new Set(['late']))), [])
+  // قبل تأكيد الجلسة لا يظهر إلا لمن كتبه في هذه الصفحة.
+  assert.deepEqual(ids(visible(queue, null, false)), ['guest'])
+  assert.deepEqual(ids(visible(queue, null, false, new Set(['late']))), ['late', 'guest'])
+  // ولا يُرسل وحده لأحد.
+  assert.equal(nextToSend([queue[0]], 'a', true), undefined)
+  assert.equal(nextToSend([queue[0]], null, true), undefined)
 })
 
 const REAL = '3f2b8c1e-4d5a-4e6f-9a7b-1c2d3e4f5a6b'

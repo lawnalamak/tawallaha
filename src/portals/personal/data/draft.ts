@@ -5,7 +5,12 @@ import { idb } from './idb'
 export type Draft = { text: string; attachments: Attachment[]; requestId?: string; replyTo?: string }
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
 
-const keyFor = (owner: string | null) => (owner ? 'draft:' + owner : 'draft')
+/** مسودة الضيف بعد انتهاء جلسة حساب تُحفظ له وحده، ولكل فتح للصفحة مفتاحه فلا تكتب فوق سابقتها. */
+const page = crypto.randomUUID()
+const afterKey = (id: string) => 'draft:after:' + id + ':'
+let after: string | null = null
+const keyFor = (owner: string | null) =>
+  owner ? 'draft:' + owner : after ? afterKey(after) + page : 'draft'
 let owner: string | null = null
 let cached: Draft | null = null
 /** كُتب شيء في هذه الصفحة قبل معرفة الحساب (انقطاع أو أول الفتح). */
@@ -38,6 +43,31 @@ export function subscribeDraft(listener: (draft: Draft) => void) {
   return () => void listeners.delete(listener)
 }
 
+/** انتهت جلسة هذا الحساب دون خروج: ما يكتبه الضيف بعدها لا ينتقل إلى غيره. `null`: ضيف عادي. */
+export function setDraftAfter(id: string | null) {
+  if (id === after) return
+  after = id
+  // ما كُتب قبل أن يتبين أن الجلسة انتهت يلحق به.
+  if (!id || owner !== null || !typedAsGuest || !cached) return
+  void idb.set(keyFor(null), cached)
+  void idb.del('draft')
+}
+
+/** ما كتبه ضيف بعد انتهاء جلسة هذا الحساب، من كل فتح للصفحة. */
+async function leftAfter(id: string) {
+  const found = await idb.list<Draft>(afterKey(id))
+  return found ? [...new Map([...found.disk, ...found.held])] : []
+}
+
+const join = (a: Draft | undefined, b: Draft): Draft =>
+  a && filled(a)
+    ? {
+        ...a,
+        text: [a.text, b.text].filter(Boolean).join('\n'),
+        attachments: [...a.attachments, ...b.attachments].slice(0, 10),
+      }
+    : b
+
 /**
  * عند تغير الحساب تظهر مسودته هو. مسودة الضيف وحدها تنتقل إلى الحساب، لأنها لا تُرسل إلا بضغطه:
  * إن لم تكن له مسودة، أو تُضم إليها إن كُتبت في هذه الصفحة. مسودة حساب لا تظهر لغيره أبدًا.
@@ -45,26 +75,31 @@ export function subscribeDraft(listener: (draft: Draft) => void) {
 export async function setDraftOwner(next: string | null) {
   if (next === owner) return
   const previous = owner
+  // قبل أي انتظار: قد يُمحى أثر انتهاء الجلسة أثناء القراءة.
+  const guestKey = keyFor(null)
+  const theirs = !after || after === next
   owner = next
   cached = null
   publish()
   let saved = await idb.get<Draft>(keyFor(next))
-  if (previous === null && next) {
-    const guest = await idb.get<Draft>(keyFor(null))
-    if (guest && filled(guest) && (!filled(saved) || typedAsGuest)) {
-      saved =
-        saved && filled(saved)
-          ? {
-              ...saved,
-              text: [saved.text, guest.text].filter(Boolean).join('\n'),
-              attachments: [...saved.attachments, ...guest.attachments].slice(0, 10),
-            }
-          : guest
-      await idb.set(keyFor(next), saved)
-      await idb.del(keyFor(null))
+  if (next) {
+    for (const [key, left] of await leftAfter(next)) {
+      if (filled(left)) {
+        saved = join(saved, left)
+        await idb.set(keyFor(next), saved)
+      }
+      await idb.del(key)
     }
-    typedAsGuest = false
   }
+  if (previous === null && next && theirs && guestKey === 'draft') {
+    const guest = await idb.get<Draft>(guestKey)
+    if (guest && filled(guest) && (!filled(saved) || typedAsGuest)) {
+      saved = join(saved, guest)
+      await idb.set(keyFor(next), saved)
+      await idb.del(guestKey)
+    }
+  }
+  if (previous === null && next) typedAsGuest = false
   if (owner !== next || cached) return
   cached = saved ?? null
   publish()
@@ -81,4 +116,9 @@ export async function forgetDraft(of = owner) {
   }
   for (const item of draft?.attachments ?? []) await idb.del('blob:' + item.id)
   await idb.del(key)
+  if (!of) return
+  for (const [left, saved] of await leftAfter(of)) {
+    for (const item of saved.attachments) await idb.del('blob:' + item.id)
+    await idb.del(left)
+  }
 }

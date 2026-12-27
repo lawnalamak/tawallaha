@@ -6,6 +6,8 @@ export type Queued = Extract<Command, { type: 'message.send' }> & {
   failed?: boolean
   /** الحساب الذي كُتبت الرسالة بجلسته. غيابه: كُتبت دون جلسة. */
   owner?: string
+  /** كُتبت دون جلسة بعد انتهاء جلسة هذا الحساب (لا بخروجه)، فلا يراها ولا يأخذها غيره. */
+  after?: string
 }
 
 /** مفتاح لكل رسالة على الجهاز، فلا يكتب تبويب فوق رسائل تبويب آخر. */
@@ -13,7 +15,8 @@ export const OUTBOX = 'outbox:'
 export const outboxKey = (id: string) => OUTBOX + id
 
 /** identity: معرف الحساب من آخر تحقق ناجح، أو null للضيف. */
-export const owns = (item: Queued, identity: string | null) => (item.owner ?? null) === identity
+export const owns = (item: Queued, identity: string | null) =>
+  (item.owner ?? null) === identity && (identity !== null || !item.after)
 
 /** لا يُرسل شيء قبل تحقق ناجح من الجلسة، ولا يُرسل إلا ما كُتب لصاحبها. */
 export const nextToSend = (queue: Queued[], identity: string | null, verified: boolean) =>
@@ -21,7 +24,7 @@ export const nextToSend = (queue: Queued[], identity: string | null, verified: b
 
 /** رسائل الضيف لا تنتقل إلى حساب إلا بطلب صريح من صاحبه. */
 export const unclaimed = (queue: Queued[], identity: string | null) =>
-  identity ? queue.filter((item) => !item.owner) : []
+  identity ? queue.filter((item) => !item.owner && (!item.after || item.after === identity)) : []
 
 /**
  * قبل تأكيد الجلسة (انقطاع أو 401 أو 404 أو 503) لا تظهر رسائل حساب محفوظة على الجهاز،
@@ -32,4 +35,7 @@ export const visible = (
   identity: string | null,
   verified: boolean,
   typed: ReadonlySet<string> = new Set(),
-) => queue.filter((item) => (verified ? owns(item, identity) : !item.owner || typed.has(item.id)))
+) =>
+  queue.filter((item) =>
+    verified ? owns(item, identity) : (!item.owner && !item.after) || typed.has(item.id),
+  )
