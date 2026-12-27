@@ -55,6 +55,10 @@ node src/portals/partner/build-preview.mjs                             # ملف 
 - قواعد الأوامر والمهل والحجب انتقلت إلى `domain/` ليشترك فيها المحاكي والخادم.
 - البوابة صارت ترسل `X-Partner-Identity` في وضع الخادم.
 
+## TA-PARTNER-13
+
+طلبات تُربط بمعرّف الشريك عبر `shared/contracts/partner/switchboard.ts`، مغلقة حتى يوجد سنترال. التفاصيل وما على بانيه في `SERVER.md`.
+
 ## التالي
 
 1. تركيب `server/partner` بمخزن وبريد حقيقيين، ثم إكمال المسارات الباقية.
