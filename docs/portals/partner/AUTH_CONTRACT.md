@@ -72,6 +72,18 @@
 
 - الشريك المسجل بالبريد بلا رقم: `contacts.whatsapp` و`employee.phone` فارغان، ولا تصله طلبات بعد. رقم واتساب لا يتغير بتعديل الملف بل بتحقق مستقل.
 
+## رمز واتساب (TA-PARTNER-18)
+
+**مغلق** ما لم يمرّر المضيف `proofs.code`. العقد مع واتساب في `SERVER.md`.
+
+| النداء                               | الإرسال                                | الرد                                                                      |
+| ------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------- |
+| `GET /partner/v1/phone/availability` |                                        | `{enabled, code: true}`                                                   |
+| `POST /partner/v1/phone/code`        | `{phone, consent: true, challengeId?}` | `{challengeId, expiresIn, resendIn, from}` (ثوان) وكوكي `tw_partner_flow` |
+| `POST /partner/v1/phone/code/verify` | `{challengeId, code, register?}`       | `{existing}` وكوكي الجلسة                                                 |
+
+`register` = `{type, name, city, service, consent: true}`. الأخطاء: `phone`، `consent_required`، `code_disabled`، `no_whatsapp`، `send_unconfirmed`، `send_limit`، `resend_wait`، `rate_limited`، `other_browser`، `code_expired`، `code_format`، `wrong_code`، `too_many_attempts`، `short_field`، `invalid`، `no_partner`، `member_disabled`، `unavailable`.
+
 ## غير موجود بعد
 
 - تركيب الخادم وإرسال البريد الحقيقي (لم تُرسل أي رسالة)، ودمج ونشر طرف سجل الشركاء لعقد `find`/`register` (منفذ عند `920d892`).
