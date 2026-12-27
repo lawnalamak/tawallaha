@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, type ApiErrorCode, type UserRow, type UserStatus } from '../../../../../shared/contracts/admin/index.js'
+import { ApiError, LANGUAGES, languageLabel, type ApiErrorCode, type UserRow, type UserStatus } from '../../../../../shared/contracts/admin/index.js'
 import { useI18n } from '../lib/i18n.js'
 import { cityOptions } from '../lib/options.js'
 import { useRoute } from '../lib/router.js'
@@ -29,13 +29,13 @@ export function Users() {
         filters={[
           { key: 'status', label: L('الحالة', 'Status'), options: [['active', L('نشط', 'Active')], ['blocked', L('محظور', 'Blocked')], ['deletion_requested', L('طلب حذف', 'Deletion')], ['deleted', L('محذوف', 'Deleted')]] },
           { key: 'city', label: L('المدينة', 'City'), options: cityOptions },
-          { key: 'language', label: L('اللغة', 'Language'), options: ['العربية', 'English', 'اردو', 'हिन्दी', 'Tagalog'].map((x) => [x, x]) },
+          { key: 'language', label: L('اللغة', 'Language'), options: Object.entries(LANGUAGES) },
         ]}
         columns={[
           { key: 'id', title: L('المستخدم', 'User'), render: (u) => u.id },
           { key: 'status', title: L('الحالة', 'Status'), render: (u) => <UserStatusBadge status={u.status} /> },
           { key: 'city', title: L('المدينة', 'City'), render: (u) => u.city ?? '—', sortable: true },
-          { key: 'language', title: L('اللغة', 'Language'), render: (u) => u.language ?? '—' },
+          { key: 'language', title: L('اللغة', 'Language'), render: (u) => (u.language ? languageLabel(u.language) : '—') },
           { key: 'requests', title: L('الطلبات', 'Requests'), render: (u) => num(u.requests), sortable: true },
           ...(can('finance.view') ? [{ key: 'costUsd', title: L('التكلفة', 'Cost'), render: (u: UserRow) => usd(u.costUsd), sortable: true }] : []),
           { key: 'lastActiveAt', title: L('آخر نشاط', 'Last active'), render: (u) => when(u.lastActiveAt), sortable: true },
@@ -95,7 +95,7 @@ export function UserPage({ id }: { id: string }) {
                 <Facts items={[
                   [L('الاسم', 'Name'), <span className="muted">{L('مخفي افتراضيًا', 'Hidden by default')}</span>],
                   [L('الهاتف', 'Phone'), <bdi dir="ltr">{user.phone ?? '—'}</bdi>],
-                  [L('اللغة', 'Language'), user.language ?? '—'],
+                  [L('اللغة', 'Language'), user.language ? languageLabel(user.language) : '—'],
                   [L('البلد والمدينة', 'Country / city'), [user.country, user.city].filter(Boolean).join(' — ') || '—'],
                   [L('انضم', 'Joined'), when(user.createdAt)],
                 ]} />

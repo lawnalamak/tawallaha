@@ -111,7 +111,8 @@ export const whatsappScript = (tools, checkout, { standIn = false } = {}) => too
 
 /**
  * The Worker as Miniflare runs it, and the conversations with it. `events` names the reader whose events door the
- * Worker is given, or nothing while it has no producer. `customers` are the numbers it may answer.
+ * Worker is given (or is a binding of its own), or nothing while it has no producer. `customers` are the numbers it
+ * may answer.
  */
 export function whatsapp({ theirs, script, events, customers }) {
   const settings = {
@@ -141,7 +142,7 @@ export function whatsapp({ theirs, script, events, customers }) {
     name: theirs.name, modules: true, script, compatibilityDate: theirs.compatibility_date, outboundService: outside,
     durableObjects: { CHATS: { className: 'PilotChat', useSQLite: true } },
     // As the contract declares it, for their producer or for the stand-in.
-    serviceBindings: events ? { ADMIN_EVENTS: { name: events, entrypoint: 'AdminEvents' } } : {},
+    serviceBindings: events ? { ADMIN_EVENTS: typeof events === 'string' ? { name: events, entrypoint: 'AdminEvents' } : events } : {},
     bindings: settings,
   }
 

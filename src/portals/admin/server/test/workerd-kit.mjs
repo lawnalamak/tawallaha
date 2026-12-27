@@ -150,3 +150,27 @@ export async function assertNothingShown(api, reason, requestId, lists = LISTS) 
   assert.deepEqual(await api('list/requests', QUEUE), down, 'the queue')
   assert.deepEqual(await api('requests/' + requestId), down, 'one request')
 }
+
+/** The console and reader exactly as the settings in isolated/ bind them: the events door, no CHATS. */
+export async function isolated({ bundle }) {
+  const folder = server + 'test/isolated/'
+  const files = await Promise.all([jsonc(folder + 'console.jsonc'), jsonc(folder + 'reader.jsonc')])
+  const scripts = await Promise.all(files.map((file) => bundle({ entryPoints: [resolve(folder, file.main)] })))
+  const [site, reader] = files
+  const worker = (file, script, { services = {}, bindings = {} } = {}) => ({
+    name: file.name, modules: true, script, compatibilityDate: file.compatibility_date,
+    compatibilityFlags: file.compatibility_flags, outboundService: noNetwork,
+    durableObjects: Object.fromEntries(file.durable_objects.bindings.map((b) =>
+      [b.name, { className: b.class_name, useSQLite: true, ...(b.script_name && { scriptName: b.script_name }) }])),
+    serviceBindings: {
+      ...Object.fromEntries((file.services ?? []).map((s) => [s.binding, { name: s.service, entrypoint: s.entrypoint }])), ...services,
+    },
+    bindings: { ...file.vars, ...bindings },
+  })
+  /** Fresh Workers for one deployment, and the owner to sign in to it. */
+  function workers() {
+    const { owner, bindings } = ownerSetup()
+    return { owner, list: [worker(site, scripts[0], { services: { ASSETS: () => new Response('console') }, bindings }), worker(reader, scripts[1])] }
+  }
+  return { site, reader, workers }
+}

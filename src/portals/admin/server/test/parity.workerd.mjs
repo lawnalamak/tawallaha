@@ -15,7 +15,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { compare, truth, walk } from './parity-rules.mjs'
 import { NEED, PARTNER, until, uses, whatsapp, whatsappScript } from './whatsapp-kit.mjs'
-import { assertNothingShown, jsonc, noNetwork, ownerSetup, server, signedIn, toolsIn } from './workerd-kit.mjs'
+import { assertNothingShown, isolated, jsonc, noNetwork, signedIn, toolsIn } from './workerd-kit.mjs'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { tools: { type: 'string' } } })
 assert.ok(positionals[0], 'usage: parity.workerd.mjs <intelligence-engine checkout> [--tools …]')
@@ -23,21 +23,8 @@ const checkout = resolve(positionals[0])
 const tools = toolsIn(options.tools)
 const theirs = await jsonc(checkout + '/wrangler.tawallaha.jsonc')
 
-const folder = server + 'test/isolated/'
-const [site, reader] = await Promise.all([jsonc(folder + 'console.jsonc'), jsonc(folder + 'reader.jsonc')])
-const [siteScript, readerScript] = await Promise.all([site, reader].map((file) => tools.bundle({ entryPoints: [resolve(folder, file.main)] })))
-
-/** A Worker exactly as its settings file binds it. */
-const worker = (file, script, { services = {}, bindings = {} } = {}) => ({
-  name: file.name, modules: true, script, compatibilityDate: file.compatibility_date,
-  compatibilityFlags: file.compatibility_flags, outboundService: noNetwork,
-  durableObjects: Object.fromEntries(file.durable_objects.bindings.map((b) =>
-    [b.name, { className: b.class_name, useSQLite: true, ...(b.script_name && { scriptName: b.script_name }) }])),
-  serviceBindings: {
-    ...Object.fromEntries((file.services ?? []).map((s) => [s.binding, { name: s.service, entrypoint: s.entrypoint }])), ...services,
-  },
-  bindings: { ...file.vars, ...bindings },
-})
+const console_ = await isolated(tools)
+const { site, reader } = console_
 
 const SERVED = site.vars.ADMIN_SOURCE_SERVES.split(',')
 const NOBODY = 'rq_' + 'a'.repeat(24)
@@ -50,11 +37,10 @@ const PAGE = 2
 async function run(events) {
   const script = await whatsappScript(tools, checkout, { standIn: events === 'stand-in' })
   const source = whatsapp({ theirs, script, events: events === 'none' ? undefined : reader.name, customers: CUSTOMERS })
-  const { owner, bindings } = ownerSetup()
+  const { owner, list: admin } = console_.workers()
   const mf = new tools.Miniflare({
     workers: [
-      worker(site, siteScript, { services: { ASSETS: () => new Response('console') }, bindings }),
-      worker(reader, readerScript),
+      ...admin,
       source.definition,
       // This check's own hand on the events door, for the one promise below that the producer does not make.
       {

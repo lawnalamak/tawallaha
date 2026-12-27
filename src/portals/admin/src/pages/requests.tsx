@@ -1,4 +1,4 @@
-import { ATTENTION, STATUS_INFO, TERMINAL, type Priority, type RequestRow, type RequestView } from '../../../../../shared/contracts/admin/index.js'
+import { ATTENTION, languageLabel, STATUS_INFO, TERMINAL, type Priority, type RequestRow, type RequestView } from '../../../../../shared/contracts/admin/index.js'
 import { urgentOrder } from '../api/query.js'
 import { useI18n } from '../lib/i18n.js'
 import { categoryOptions, cityOptions, statusOptions } from '../lib/options.js'
@@ -186,7 +186,7 @@ export function RequestPage({ id }: { id: string }) {
                   [L('الهاتف', 'Phone'), <bdi dir="ltr">{r.customer?.phone ?? '—'}</bdi>],
                   [L('الاحتياج الأصلي', 'Original need'), r.need ?? '—'],
                   [L('المدينة', 'City'), r.city ?? '—'],
-                  [L('اللغة', 'Language'), r.language ?? '—'],
+                  [L('اللغة', 'Language'), r.language ? languageLabel(r.language) : '—'],
                   [L('المسند إليه', 'Assignee'), r.assigneeId ?? '—'],
                   [L('محاولات الإعادة', 'Retries'), r.retries ?? '—'],
                   [L('أُنشئ', 'Created'), when(r.createdAt)],

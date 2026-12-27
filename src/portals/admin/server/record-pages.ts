@@ -9,7 +9,7 @@
  * `tally/<resource>` change with every record, so totals need no reading of records at all.
  */
 import {
-  ATTENTION, CURSOR, MAX_PAGE, REQUEST_STATUSES,
+  ATTENTION, CURSOR, matchesLanguage, MAX_PAGE, REQUEST_STATUSES,
   type IndexResource, type PageAsk, type RequestStatus, type SourcePage,
 } from '../../../../shared/contracts/admin/index.js'
 import type { IndexTx } from './record-index.js'
@@ -200,7 +200,7 @@ function matcher(resource: IndexResource, ask: PageAsk) {
     for (const [key, values] of filters) {
       const offers = row.offersCount
       const value = key === 'hasOffers' ? (typeof offers === 'number' ? (offers > 0 ? 'yes' : 'no') : '') : String(row[key] ?? '')
-      if (!values.has(value)) return false
+      if (key === 'language' ? ![...values].some((wanted) => matchesLanguage(value, wanted)) : !values.has(value)) return false
     }
     return !needle || SEARCH[resource].some((key) => String(row[key] ?? '').toLowerCase().includes(needle))
   }
