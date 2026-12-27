@@ -7,6 +7,8 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { switchboardSource } from '../../server/partner/switchboard'
+import { switchboardStandIn } from '../../server/partner/switchboard-standin.testing'
 import { fakeServer } from '../../server/partner/testing'
 import { AVAILABILITY, HOST_HEADERS } from './host'
 
@@ -18,7 +20,9 @@ const TYPES: Record<string, string> = {
   '.webp': 'image/webp',
 }
 
-export async function apiServer() {
+/** `connected` gives the server a stand-in switchboard; without it, it has none. */
+export async function apiServer({ connected = false } = {}) {
+  const board = switchboardStandIn()
   let fake!: ReturnType<typeof fakeServer>
   /** Status of every write that reached the handler. */
   const writes: { path: string; status: number }[] = []
@@ -54,11 +58,12 @@ export async function apiServer() {
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  fake = fakeServer(url)
+  fake = fakeServer(url, connected ? { switchboard: switchboardSource(board) } : {})
 
   return {
     url,
     writes,
+    board,
     ...fake,
     offers: (requestId: string) =>
       fake.registry.records.find((r) => r.view.id === requestId)!.view.offers.length,

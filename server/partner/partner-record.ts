@@ -38,7 +38,8 @@ export async function newBusiness(whatsapp: string, account: VerifiedPartner) {
 export async function registeredBusiness(partner: RegistryPartner) {
   const { id, type, name, city, service } = partner
   const account = { name, city, service, receiving: false, consentedAt: null }
-  return record(await registeredIdOf(id), '', type, account)
+  const made = record(await registeredIdOf(id), '', type, account)
+  return { ...made, registryId: id }
 }
 
 function record(

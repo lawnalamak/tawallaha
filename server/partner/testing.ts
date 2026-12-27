@@ -156,7 +156,15 @@ export function fakeMailer() {
 
 export function fakeServer(
   origin = ORIGIN,
-  { withRegistry = true, source }: { withRegistry?: boolean; source?: PartnerApiOptions['source'] } = {},
+  {
+    withRegistry = true,
+    source,
+    switchboard,
+  }: {
+    withRegistry?: boolean
+    source?: PartnerApiOptions['source']
+    switchboard?: PartnerApiOptions['switchboard']
+  } = {},
 ) {
   const clock = { ahead: 0 }
   const now = () => Date.now() + clock.ahead
@@ -167,6 +175,7 @@ export function fakeServer(
   const api = createPartnerApi({
     store,
     requests: registry,
+    switchboard,
     registry: withRegistry ? partners : undefined,
     mailer,
     now,

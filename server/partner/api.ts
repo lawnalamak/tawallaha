@@ -45,13 +45,19 @@ import { connectingIp, countSource, sourceKey } from './limits'
 import { randomToken, sha256 } from './secrets'
 import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
 import type { PartnerRegistry } from './registry'
-import type { PartnerRef, RequestSource } from './source'
+import type { RequestSource } from './source'
+import type { SwitchboardPartner } from '../../shared/contracts/partner/switchboard'
 import type { BusinessRecord, Member, PartnerStore, Tx } from './store'
 
 export type PartnerApiOptions = {
   store: PartnerStore
   /** The WhatsApp record of requests and offers. */
   requests: RequestSource
+  /**
+   * Requests linked to a partner by its registry id. There is no switchboard yet: without this a
+   * partner who has no number receives nothing, and nobody is asked.
+   */
+  switchboard?: RequestSource<SwitchboardPartner>
   /** The original partner registry. Without it nobody new can register. */
   registry?: PartnerRegistry
   mailer: Mailer
@@ -76,7 +82,9 @@ const BODY_LIMIT = 64 * 1024
 /** Longer than a write to the record can take; a hold left by a crash frees itself after it. */
 const HOLD_MS = 60_000
 /** Offers, and marking a request as seen. */
-const COMMANDS = new Set(['view', 'send_offer', 'revise_offer'])
+const COMMANDS = ['view', 'send_offer', 'revise_offer']
+/** The switchboard also takes an offer back. */
+const SWITCHBOARD_COMMANDS = [...COMMANDS, 'withdraw_offer']
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const unauthorized = () => new ApiError(401, 'unauthorized')
@@ -103,11 +111,6 @@ function checked(value: unknown, now: number): PartnerRequest {
   expire(parsed.data, now)
   return parsed.data
 }
-
-const refOf = (who: Who): PartnerRef => ({
-  businessId: who.member.businessId,
-  whatsapp: who.business.business.contacts.whatsapp,
-})
 
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Path=${PREFIX}; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
@@ -162,7 +165,7 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
 }
 
 export function createPartnerApi(options: PartnerApiOptions) {
-  const { store, requests, registry, mailer, origins, secret, now = Date.now } = options
+  const { store, requests, switchboard, registry, mailer, origins, secret, now = Date.now } = options
   const { source = connectingIp } = options
   const codes: CodeContext = { store, mailer, now, secret }
   const sourceOf = (request: Request) => sourceKey(secret, source(request))
@@ -247,6 +250,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const held = await tx.emailOf(member)
     if (held && held !== email) return null
     if (!known) await tx.putBusiness(made)
+    else if (!known.registryId) await tx.putBusiness({ ...known, registryId: made.registryId })
     await tx.linkEmail(email, member)
     return member
   }
@@ -267,19 +271,40 @@ export function createPartnerApi(options: PartnerApiOptions) {
     return value
   }
 
-  /** Invitations travel by WhatsApp: a partner with no number has none, and nobody is asked. */
-  const reachable = (who: Who) => who.business.business.contacts.whatsapp !== ''
+  function bound<Ref>(from: RequestSource<Ref>, partner: Ref, commands: string[]) {
+    return {
+      commands,
+      list: () => from.list(partner),
+      get: (id: string) => from.get(partner, id),
+      apply: (id: string, sent: RequestCommand, key: string) => from.apply(partner, id, sent, key),
+    }
+  }
+
+  /**
+   * Where this partner's requests come from, decided by what is proven about it: the registry's id
+   * goes to the switchboard, a number to the WhatsApp record. Null when from nowhere, and then
+   * nobody is asked.
+   */
+  function channel(who: Who) {
+    const { registryId, business } = who.business
+    if (registryId)
+      return switchboard ? bound(switchboard, { partnerId: registryId }, SWITCHBOARD_COMMANDS) : null
+    const { whatsapp } = business.contacts
+    return whatsapp ? bound(requests, { businessId: who.member.businessId, whatsapp }, COMMANDS) : null
+  }
 
   async function mine(who: Who) {
-    if (!reachable(who)) return []
-    const all = await ask(() => requests.list(refOf(who)))
+    const from = channel(who)
+    if (!from) return []
+    const all = await ask(() => from.list())
     if (!Array.isArray(all)) throw unreachable()
     return all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
   }
 
   async function one(who: Who, id: string) {
-    if (!reachable(who)) throw notFound()
-    const found = await ask(() => requests.get(refOf(who), id))
+    const from = channel(who)
+    if (!from) throw notFound()
+    const found = await ask(() => from.get(id))
     const view = found && checked(found, now())
     // Same answer for "does not exist", "another partner's" and "another branch's".
     if (!view || view.id !== id || !seesBranch(who.me, view)) throw notFound()
@@ -306,7 +331,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       const parsed = requestCommand.safeParse(body)
       if (!parsed.success) return new ApiError(422, 'invalid')
       const sent = parsed.data
-      if (!COMMANDS.has(sent.type)) return notAvailable()
+      if (!(channel(who)?.commands ?? COMMANDS).includes(sent.type)) return notAvailable()
       if (!allows(who.me.role, commandPermission(sent.type))) return new ApiError(403, 'forbidden')
       receipt = `${who.member.businessId}:${key}`
       print = JSON.stringify([id, sent])
@@ -343,7 +368,8 @@ export function createPartnerApi(options: PartnerApiOptions) {
         return null
       })
       passed = true
-      const written = await ask(() => requests.apply(refOf(who), id, sent, key))
+      // `one` above answered, so there is a source.
+      const written = await ask(() => channel(who)!.apply(id, sent, key))
       await store.transaction(async (tx) => {
         await tx.putReceipt(receipt, { print, done: true, expiresAt: iso(now() + RECEIPT_MS) })
         await release(tx)
@@ -372,9 +398,18 @@ export function createPartnerApi(options: PartnerApiOptions) {
       await countSource(tx, 'tries', from, now())
       const email = await takeCode(codes, tx, id, code, by, { keep: true })
       if (email instanceof ApiError) return email
-      return { email, known: !!(await linked(tx, email)) }
+      const at = await linked(tx, email)
+      const record = at && (await tx.business(at.member.businessId))
+      // An account made by email before ids were kept is asked about once more.
+      const unnamed = !!record && !record.business.contacts.whatsapp && !record.registryId
+      return { email, known: !!at, unnamed }
     })
-    const found = proven.known ? null : await findPartner(proven.email)
+    // Someone already known signs in whether or not the registry answers this extra question.
+    const found = !proven.known
+      ? await findPartner(proven.email)
+      : proven.unnamed
+        ? await findPartner(proven.email).catch(() => null)
+        : null
     const made = found?.partner ? await registeredBusiness(found.partner) : null
     const token = randomToken()
     const fresh = await sha256(token)
@@ -384,6 +419,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       if (email instanceof ApiError) return email
       const at = await linked(tx, email)
       if (at?.person.state === 'disabled') return new ApiError(403, 'member_disabled')
+      if (at && made?.business.id === at.member.businessId) await adopt(tx, made, email)
       const member = at?.member ?? (made && (await adopt(tx, made, email)))
       if (member instanceof ApiError) return member
       if (member) {
@@ -568,7 +604,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
           200,
           await signedIn(request, false, async (tx, who) => {
             const loginEmail = await tx.emailOf(who.member)
-            return workspace.parse(redact({ ...who.business, loginEmail }, who.me))
+            const { registryId, ...shown } = who.business
+            const direct = registryId && switchboard ? { directRequests: true } : {}
+            return workspace.parse(redact({ ...shown, ...direct, loginEmail }, who.me))
           }),
         )
       case 'POST /workspace/actions':

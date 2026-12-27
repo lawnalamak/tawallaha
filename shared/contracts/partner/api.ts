@@ -30,6 +30,8 @@ export const workspace = z.strictObject({
   dataDeletionRequestedAt: isoTime.nullable(),
   /** The signed-in person's own verified sign-in email, if any. */
   loginEmail: z.string().max(120).nullable(),
+  /** Present when requests can reach this partner without a WhatsApp number (switchboard.ts). */
+  directRequests: z.boolean().optional(),
 })
 export type Workspace = z.infer<typeof workspace>
 

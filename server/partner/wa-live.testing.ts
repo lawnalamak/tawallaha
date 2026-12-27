@@ -6,10 +6,13 @@ import { bindingSource, type Binding } from './binding'
 import { partnerPortalObject, type PortalDeps } from './durable-object'
 import { bindingRegistry } from './registry'
 import { resendMailer } from './resend'
+import { switchboardSource } from './switchboard'
 import { ORIGIN } from './testing'
 
 type Env = {
   WHATSAPP: Binding
+  /** Present only where a test connects a switchboard. */
+  SWITCHBOARD?: Binding
   PORTAL: {
     idFromName(name: string): unknown
     get(id: unknown): { fetch(r: Request): Promise<Response> }
@@ -21,6 +24,7 @@ export class LivePortal extends partnerPortalObject<Env>((env): PortalDeps => ({
   secret: 'test-only-secret',
   requests: bindingSource(env.WHATSAPP),
   registry: bindingRegistry(env.WHATSAPP),
+  switchboard: env.SWITCHBOARD ? switchboardSource(env.SWITCHBOARD) : undefined,
   mailer: resendMailer('test-only-key', 'Tawallaha <codes@demo.example>'),
 })) {}
 

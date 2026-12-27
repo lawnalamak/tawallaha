@@ -17,8 +17,9 @@ import { join, resolve } from 'node:path'
 import { after, describe, test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build, type BuildOptions } from 'esbuild'
-import { Miniflare } from 'miniflare'
+import { Miniflare, Response as RuntimeResponse } from 'miniflare'
 import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contracts/partner'
+import { switchboardStandIn } from './switchboard-standin.testing'
 import { keep, ORIGIN } from './testing'
 
 const COMMIT = '920d892'
@@ -134,7 +135,9 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
   throw new Error('Timed out: ' + what)
 }
 
-async function world(t: TestContext, over: Record<string, string> = {}) {
+type Switchboard = ReturnType<typeof switchboardStandIn>
+
+async function world(t: TestContext, over: Record<string, string> = {}, board?: Switchboard) {
   const script = await built()
   const sent: { to: string; text: { body: string } }[] = []
   const mailed: { to: string[]; text: string }[] = []
@@ -167,7 +170,17 @@ async function world(t: TestContext, over: Record<string, string> = {}) {
         modules: true,
         compatibilityDate: '2025-12-01',
         durableObjects: { PORTAL: { className: 'LivePortal', useSQLite: true } },
-        serviceBindings: { WHATSAPP: 'link' },
+        serviceBindings: {
+          WHATSAPP: 'link',
+          ...(board && {
+            async SWITCHBOARD(request: { url: string; text(): Promise<string> }) {
+              const answer = await board.handle(
+                new Request(request.url, { method: 'POST', body: await request.text() }),
+              )
+              return new RuntimeResponse(await answer.text(), { status: answer.status })
+            },
+          }),
+        },
         outboundService: async (req: { url: string; json(): Promise<unknown> }) => {
           assert.equal(req.url, 'https://api.resend.com/emails')
           mailed.push((await req.json()) as (typeof mailed)[number])
@@ -343,6 +356,7 @@ async function world(t: TestContext, over: Record<string, string> = {}) {
 
   return {
     mf,
+    link,
     sent,
     texts,
     mailed,
@@ -554,6 +568,44 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
     await w.request(CUSTOMER)
     assert.match(w.texts(CUSTOMER).at(-2)!, /ما لقيت/)
     assert.deepEqual(await tab.ids(), [])
+  })
+
+  test('TA-13: the id the real registry gave is what links a request, with no number', async (t) => {
+    const board = switchboardStandIn()
+    const w = await world(t, { PARTNER_REGISTRATION: 'on' }, board)
+    const email = 'new@demo.example'
+    const tab = w.browser()
+    const proven = await tab.byEmail(email)
+    assert.equal(
+      (await tab.call('/auth/email/register', registration(proven.challengeId), 'k-new')).status,
+      200,
+    )
+    await tab.whoAmI()
+    assert.equal((await tab.call('/workspace')).body.directRequests, true)
+    const asked = await w.link.fetch('https://wa.internal/v1/partner/find', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+    const { id: partnerId } = ((await asked.json()) as { partner: { id: string } }).partner
+
+    const id = board.link(partnerId)
+    assert.deepEqual(await tab.ids(), [id])
+    for (const body of board.asked) assert.deepEqual(JSON.parse(body).partner, { partnerId })
+    const view = (await tab.call(`/requests/${id}`)).body
+    const command = offer(view)
+    const path = `/requests/${id}/commands`
+    assert.equal((await tab.call(path, command, 'k-1')).status, 200)
+    assert.equal((await tab.call(path, command, 'k-1')).status, 200)
+    assert.equal(board.writes, 1)
+
+    // A WhatsApp partner on the same portal still goes to WhatsApp, never to the switchboard.
+    await w.join(PARTNER_A, 'ورشة الأفق')
+    await w.request(CUSTOMER)
+    const phone = await w.byPhone(PARTNER_A, 'ورشة الأفق')
+    const before = board.asked.length
+    assert.equal((await phone.only()).state, 'new')
+    assert.equal(board.asked.length, before)
+    assert.equal((await phone.call(`/requests/${id}`)).status, 404)
   })
 
   test('an email typed into a WhatsApp account is never merged or registered again', async (t) => {

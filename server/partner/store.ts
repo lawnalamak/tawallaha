@@ -5,7 +5,10 @@
  */
 import type { Workspace } from '../../shared/contracts/partner'
 
-export type BusinessRecord = Omit<Workspace, 'loginEmail'>
+export type BusinessRecord = Omit<Workspace, 'loginEmail' | 'directRequests'> & {
+  /** The original registry's id of a partner who registered by email. Never sent to the browser. */
+  registryId?: string
+}
 
 export type Member = { businessId: string; employeeId: string }
 /** Keyed by the hash of the cookie value; the value itself is never stored. */
