@@ -397,6 +397,7 @@ test('صندوق الإرسال: لا يُرسل قبل التحقق ولا لغ
   const item = (id: string, owner?: string): Queued => ({
     id,
     owner,
+    guest: owner ? undefined : true,
     type: 'message.send',
     text: id,
     attachments: [],

@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Camera, Check, Link2, MapPin, Mic, Paperclip, Trash2, X } from 'lucide-react'
 import type { Attachment, Request } from '../../../../shared/contracts/personal'
-import { currentDraft, EMPTY_DRAFT, setDraft, subscribeDraft, type Draft } from '../data/draft'
+import {
+  addAttachment,
+  currentDraft,
+  draftScope,
+  EMPTY_DRAFT,
+  setDraft,
+  subscribeDraft,
+  type Draft,
+} from '../data/draft'
 import { idb } from '../data/idb'
 import { useStore } from '../data/store'
 import type { Key } from '../i18n'
@@ -30,6 +38,19 @@ export function Composer({ onSent }: { onSent?: () => void }) {
   const sending = useRef(false)
   const box = useRef<HTMLTextAreaElement>(null)
 
+  /** صاحب التسجيل الجاري: من بدأه، لا من يظهر حين ينتهي. */
+  const recording = useRef<string | null>(null)
+  // تبدل الحساب من تبويب آخر: لا يبقى أمام التالي رابط كتبه غيره ولا طلبه المشابه.
+  const account = data?.account?.id
+  const shown = useRef(account)
+  useEffect(() => {
+    if (shown.current && shown.current !== account) {
+      setLinking(false)
+      setSimilar(null)
+    }
+    shown.current = account
+  }, [account])
+
   useEffect(() => {
     const area = box.current
     if (!area) return
@@ -37,37 +58,51 @@ export function Composer({ onSent }: { onSent?: () => void }) {
     area.style.height = Math.min(area.scrollHeight, 160) + 'px'
   }, [draft.text])
 
-  async function attach(blob: Blob, meta: Omit<Attachment, 'id' | 'mime' | 'size'>) {
+  async function attach(
+    blob: Blob,
+    meta: Omit<Attachment, 'id' | 'mime' | 'size'>,
+    scope = draftScope(),
+  ) {
     if (blob.size > MAX_BYTES) return toast('tooBig')
     if (currentDraft().attachments.length >= 10) return toast('tooMany')
     const id = crypto.randomUUID()
     await idb.set('blob:' + id, blob)
-    add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size })
+    add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size }, scope)
   }
-  function add(item: Attachment) {
-    if (currentDraft().attachments.length >= 10) return toast('tooMany')
-    setDraft((d) => ({ ...d, attachments: [...d.attachments, item] }))
+  function add(item: Attachment, scope = draftScope()) {
+    if (scope === draftScope() && currentDraft().attachments.length >= 10) return toast('tooMany')
+    void addAttachment(scope, item)
   }
   function removeAttachment(id: string) {
     void idb.del('blob:' + id)
     setDraft((d) => ({ ...d, attachments: d.attachments.filter((a) => a.id !== id) }))
   }
   async function pick(files: FileList | null) {
+    const scope = draftScope()
     for (const file of Array.from(files ?? []))
-      await attach(file, {
-        kind: file.type.startsWith('image/') ? 'image' : 'file',
-        name: file.name.slice(0, 180),
-      })
+      await attach(
+        file,
+        {
+          kind: file.type.startsWith('image/') ? 'image' : 'file',
+          name: file.name.slice(0, 180),
+        },
+        scope,
+      )
   }
 
   const recorder = useRecorder((blob, seconds) => {
-    void attach(blob, { kind: 'audio', name: t('voiceNote'), durationSec: seconds })
+    void attach(blob, { kind: 'audio', name: t('voiceNote'), durationSec: seconds }, recording.current)
   })
+  function record() {
+    recording.current = draftScope()
+    void recorder.start().catch(() => toast('micDenied'))
+  }
 
   async function addLocation() {
+    const scope = draftScope()
     try {
       const { lat, lng } = await locate()
-      add({ id: crypto.randomUUID(), kind: 'location', name: t('myLocation'), lat, lng })
+      add({ id: crypto.randomUUID(), kind: 'location', name: t('myLocation'), lat, lng }, scope)
     } catch {
       toast('locationDenied')
     }
@@ -256,12 +291,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
             <span className="grow" />
             {ready ? (
               <>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={t('record')}
-                  onClick={() => void recorder.start().catch(() => toast('micDenied'))}
-                >
+                <button type="button" className="icon" aria-label={t('record')} onClick={record}>
                   <Mic size={21} />
                 </button>
                 <button className="send" disabled={busy} aria-label={t('send')}>
@@ -269,12 +299,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="send"
-                aria-label={t('record')}
-                onClick={() => void recorder.start().catch(() => toast('micDenied'))}
-              >
+              <button type="button" className="send" aria-label={t('record')} onClick={record}>
                 <Mic size={22} />
               </button>
             )}

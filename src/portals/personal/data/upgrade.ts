@@ -3,7 +3,7 @@
  * منطق صرف يُختبر دون متصفح؛ يطبقه idb عند فتح القاعدة.
  */
 import type { Attachment } from '../../../../shared/contracts/personal'
-import { OUTBOX, outboxKey, type Queued } from './outbox'
+import { ENDED, GUEST_DRAFT, OUTBOX, outboxKey, type Queued } from './outbox'
 
 const simulated = (owner: unknown) => typeof owner === 'string' && owner.startsWith('demo-')
 const real = (owner: unknown) => typeof owner === 'string' && owner !== '' && !simulated(owner)
@@ -42,5 +42,39 @@ export function simulatorLeftovers(entries: Map<string, unknown>) {
     }
   }
   remove.push(...keys.filter((key) => key.startsWith('blob:') && !files.has(key)))
+  return { remove, put }
+}
+
+/** ما لا يُعرف صاحبه يبقى على الجهاز بمفتاح لا تقرؤه هذه النسخة ولا السابقة. */
+export const UNKNOWN = 'unknown:'
+
+/**
+ * ترقية من نسخة لم تكن تعلّم ما يكتبه الضيف. لا يُعرف أن صاحبه ضيف إلا على جهاز لم يدخله حساب قط:
+ * لا أثر لهوية ولا لشيء منسوب لحساب. غير ذلك يُعزل، فلا يقرؤه حتى تبويب بقي على النسخة السابقة.
+ */
+export function adoptGuest(entries: Map<string, unknown>) {
+  const remove: string[] = []
+  const put: [string, unknown][] = []
+  const items = [...entries]
+    .filter(([key]) => key.startsWith(OUTBOX))
+    .map(([key, value]) => [key, value as Queued] as const)
+  const signedIn =
+    entries.has('owner') ||
+    entries.has(ENDED) ||
+    [...entries.keys()].some((key) => key.startsWith('draft:')) ||
+    items.some(([, item]) => item.owner || item.after)
+  for (const [key, item] of items) {
+    if (item.owner || item.after || item.guest) continue
+    if (!signedIn) put.push([key, { ...item, guest: true }])
+    else {
+      remove.push(key)
+      put.push([UNKNOWN + key, item])
+    }
+  }
+  if (entries.has('draft')) {
+    remove.push('draft')
+    const key = signedIn ? UNKNOWN + 'draft:' + crypto.randomUUID() : GUEST_DRAFT
+    put.push([key, entries.get('draft')])
+  }
   return { remove, put }
 }

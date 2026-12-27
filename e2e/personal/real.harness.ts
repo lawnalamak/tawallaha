@@ -2,11 +2,11 @@
  * متصفح أمام الخادم الحقيقي (workerd): وسيط محلي على نطاق واحد معه خدمة شركاء،
  * يفرض no-store على ملفات يختارها الاختبار، ويؤخر ردًا بعينه متى طُلب.
  */
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { defaults, server, type Server } from './api.harness'
@@ -16,6 +16,17 @@ export const noStore = new Set<string>()
 /** 'METHOD /path' ← وعد: ينفذ الخادم الطلب، ويتأخر وصول رده حتى يكتمل الوعد. */
 export const holds = new Map<string, Promise<void>>()
 export const held: string[] = []
+/** مجلد بناء يقوم مقام المنشور تحت /app/، لاختبار الترقية من نسخة إلى نسخة على العنوان نفسه. */
+export const deployed: { app: string | null } = { app: null }
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+}
 export let srv: Server
 export let site: string
 let assets: string
@@ -40,6 +51,15 @@ export function useRealServer() {
           'cache-control': 'public, max-age=3600',
         })
         return res.end(html ? '<!doctype html><title>blank</title>' : '{"secret":"PARTNER-SECRET"}')
+      }
+      if (deployed.app && path.startsWith('/app/')) {
+        const file = join(deployed.app, path.slice('/app/'.length) || 'index.html')
+        if (!existsSync(file)) return res.writeHead(404).end()
+        res.writeHead(200, {
+          'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+          'cache-control': 'no-cache',
+        })
+        return res.end(readFileSync(file))
       }
       const chunks: Buffer[] = []
       for await (const chunk of req) chunks.push(chunk as Buffer)
@@ -81,6 +101,7 @@ export function useRealServer() {
   })
   test.beforeEach(() => {
     client++
+    deployed.app = null
     noStore.clear()
     holds.clear()
     held.length = 0

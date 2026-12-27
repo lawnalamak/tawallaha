@@ -1,8 +1,14 @@
 /** ما يُعرض قبل تأكيد الجلسة، وما يُزال من بقايا المحاكي عند الترقية. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextToSend, unclaimed, visible, type Queued } from '../../src/portals/personal/data/outbox'
-import { simulatorLeftovers, splitOutbox } from '../../src/portals/personal/data/upgrade'
+import {
+  nextToSend,
+  owns,
+  unclaimed,
+  visible,
+  type Queued,
+} from '../../src/portals/personal/data/outbox'
+import { adoptGuest, simulatorLeftovers, splitOutbox } from '../../src/portals/personal/data/upgrade'
 
 const item = (id: string, owner?: string, files: string[] = []): Queued => ({
   id,
@@ -10,6 +16,8 @@ const item = (id: string, owner?: string, files: string[] = []): Queued => ({
   text: id,
   at: '2027-01-10T08:00:00Z',
   owner,
+  // ما تكتبه هذه النسخة دون جلسة يحمل علامة الضيف؛ ما لا علامة له ولا حساب مجهول.
+  guest: owner ? undefined : true,
   attachments: files.map((f) => ({ id: f, kind: 'image' as const, name: f })),
 })
 const ids = (list: Queued[]) => list.map((q) => q.id)
@@ -102,5 +110,72 @@ test('قائمة الصندوق القديمة تصير مفتاحًا لكل ر
       ['outbox:one', 'one'],
       ['outbox:two', 'two'],
     ],
+  )
+})
+
+test('ما لا حساب له ولا علامة ضيف مجهول: لا يُعرض ولا يُرسل ولا يؤخذ ولا يمسحه خروج', () => {
+  const queue = [{ ...item('unknown'), guest: undefined }]
+  for (const identity of ['a', null]) {
+    for (const verified of [true, false]) {
+      assert.deepEqual(visible(queue, identity, verified), [])
+      assert.equal(nextToSend(queue, identity, verified), undefined)
+    }
+    assert.deepEqual(unclaimed(queue, identity), [])
+    assert.equal(owns(queue[0], identity), false)
+  }
+})
+
+test('الترقية على جهاز لم يدخله حساب: ما كتبه الضيف يبقى له', () => {
+  const draft = { text: 'مسودة ضيف', attachments: [] }
+  const old = { ...item('old'), guest: undefined }
+  const { remove, put } = adoptGuest(
+    new Map<string, unknown>([
+      ['outbox:old', old],
+      ['draft', draft],
+    ]),
+  )
+  assert.deepEqual(remove, ['draft'])
+  assert.deepEqual(put, [
+    ['outbox:old', { ...old, guest: true }],
+    ['draft.guest', draft],
+  ])
+})
+
+test('الترقية على جهاز دخله حساب: ما لا صاحب له يُعزل بمفتاح لا تقرؤه النسخة القديمة، ولا يُمسح', () => {
+  const unknown = { ...item('old'), guest: undefined }
+  const draft = { text: 'مجهولة', attachments: [] }
+  for (const trace of [
+    ['owner', null],
+    ['owner', REAL],
+    ['ended', REAL],
+    ['draft:' + REAL, { text: 'x', attachments: [] }],
+    ['outbox:mine', item('mine', REAL)],
+    ['outbox:late', { ...item('late'), guest: undefined, after: REAL }],
+  ] as [string, unknown][]) {
+    const { remove, put } = adoptGuest(
+      new Map<string, unknown>([['outbox:old', unknown], ['draft', draft], trace]),
+    )
+    assert.deepEqual(remove.sort(), ['draft', 'outbox:old'], trace[0])
+    // القيم كما هي تحت مفاتيح لا يقرؤها أحد، ولا يُمس غيرها.
+    assert.deepEqual(
+      put.map(([, value]) => value),
+      [unknown, draft],
+    )
+    assert.equal(put[0][0], 'unknown:outbox:old')
+    assert.match(put[1][0], /^unknown:draft:/)
+  }
+})
+
+test('جهاز بلا بقايا من نسخة سابقة لا يُمس', () => {
+  assert.deepEqual(
+    adoptGuest(
+      new Map<string, unknown>([
+        ['owner', REAL],
+        ['draft.guest', { text: 'ضيف', attachments: [] }],
+        ['outbox:guest', item('guest')],
+        ['outbox:mine', item('mine', REAL)],
+      ]),
+    ),
+    { remove: [], put: [] },
   )
 })

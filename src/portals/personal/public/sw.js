@@ -1,5 +1,5 @@
 /* يخزن ملفات البناء المعدودة وحدها. لا واجهة برمجية ولا جلسات ولا طلبات ولا مسارات خدمات أخرى. */
-/* global self, caches, fetch, URL, Response */
+/* global self, caches, fetch, URL, Response, MessageChannel, setTimeout */
 try {
   self.importScripts('./precache.js')
 } catch {
@@ -41,6 +41,35 @@ async function clean() {
     names.filter((n) => n.startsWith(PREFIX) && n !== CACHE).map((n) => caches.delete(n)),
   )
   await self.clients.claim()
+  await reloadStale()
+}
+
+/** هل تعرف الصفحة عزل الحسابات؟ شيفرة ما قبله لا تسمع السؤال فلا تجيب. */
+const answers = (client) =>
+  new Promise((resolve) => {
+    const channel = new MessageChannel()
+    const timer = setTimeout(() => resolve(false), 3000)
+    channel.port1.onmessage = () => {
+      clearTimeout(timer)
+      channel.port1.close()
+      resolve(true)
+    }
+    client.postMessage('tw-isolated?', [channel.port2])
+  })
+
+// تبويب بقي على شيفرة قديمة قد ينقل ما لا يُعرف صاحبه إلى من يدخل بعده، فيُعاد تحميله.
+async function reloadStale() {
+  const pages = await self.clients.matchAll({ type: 'window' })
+  await Promise.all(
+    pages.map(async (client) => {
+      if (await answers(client)) return
+      const url = new URL(client.url)
+      // تغيير الاستعلام يجعله تحميلًا كاملًا ولو كان في العنوان مسار بعد #.
+      url.searchParams.set('v', self.__BUILD__ || 'dev')
+      // لا ننتظره: التنقل ينتظر اكتمال التفعيل.
+      client.navigate(url.href).catch(() => {})
+    }),
+  )
 }
 
 async function serve(event) {

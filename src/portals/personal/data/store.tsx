@@ -13,10 +13,7 @@ import { forgetDraft, setDraftAfter, setDraftOwner } from './draft'
 import { GatewayError, type Gateway } from './gateway'
 import { idb } from './idb'
 import { outboxBox } from './box'
-import { nextToSend, owns, unclaimed, visible, type Queued } from './outbox'
-
-/** آخر حساب انتهت جلسته على هذا الجهاز دون خروج، إلى أن يتأكد حساب من جديد. */
-const ENDED = 'ended'
+import { ENDED, nextToSend, owns, unclaimed, visible, type Queued } from './outbox'
 
 /** 'unsaved': تنتظر الإرسال في ذاكرة الصفحة فقط. */
 export type SendResult = 'ok' | 'queued' | 'unsaved' | 'network' | 'rejected'
@@ -108,7 +105,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       // للنسبة فقط: لا تُعرض رسائله ولا مسودته قبل أن يؤكده الخادم.
       identityRef.current = owner
       setIdentity(owner)
-      if (!owner) setDraftAfter(ended)
+      // وقبل التأكيد ما يُكتب يُنسب لصاحب الجهاز، فلا يأخذه من يدخل بعده.
+      setDraftAfter(owner ?? ended)
     })
     return hydrated.current
   }, [commit])
@@ -189,7 +187,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
         await commit()
         const item = nextToSend(queueRef.current, identityRef.current, verifiedRef.current)
         if (!item) break
-        const { at: _, failed: __, owner: ___, after: ____, ...command } = item
+        const { at: _, failed: __, owner: ___, after: ____, guest: _____, ...command } = item
         try {
           const next = await gateway.send(command, identityRef.current)
           if (started !== epoch.current) break
@@ -276,7 +274,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
         // يُقرأ من الجهاز كل مرة: قد يكون تبويب آخر هو من عرف بانتهاء الجلسة.
         const after = owner ? undefined : await idb.get<string>(ENDED)
         setTyped((ids) => new Set(ids).add(command.id))
-        await commit(() => box.add({ ...command, owner, after, at: new Date().toISOString() }))
+        const guest = owner ? undefined : true
+        const at = new Date().toISOString()
+        await commit(() => box.add({ ...command, owner, after, guest, at }))
         onSaved?.()
         await flush()
         const left = queueRef.current.find((q) => q.id === command.id)

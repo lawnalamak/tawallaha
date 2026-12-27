@@ -1,6 +1,7 @@
 /** مسودة واحدة لكل حساب، تنتقل بين الرئيسية والمحادثة وتبقى بعد إغلاق التطبيق. */
 import type { Attachment } from '../../../../shared/contracts/personal'
 import { idb } from './idb'
+import { ENDED, GUEST_DRAFT } from './outbox'
 
 export type Draft = { text: string; attachments: Attachment[]; requestId?: string; replyTo?: string }
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
@@ -10,7 +11,7 @@ const page = crypto.randomUUID()
 const afterKey = (id: string) => 'draft:after:' + id + ':'
 let after: string | null = null
 const keyFor = (owner: string | null) =>
-  owner ? 'draft:' + owner : after ? afterKey(after) + page : 'draft'
+  owner ? 'draft:' + owner : after ? afterKey(after) + page : GUEST_DRAFT
 let owner: string | null = null
 let cached: Draft | null = null
 /** كُتب شيء في هذه الصفحة قبل معرفة الحساب (انقطاع أو أول الفتح). */
@@ -26,6 +27,23 @@ export function setDraft(update: (draft: Draft) => Draft) {
   if (owner === null) typedAsGuest = true
   void idb.set(keyFor(owner), cached)
   publish()
+  // تبويب آخر قد يكون عرف بانتهاء جلسة حساب ولم تعرف به هذه الصفحة.
+  if (owner === null && !after)
+    void idb.get<string>(ENDED).then((id) => {
+      if (id && owner === null) setDraftAfter(id)
+    })
+}
+
+/** من تُنسب إليه المسودة الآن: الحساب المؤكد، أو آخر حساب لم يخرج. `null`: ضيف. */
+export const draftScope = () => owner ?? after
+
+/** مرفق بدأ لحساب ثم تبدل الحساب قبل اكتماله (تسجيل، موقع): يُضم إلى مسودة من بدأه. */
+export async function addAttachment(scope: string | null, item: Attachment) {
+  if (!scope || scope === draftScope())
+    return setDraft((d) => ({ ...d, attachments: [...d.attachments, item] }))
+  const key = 'draft:' + scope
+  const saved = await idb.get<Draft>(key)
+  await idb.set(key, join(saved, { ...EMPTY_DRAFT, attachments: [item] }))
 }
 
 export function subscribeDraft(listener: (draft: Draft) => void) {
@@ -50,7 +68,7 @@ export function setDraftAfter(id: string | null) {
   // ما كُتب قبل أن يتبين أن الجلسة انتهت يلحق به.
   if (!id || owner !== null || !typedAsGuest || !cached) return
   void idb.set(keyFor(null), cached)
-  void idb.del('draft')
+  void idb.del(GUEST_DRAFT)
 }
 
 /** ما كتبه ضيف بعد انتهاء جلسة هذا الحساب، من كل فتح للصفحة. */
@@ -91,7 +109,7 @@ export async function setDraftOwner(next: string | null) {
       await idb.del(key)
     }
   }
-  if (previous === null && next && theirs && guestKey === 'draft') {
+  if (previous === null && next && theirs && guestKey === GUEST_DRAFT) {
     const guest = await idb.get<Draft>(guestKey)
     if (guest && filled(guest) && (!filled(saved) || typedAsGuest)) {
       saved = join(saved, guest)
