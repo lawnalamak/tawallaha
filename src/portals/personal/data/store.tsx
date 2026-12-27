@@ -110,7 +110,11 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   useEffect(() => {
     if (!('BroadcastChannel' in window)) return
     const channel = new BroadcastChannel('tawallaha-outbox')
-    channel.onmessage = () => void commit()
+    channel.onmessage = ({ data: said }) => {
+      void commit()
+      // رسالة أُرسلت من تبويب آخر خرجت من الصندوق: لقطتنا أقدم منها، فنحدّثها وإلا اختفت.
+      if (said === 'sent' && navigator.onLine) void reloadRef.current()
+    }
     peers.current = channel
     return () => {
       peers.current = null
@@ -177,6 +181,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           // وصلت مرفقاتها الخادم: لا تبقى منها نسخة خاصة على الجهاز.
           // المحاكي يعرض مرفقات المرسلة من نسختها المحلية.
           await commit(() => box.remove(item, gateway.mode !== 'server'))
+          peers.current?.postMessage('sent')
         } catch (error) {
           // انقطاع أو انتهاء جلسة أو تبدل حساب: تبقى في الانتظار. الفشل النهائي للرفض فقط.
           if (error instanceof GatewayError && error.kind !== 'rejected') {

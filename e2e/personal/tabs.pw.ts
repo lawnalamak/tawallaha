@@ -239,6 +239,26 @@ test.describe('تبويبان دون اتصال', () => {
     for (const tab of [page, second]) await expect(tab.locator('.message.mine')).toHaveCount(3)
   })
 
+  test('ما أرسله تبويب لا يختفي من الآخر بعد خروجه من الانتظار', async ({ page, context }) => {
+    await signIn(page, 'aa-cross@example.com')
+    // الأول لا يستطيع الإرسال، ولا يعيد التحميل دوريًا: ما يعرفه يأتيه من الثاني وحده.
+    await page.route('**/api/personal/commands', (route) => route.abort())
+    await page.goto(site + '/app/#/chat')
+    await write(page, 'يرسلها الثاني')
+    await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
+    await page.evaluate(() =>
+      Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }),
+    )
+
+    const second = await context.newPage()
+    await second.goto(site + '/app/#/chat')
+    await expect.poll(async () => (await owner(second)).texts).toEqual(['يرسلها الثاني'])
+    await expect.poll(() => waiting(second)).toEqual([])
+
+    await expect(page.getByText('محفوظة، تنتظر الاتصال')).toHaveCount(0)
+    await expect(page.locator('.message.mine p')).toHaveText(['يرسلها الثاني'])
+  })
+
   test('ما مسحه الخروج من تبويب لا يعيده تبويب آخر ولا يُرسل', async ({ page, context }) => {
     await signIn(page, 'aa-gone@example.com')
     // الإرسال وحده ينقطع، والباقي يعمل.
