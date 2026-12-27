@@ -59,6 +59,10 @@ node src/portals/partner/build-preview.mjs                             # ملف 
 
 طلبات تُربط بمعرّف الشريك عبر `shared/contracts/partner/switchboard.ts`، مغلقة حتى يوجد سنترال. التفاصيل وما على بانيه في `SERVER.md`.
 
+## TA-PARTNER-14
+
+باب `/verified-phone` صار يشترط إثباتًا لمرة واحدة من المتصفح الذي بدأ (`AUTH_CONTRACT.md`). ينتظر TA-18. التسجيل لا يعتد ببريد غير متحقق. اختبار السنترال الفعلي يحتاج `PARTNER_PBX_DIR`.
+
 ## التالي
 
 1. تركيب `server/partner` بمخزن وبريد حقيقيين، ثم إكمال المسارات الباقية.

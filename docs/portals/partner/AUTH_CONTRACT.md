@@ -1,7 +1,7 @@
 # عقد الدخول والتسجيل بالبريد برمز مؤقت (TA-PARTNER-02 و09)
 
 المخططات في `shared/contracts/partner/auth.ts`. المحاكي `data/simulator/auth.ts` و`gateway.ts` مرجع تنفيذي للقواعد.
-منفذ في `server/partner`، وغير مركب بعد (`SERVER.md`). `register` و`possibleDuplicate` يعتمدان على سجل الشركاء الأصلي (`registry.ts`)، وهو لا ينفذ العقد بعد: دونه `register` يرد 503 و`possibleDuplicate` يكون `false`.
+منفذ في `server/partner`، وغير مركب بعد (`SERVER.md`). `register` يعتمد على سجل الشركاء الأصلي (`registry.ts`، منفذ عند `fc8513c` وغير منشور): دونه يرد 503.
 
 ## المبدأ
 
@@ -10,31 +10,31 @@
 
 ## المسارات (POST، JSON)
 
-| المسار                               | الطلب                                                                          | الرد                                                                   |
-| ------------------------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `/partner/v1/auth/email/start`       | `{email}`                                                                      | `{challengeId, expiresAt, resendAt}`                                   |
-| `/partner/v1/auth/email/resend`      | `{challengeId}`                                                                | مثله                                                                   |
-| `/partner/v1/auth/email/verify`      | `{challengeId, code}`                                                          | `{outcome:"signed_in"}` أو `{outcome:"no_partner", possibleDuplicate}` |
-| `/partner/v1/auth/email/register`    | `{type, name, city, service, consent: true, challengeId}` مع `Idempotency-Key` | `session`                                                              |
-| `/partner/v1/auth/email/link`        | `{email}` (بجلسة)                                                              | `{challengeId, expiresAt, resendAt}`                                   |
-| `/partner/v1/auth/email/link/verify` | `{challengeId, code}` (بجلسة)                                                  | 204                                                                    |
+| المسار                               | الطلب                                                                          | الرد                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------- |
+| `/partner/v1/auth/email/start`       | `{email}`                                                                      | `{challengeId, expiresAt, resendAt}`                |
+| `/partner/v1/auth/email/resend`      | `{challengeId}`                                                                | مثله                                                |
+| `/partner/v1/auth/email/verify`      | `{challengeId, code}`                                                          | `{outcome:"signed_in"}` أو `{outcome:"no_partner"}` |
+| `/partner/v1/auth/email/register`    | `{type, name, city, service, consent: true, challengeId}` مع `Idempotency-Key` | `session`                                           |
+| `/partner/v1/auth/email/link`        | `{email}` (بجلسة)                                                              | `{challengeId, expiresAt, resendAt}`                |
+| `/partner/v1/auth/email/link/verify` | `{challengeId, code}` (بجلسة)                                                  | 204                                                 |
 
 و`GET /partner/v1/workspace` يضيف `loginEmail` (بريد الدخول المربوط للمستخدم نفسه أو `null`).
 
 ## الأخطاء `{ "error": "..." }`
 
-| الحالة | الرمز                                                     | المعنى                         |
-| ------ | --------------------------------------------------------- | ------------------------------ |
-| 422    | `wrong_code`                                              | رمز خاطئ                       |
-| 410    | `code_expired`                                            | انتهى الرمز، أو طلبه متصفح آخر |
-| 429    | `too_many_attempts`, `resend_wait`, `send_limit`          | حدود                           |
-| 429    | `rate_limited`                                            | حد المصدر في الساعة            |
-| 401    | `identity_expired`                                        | انتهى إثبات البريد قبل التسجيل |
-| 403    | `member_disabled`                                         | العضو موقوف                    |
-| 409    | `possible_duplicate`, `already_registered`, `email_taken` | منع التكرار                    |
-| 400    | `key_required`                                            | `register` دون مفتاح           |
-| 422    | `invalid`, `short_field`                                  | حقول التسجيل أو الموافقة       |
-| 503    | `unavailable`                                             | البريد أو السجل غير متاح       |
+| الحالة | الرمز                                            | المعنى                         |
+| ------ | ------------------------------------------------ | ------------------------------ |
+| 422    | `wrong_code`                                     | رمز خاطئ                       |
+| 410    | `code_expired`                                   | انتهى الرمز، أو طلبه متصفح آخر |
+| 429    | `too_many_attempts`, `resend_wait`, `send_limit` | حدود                           |
+| 429    | `rate_limited`                                   | حد المصدر في الساعة            |
+| 401    | `identity_expired`                               | انتهى إثبات البريد قبل التسجيل |
+| 403    | `member_disabled`                                | العضو موقوف                    |
+| 409    | `already_registered`, `email_taken`              | منع التكرار                    |
+| 400    | `key_required`                                   | `register` دون مفتاح           |
+| 422    | `invalid`, `short_field`                         | حقول التسجيل أو الموافقة       |
+| 503    | `unavailable`                                    | البريد أو السجل غير متاح       |
 
 على هذه المسارات وعلى `session`: أي 404 أو 405 أو 5xx أو رد غير مطابق للعقد تعرضه البوابة «الخدمة غير متوفرة» ولا تفتح جلسة.
 وبعد `signed_in` لا تدخل البوابة إلا إذا أعاد `GET session` جلسة.
@@ -54,8 +54,18 @@
 - `register` ينشئ الشريك في السجل أولًا. لا جلسة دون رد صحيح منه. إعادة الطلب نفسه بالمفتاح نفسه ترد الحساب نفسه؛ محتوى أو مفتاح آخر بعد النجاح 409.
 - `link/verify` يرد `email_taken` إذا كان البريد لشريك آخر في السجل.
 - جلسة جديدة (تدوير المعرف) عند كل دخول، وفحص `Origin` على كل POST.
-- **منع التكرار:** بريد دخول واحد لعضوية واحدة. إن كان البريد مكتوبًا للتواصل فقط في ملف شريك فلا يُربط تلقائيًا ولا يُنشأ شريك ثانٍ.
-- **المسار الحالي بالجوال** (`/partners/access`): بعد إثبات الرقم فقط، يرفض إنشاء حساب ببريد دخول مربوط بحساب آخر.
+- **منع التكرار:** بريد دخول **مثبت** واحد لعضوية واحدة. البريد المكتوب دون تحقق (للتواصل أو في حساب واتساب) لا يحجز شيئًا ولا يمنع التسجيل ولا يُربط به.
+- **المسار الحالي بالجوال** (`/partners/access`): لم يتغير.
+
+## تسليم إثبات الجوال (TA-PARTNER-14)
+
+| النداء                                                    | الإرسال                                                                           | الرد                                            |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `POST /partner/v1/phone/start` (من المتصفح)               | لا شيء                                                                            | `{state}` وكوكي `tw_partner_flow` لثلاثين دقيقة |
+| `POST https://portal.internal/verified-phone` (من المضيف) | `{phone, account?, proof:{id, state, expiresAt}}` مع ترويسة `Cookie` للمتصفح نفسه | `{cookie}`                                      |
+
+الرفض: `422 invalid`، `410 proof_expired` (انتهى أو عمره أكثر من ١٠ دقائق)، `403 other_browser`، `409 proof_used`، `404 no_partner`. الإثبات يفتح **جلسة واحدة** في المتصفح الذي بدأ؛ الرفض لا يستهلكه.
+
 - الشريك المسجل بالبريد بلا رقم: `contacts.whatsapp` و`employee.phone` فارغان، ولا تصله طلبات بعد. رقم واتساب لا يتغير بتعديل الملف بل بتحقق مستقل.
 
 ## غير موجود بعد
