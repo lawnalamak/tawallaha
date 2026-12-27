@@ -306,3 +306,31 @@ test('the language filter offers the five, finds every form of one, and shows ea
   await filter.selectOption('en')
   await expect(page.locator('.content .empty')).toBeVisible()
 })
+
+test('when the source is refused the owner reads why on every screen that shows its records, and no number', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await sources(page, { requests: 'moved', users: 'moved' })
+  await signIn(page, 'moved')
+  const stopped = page.getByTestId('stopped')
+  for (const path of ['', 'users', 'requests', 'urgent']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(stopped, path).toContainText('الاستيراد متوقف')
+    await expect(stopped, path).toContainText('بهوية غير هوية مصدر السجلات')
+    await expect(stopped, path).toContainText('لم يُمسح شيء')
+  }
+  await page.goto('/admin/#/users')
+  await expect(rows(page)).toHaveCount(3)
+  await expect(total(page)).toContainText('قراءة جزئية')
+  await page.setViewportSize({ width: 412, height: 915 })
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
+  expect(errors).toEqual([])
+})
+
+test('others see only that the reading is a part', async ({ page }) => {
+  await sources(page, { requests: 'moved', users: 'moved' })
+  await signIn(page, 'elsewhere')
+  await page.goto('/admin/#/requests')
+  await expect(page.getByTestId('partial')).toBeVisible()
+  await expect(page.getByTestId('stopped')).toHaveCount(0)
+})

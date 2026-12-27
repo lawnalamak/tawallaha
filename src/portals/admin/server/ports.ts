@@ -88,7 +88,7 @@ export interface SourceData<T> { rows: T[]; asOf: number; since: number; partial
  */
 export interface PagedSource<T> {
   page(ask: PageAsk): Promise<SourcePage<T>>
-  figures(windows: Windows): Promise<{ asOf: number; since: number; partial?: boolean; tally: unknown }>
+  figures(windows: Windows): Promise<{ asOf: number; since: number; partial?: boolean; stopped?: unknown; tally: unknown }>
 }
 export type RecordSource<T> = (() => Promise<SourceData<T>>) | PagedSource<T>
 

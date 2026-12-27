@@ -7,9 +7,13 @@
  * A record is read a page at a time (record-pages.ts); no reading loads them all.
  *
  * Unlike records.ts, which drops what it does not know, this refuses it: what is not accepted is never stored.
+ *
+ * It holds one source's records. The first batch pins that source's identity, and a batch from another is refused
+ * whole (409, so that its producer keeps it): another source names the same people and requests otherwise, so its
+ * records would be counted twice or written over these. Nothing held is removed.
  */
 import {
-  COVERAGE_LASTS_MS, MAX_EVENTS, REQUEST_STATUSES, type EventOutcome, type IndexResource,
+  COVERAGE_LASTS_MS, MAX_EVENTS, PRODUCER_SOURCE, REQUEST_STATUSES, type EventOutcome, type IndexResource, type Stopped,
 } from '../../../../shared/contracts/admin/index.js'
 import { figures, windowsAsked } from './record-figures.js'
 import { page, personChanged, question, reindex, type Stored, type Summary } from './record-pages.js'
@@ -65,7 +69,10 @@ const RESOURCES = {
   },
 } as const
 
-interface Coverage { version: number; complete: boolean; since: number }
+/** `received`: this index's own time of taking it, to tell a promise made after a refusal from one made before. */
+interface Coverage { version: number; complete: boolean; since: number; received: number }
+/** Whose records are held: the binding's declared identity, and the producer's own name for itself if it gives one. */
+interface Identity { door: string; producer?: string }
 type Change =
   | { type: 'upsert'; resource: IndexResource; version: number; row: Summary }
   | { type: 'delete'; resource: IndexResource; version: number; id: string }
@@ -105,14 +112,14 @@ function change(event: unknown, now: number): Change | undefined {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-async function apply(tx: IndexTx, next: Change): Promise<EventOutcome> {
+async function apply(tx: IndexTx, next: Change, now: number): Promise<EventOutcome> {
   if (next.type === 'coverage') {
     const key = `coverage/${next.resource}`
     const held = await tx.get<Coverage>(key)
-    const claim: Coverage = { version: next.version, complete: next.complete, since: next.since }
     if (held && next.version < held.version) return 'stale'
-    if (held && next.version === held.version) return same(held, claim) ? 'duplicate' : 'conflict'
-    await tx.put(key, claim)
+    // A promise repeated word for word is no new promise.
+    if (held && next.version === held.version) return held.complete === next.complete && held.since === next.since ? 'duplicate' : 'conflict'
+    await tx.put<Coverage>(key, { version: next.version, complete: next.complete, since: next.since, received: now })
     return 'applied'
   }
   const { resource } = next
@@ -169,23 +176,42 @@ async function json(request: Request): Promise<unknown> {
   }
 }
 
-/** The batch, or nothing when it cannot be read as one. */
-async function batch(request: Request): Promise<unknown[] | undefined> {
+/** The batch and the producer's name for itself, or nothing when it cannot be read as one. */
+async function batch(request: Request): Promise<{ events: unknown[]; source: unknown } | undefined> {
   const body = await json(request)
   const events = isObject(body) ? body.events : undefined
-  if (Array.isArray(events) && events.length && events.length <= MAX_EVENTS) return events
+  if (Array.isArray(events) && events.length && events.length <= MAX_EVENTS)
+    return { events, source: (body as Record<string, unknown>).source }
 }
 
-/** What is known of a resource's records as a whole, or nothing while no producer has spoken. */
-async function source(tx: IndexTx, resource: IndexResource, now: number) {
+/** Why this batch's source may not write here, or nothing. `pin` makes it the source from now on. */
+async function refusal(tx: IndexTx, door: string | null, source: unknown): Promise<Stopped['reason'] | undefined> {
+  if (!door) return 'undeclared'
+  if (source !== undefined && !(typeof source === 'string' && PRODUCER_SOURCE.test(source))) return 'other'
+  const producer = source as string | undefined
+  const held = await tx.get<Identity>('source/pinned')
+  if (held && (held.door !== door || (held.producer !== undefined && held.producer !== producer))) return 'other'
+}
+async function pin(tx: IndexTx, door: string, source: unknown) {
+  const producer = source as string | undefined
+  const held = await tx.get<Identity>('source/pinned')
+  if (!held || held.producer !== producer) await tx.put<Identity>('source/pinned', { door, ...(producer && { producer }) })
+}
+
+/** What is known of a resource's records as a whole, or nothing while no producer has spoken or been refused. */
+async function source(tx: IndexTx, resource: IndexResource, now: number): Promise<Whole | undefined> {
+  const refused = await tx.get<Stopped>('source/refused')
+  const stopped = refused && now - refused.at <= COVERAGE_LASTS_MS ? refused : undefined
   const heard = await tx.get<number>(`heard/${resource}`)
-  if (heard === undefined) return
+  // Refused and never fed: said as an empty part, so that the reason is seen.
+  if (heard === undefined) return stopped && { asOf: stopped.at, since: stopped.at, partial: true, stopped }
   const claim = await tx.get<Coverage>(`coverage/${resource}`)
-  const complete = claim?.complete === true && now - claim.version <= COVERAGE_LASTS_MS
-  return { asOf: heard, ...(complete ? { since: claim.since } : { since: heard, partial: true }) }
+  // A promise made before a refusal may be that of a source that has since moved: only a later one counts.
+  const complete = claim?.complete === true && now - claim.version <= COVERAGE_LASTS_MS && (!refused || claim.received > refused.at)
+  return { asOf: heard, ...(complete ? { since: claim.since } : { since: heard, partial: true }), ...(stopped && { stopped }) }
 }
 
-type Whole = { asOf: number; since: number; partial?: boolean }
+type Whole = { asOf: number; since: number; partial?: boolean; stopped?: Stopped }
 /** What answers the question, or nothing when it is not one of the contract's. */
 function list(resource: IndexResource, body: unknown) {
   const ask = question(body)
@@ -205,23 +231,30 @@ export function recordIndex(storage: IndexStorage, now: () => number = Date.now)
     async events(request: Request): Promise<Response> {
       if (request.method !== 'POST' || new URL(request.url).pathname !== '/v1/events') return reply(404, {})
       try {
-        const events = await batch(request)
-        if (!events) return reply(400, {})
-        const results = await storage.transaction(async (tx) => {
+        const sent = await batch(request)
+        if (!sent) return reply(400, {})
+        return await storage.transaction(async (tx) => {
+          const door = request.headers.get('x-admin-source')
+          const reason = await refusal(tx, door, sent.source)
+          if (reason) {
+            await tx.put<Stopped>('source/refused', { reason, at: now() })
+            return reply(409, { refused: reason })
+          }
           const outcomes: EventOutcome[] = []
-          for (const event of events) {
+          for (const event of sent.events) {
             const next = change(event, now())
             if (!next) {
               outcomes.push('rejected')
               continue
             }
-            outcomes.push(await apply(tx, next))
+            outcomes.push(await apply(tx, next, now()))
             const heard = `heard/${next.resource}`
             await tx.put(heard, Math.max(next.version, (await tx.get<number>(heard)) ?? 0))
           }
-          return outcomes
+          // A source is one that has given something: a batch of rubbish pins no one.
+          if (outcomes.some((outcome) => outcome !== 'rejected')) await pin(tx, door!, sent.source)
+          return reply(200, { results: outcomes })
         })
-        return reply(200, { results })
       } catch {
         return reply(503, {})
       }

@@ -35,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -66,7 +66,7 @@ const many: OverviewSources = {
 /** A source that can read only some of its records, as the partner directory does. */
 const partial: OverviewSources = { partners: async () => ({ ...(await good.partners!()), partial: true }) }
 /** The real summary index behind the real binding code: two lists that are read a page at a time. */
-async function summaryIndex(promised: boolean): Promise<OverviewSources> {
+async function summaryIndex(promised: boolean, moved = false): Promise<OverviewSources> {
   const index = recordIndex(memoryIndex().storage)
   const version = Date.now() - 60_000
   const at = (i: number) => version - 60_000 + i * 10
@@ -82,13 +82,16 @@ async function summaryIndex(promised: boolean): Promise<OverviewSources> {
     ...['bn-Latn', 'bn', 'ar-SA'].map((language, i) => ({ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(i)}`, createdAt: at(i), language } })),
     ...(promised ? ['requests', 'users'].map((resource) => ({ type: 'coverage', resource, version, complete: true, since: 0 })) : []),
   ]
-  const fed = await index.events(new Request('https://index/v1/events', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }),
+  const send = (door: string, batch: object[]) => index.events(new Request('https://index/v1/events', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-source': door }, body: JSON.stringify({ events: batch }),
   }))
-  if (!fed.ok) throw new Error('the fixture index refused its events')
+  if (!(await send('local', events)).ok) throw new Error('the fixture index refused its events')
+  // The same conversations from somewhere else, under other ids: what a source that has moved would send.
+  if (moved && (await send('elsewhere', [{ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(40)}` } }])).status !== 409)
+    throw new Error('the fixture index took another source')
   return bindingSources({ fetch: (request) => index.read(request) }, 'requests,users')
 }
-const indexed = { paged: await summaryIndex(true), unpromised: await summaryIndex(false) }
+const indexed = { paged: await summaryIndex(true), unpromised: await summaryIndex(false), moved: await summaryIndex(true, true) }
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
@@ -136,7 +139,7 @@ async function control(path: string, body: Record<string, string>) {
     sources = { ...good }
     for (const [name, mode] of Object.entries(body) as [keyof OverviewSources, string][]) {
       if (mode === 'absent') delete sources[name]
-      else if (mode === 'paged' || mode === 'unpromised') sources[name] = indexed[mode][name] as never
+      else if (mode === 'paged' || mode === 'unpromised' || mode === 'moved') sources[name] = indexed[mode][name] as never
       else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name] ?? broken)) as never
     }
   }

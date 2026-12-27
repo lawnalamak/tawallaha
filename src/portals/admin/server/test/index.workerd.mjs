@@ -89,7 +89,7 @@ async function deployment(persist, consoleName = 'admin') {
       {
         name: 'producer', modules: true, script: producerScript, compatibilityDate: '2025-12-01', outboundService: noNetwork,
         serviceBindings: {
-          EVENTS: { name: config.name, entrypoint: 'AdminEvents' },
+          EVENTS: { name: config.name, entrypoint: 'AdminEvents', props: { source: 'invented-producer' } },
           READ: { name: config.name, entrypoint: 'AdminRead' },
           PUBLIC: config.name,
         },

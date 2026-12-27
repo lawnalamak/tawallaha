@@ -3,6 +3,7 @@
  * The reply holds numbers, dates and known words only: no records, identifiers or free text.
  */
 import { ApiError } from './api.js'
+import type { Stopped } from './paging.js'
 import type { Permission } from './permissions.js'
 import { ATTENTION, REQUEST_STATUSES, TERMINAL, type RequestStatus } from './statuses.js'
 import type { PartnerRow, RequestRow, Unavailable, UserRow } from './records.js'
@@ -77,6 +78,8 @@ export interface Overview {
   links: Record<LinkTarget, LinkState>
   /** Age of the oldest source shown; `null` when none answered. */
   asOf: number | null
+  /** A source's events are being refused. Given to the owner alone. */
+  stopped?: Stopped
 }
 
 const startOfDay = (t: number, offset: number) => Math.floor((t + offset) / DAY) * DAY - offset

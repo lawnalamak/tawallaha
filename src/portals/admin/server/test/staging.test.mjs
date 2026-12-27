@@ -27,7 +27,7 @@ const agreed = () => structuredClone({
   source: {
     name: 'tawallaha-wa-stage', account_id, main: 'server/wa/stage.ts', compatibility_date: '2025-12-01', ...quiet,
     durable_objects: { bindings: [{ name: 'CHATS', class_name: 'PilotChat' }] },
-    services: [{ binding: 'ADMIN_EVENTS', service: 'tawallaha-admin-read', entrypoint: 'AdminEvents' }],
+    services: [{ binding: 'ADMIN_EVENTS', service: 'tawallaha-admin-read', entrypoint: 'AdminEvents', props: { source: 'wa-staging' } }],
     vars: { PILOT: 'on' },
   },
 })
@@ -111,6 +111,13 @@ test('a link to the wrong door is refused', () => {
   only(after((f) => (f.reader.name = 'tawallaha-reader')), 'reject', 'reader', 'name')
   only(after((f) => (f.reader.main = 'server/other.ts')), 'reject', 'reader', 'main')
   only(after((f) => (f.console.main = 'src/other.ts')), 'reject', 'console', 'main')
+})
+
+test('the source declares who it is on its binding, or the index takes nothing from it', () => {
+  for (const props of [undefined, {}])
+    only(after((f) => (f.source.services[0].props = props)), 'missing', 'source', 'props.source')
+  for (const source of ['Has Spaces', 966500000000, '-x', 'a'.repeat(65)])
+    only(after((f) => (f.source.services[0].props = { source })), 'reject', 'source', 'props.source')
 })
 
 test('the console asks only for what the event source feeds', () => {

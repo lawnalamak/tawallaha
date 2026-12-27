@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { compare, truth, walk } from './parity-rules.mjs'
-import { NEED, PARTNER, until, uses, whatsapp, whatsappScript } from './whatsapp-kit.mjs'
+import { door, NEED, PARTNER, until, uses, whatsapp, whatsappScript } from './whatsapp-kit.mjs'
 import { assertNothingShown, isolated, jsonc, noNetwork, signedIn, toolsIn } from './workerd-kit.mjs'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { tools: { type: 'string' } } })
@@ -45,7 +45,7 @@ async function run(events) {
       // This check's own hand on the events door, for the one promise below that the producer does not make.
       {
         name: 'promise', modules: true, compatibilityDate: reader.compatibility_date, outboundService: noNetwork,
-        serviceBindings: { EVENTS: { name: reader.name, entrypoint: 'AdminEvents' } },
+        serviceBindings: { EVENTS: door(reader.name) },
         script: 'export default { fetch: (request, env) => env.EVENTS.fetch(request) }',
       },
     ],

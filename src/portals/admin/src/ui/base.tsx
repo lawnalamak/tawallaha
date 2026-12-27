@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ApiError, STATUS_INFO, type ActionName, type ApiErrorCode, type RequestStatus, type MessageStatus, type Unavailable } from '../../../../../shared/contracts/admin/index.js'
+import { ApiError, STATUS_INFO, type ActionName, type ApiErrorCode, type RequestStatus, type MessageStatus, type Unavailable, type Stopped } from '../../../../../shared/contracts/admin/index.js'
 import { useI18n } from '../lib/i18n.js'
 import { useApp, type Loaded } from '../lib/store.js'
 
@@ -95,6 +95,21 @@ export function Partial({ of }: { of?: string }) {
     <p className="callout" data-testid="partial">
       {L('قراءة جزئية: المعروض ما أمكن المصدر قراءته فقط، وليس كل السجلات.', 'Partial reading: these are only the records the source could read, not all of them.')}
       {of && ` (${of})`}
+    </p>
+  )
+}
+
+/** The source's events are being refused. Only the owner is given this; it names no source and no record. */
+export function ImportStopped({ stopped }: { stopped: Stopped }) {
+  const { L, when } = useI18n()
+  return (
+    <p className="callout" role="status" data-testid="stopped">
+      <b>{L('الاستيراد متوقف.', 'Import is stopped.')}</b>{' '}
+      {stopped.reason === 'other'
+        ? L('وصلت أحداث من مصدر بهوية غير هوية مصدر السجلات المحفوظة.', 'Events arrived from a source with another identity than the one the records came from.')
+        : L('وصلت أحداث من ربط لا يعلن هوية مصدره.', 'Events arrived over a binding that declares no source identity.')}{' '}
+      {L('لم يُستورد منها شيء ولم يُمسح شيء.', 'Nothing of them was imported, and nothing was removed.')}{' '}
+      {L('آخر رفض', 'Last refused')}: {when(stopped.at)}
     </p>
   )
 }

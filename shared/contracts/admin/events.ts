@@ -32,6 +32,13 @@ export type IndexEvent =
 export type EventOutcome = 'applied' | 'duplicate' | 'stale' | 'gone' | 'conflict' | 'rejected'
 export interface EventsReply { results: EventOutcome[] }
 
+/**
+ * The index takes one source's events. The door's identity is `props.source` of the producer's service binding; a
+ * producer may also name itself in the body (`source`), with something that changes when its derived ids would.
+ */
+export const DOOR_SOURCE = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const PRODUCER_SOURCE = /^sr_[a-p]{24}$/
+
 export const MAX_EVENTS = 100
 /** How long a `complete` promise is believed. */
 export const COVERAGE_LASTS_MS = 60 * 60_000

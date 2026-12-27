@@ -7,7 +7,7 @@ import { useI18n } from '../lib/i18n.js'
 import { growth } from '../lib/metrics.js'
 import { href, useRoute } from '../lib/router.js'
 import { useApp, useLoad } from '../lib/store.js'
-import { Badge, Card, Gate } from '../ui/base.js'
+import { Badge, Card, Gate, ImportStopped } from '../ui/base.js'
 import { Bars, Columns } from '../ui/charts.js'
 
 import { OwnerHome } from './owner-home.js'
@@ -107,6 +107,7 @@ function OverviewDashboard() {
 
           return (
             <>
+              {o.stopped && <ImportStopped stopped={o.stopped} />}
               {o.down.length > 0 && (
                 <div className="callout" data-testid="sources">
                   {o.down.map(({ source, reason }) => <p key={source}>{names[source]}: {why[reason]}</p>)}

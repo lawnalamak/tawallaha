@@ -76,6 +76,7 @@ export const whatsappScript = (tools, checkout, { standIn = false } = {}) => too
         constructor(state, env) { super(state, env); this.probed = state.storage }
         async fetch(request) {
           if (new URL(request.url).hostname === 'probe') {
+            if (request.method === 'POST') for (const [k, v] of Object.entries(await request.json())) await this.probed.put(k, v)
             if (request.method === 'PUT') await this.probed.put('thread', await request.json())
             return Response.json(Object.fromEntries(await this.probed.list()))
           }
@@ -99,6 +100,17 @@ export const whatsappScript = (tools, checkout, { standIn = false } = {}) => too
           await registry(env, {op: 'join', candidate: {...partner, id: id.toString()}})
           return new Response()
         }
+        // Every stored key of a conversation written into this Worker's object for the same number: a move's copy.
+        if (url.pathname === '/__copy') {
+          const {number, entries} = await request.json()
+          await env.CHATS.get(room(number)).fetch('https://probe/', {method: 'POST', body: JSON.stringify(entries)})
+          return new Response()
+        }
+        // What the object that delivers to the console still holds.
+        if (url.pathname === '/__outbox') {
+          const id = env.CHATS.idFromName("admin-events/" + env.WABA_ID + "/" + env.PHONE_ID)
+          return env.CHATS.get(id).fetch('https://probe/')
+        }
         if (url.pathname === '/__thread') {
           const id = room(url.searchParams.get('number'))
           return Response.json({id: id.toString(), ...(await (await env.CHATS.get(id).fetch('https://probe/')).json())})
@@ -109,19 +121,24 @@ export const whatsappScript = (tools, checkout, { standIn = false } = {}) => too
   },
 })
 
+/** The events door of the reader named `name`, bound as the source `source` (SOURCE_BINDING.md). */
+export const door = (name, source = 'isolated-whatsapp') => ({ name, entrypoint: 'AdminEvents', props: { source } })
+
 /**
  * The Worker as Miniflare runs it, and the conversations with it. `events` names the reader whose events door the
  * Worker is given (or is a binding of its own), or nothing while it has no producer. `customers` are the numbers it
  * may answer.
  */
-export function whatsapp({ theirs, script, events, customers }) {
+export function whatsapp({ theirs, script, events, customers, name = theirs.name, idKey = randomBytes(32).toString('hex') }) {
   const settings = {
     ...theirs.vars, META_APP_SECRET: 'fixture-sign', WA_VERIFY_TOKEN: 'fixture-verify', WA_ACCESS_TOKEN: 'fixture-wa',
     OPENAI_API_KEY: 'fixture-openai', OPENAI_MODEL: 'test', GRAPH_VERSION: 'v24.0', PILOT: 'on',
     PILOT_SENDERS: [...customers, PARTNER.number].join(), REPLY_MODE: 'assistant', PARTNER_NETWORK: 'on',
     TASKS_ORIGIN: 'https://pilot.example', INTELLIGENCE: 'off', ENABLE_MEDIA: 'off',
+    // Theirs since TA-18, and off where unset: without it no invitation leaves. Here Meta is faked, so it is on.
+    PARTNER_WHATSAPP_OUTREACH: 'on',
     // Their producer stays off without a key to derive ids with. This one is made for the run and never written down.
-    ...(events && { ADMIN_ID_KEY: randomBytes(32).toString('hex') }),
+    ...(events && { ADMIN_ID_KEY: idKey }),
   }
   const sent = []
   /** The only two places the Worker speaks to, both answered here. */
@@ -139,20 +156,20 @@ export function whatsapp({ theirs, script, events, customers }) {
     return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] })
   }
   const definition = {
-    name: theirs.name, modules: true, script, compatibilityDate: theirs.compatibility_date, outboundService: outside,
+    name, modules: true, script, compatibilityDate: theirs.compatibility_date, outboundService: outside,
     durableObjects: { CHATS: { className: 'PilotChat', useSQLite: true } },
     // As the contract declares it, for their producer or for the stand-in.
-    serviceBindings: events ? { ADMIN_EVENTS: typeof events === 'string' ? { name: events, entrypoint: 'AdminEvents' } : events } : {},
+    serviceBindings: events ? { ADMIN_EVENTS: typeof events === 'string' ? door(events) : events } : {},
     bindings: settings,
   }
 
   function talk(mf) {
-    const worker = () => mf.getWorker(theirs.name)
+    const worker = () => mf.getWorker(name)
     const thread = async (number) => (await (await worker()).fetch('https://pilot.example/__thread?number=' + number)).json()
     let messages = 0
     /** A signed WhatsApp text, as Meta delivers it, and the wait for its answer. */
     const say = async (number, text) => {
-      const message = { from: number, id: 'in.' + ++messages, type: 'text', timestamp: String(Math.floor(Date.now() / 1000)), text: { body: text } }
+      const message = { from: number, id: `in.${name}.${++messages}`, type: 'text', timestamp: String(Math.floor(Date.now() / 1000)), text: { body: text } }
       const body = JSON.stringify({
         object: 'whatsapp_business_account',
         entry: [{ id: theirs.vars.WABA_ID, changes: [{ field: 'messages', value: { metadata: { phone_number_id: theirs.vars.PHONE_ID }, messages: [message] } }] }],
@@ -179,7 +196,10 @@ export function whatsapp({ theirs, script, events, customers }) {
       })
       assert.ok(reply.status < 300, 'their offer page refused the price: ' + reply.status)
     }
-    return { say, thread, join, offer }
+    const copy = async (number, entries) =>
+      assert.equal((await (await worker()).fetch('https://pilot.example/__copy', { method: 'POST', body: JSON.stringify({ number, entries }) })).status, 200)
+    const outbox = async () => (await (await worker()).fetch('https://pilot.example/__outbox')).json()
+    return { say, thread, join, offer, copy, outbox }
   }
   return { definition, talk, sent, idKey: settings.ADMIN_ID_KEY }
 }
@@ -192,3 +212,36 @@ export async function until(check, what) {
   }
   throw new Error('Timed out: ' + what)
 }
+
+/**
+ * Stands between a producer and the events door. `down`: nothing arrives. `lost`: it arrives and the answer does not,
+ * so the producer sends it again. It remembers every batch that reached the reader and what was answered.
+ */
+export const TAP = `
+import {WorkerEntrypoint} from 'cloudflare:workers'
+let mode = 'up', refused = 0
+const delivered = []
+const pass = async (env, body) => {
+  const reply = await env.READER.fetch(new Request('https://admin-events/v1/events', {method: 'POST', body}))
+  const text = await reply.text()
+  delivered.push({events: JSON.parse(body).events, status: reply.status, ...JSON.parse(text || '{}')})
+  return {status: reply.status, text}
+}
+export class Tap extends WorkerEntrypoint {
+  async fetch(request) {
+    const body = await request.text()
+    if (mode === 'down') { refused++; return new Response(null, {status: 503}) }
+    const {status, text} = await pass(this.env, body)
+    return mode === 'lost' ? new Response(null, {status: 503}) : new Response(text, {status, headers: {'content-type': 'application/json'}})
+  }
+}
+export default { async fetch(request, env) {
+  const url = new URL(request.url)
+  if (url.searchParams.has('mode')) mode = url.searchParams.get('mode')
+  if (url.pathname === '/send') {
+    const {status, text} = await pass(env, await request.text())
+    return new Response(text, {status})
+  }
+  return Response.json({refused, delivered})
+} }
+`

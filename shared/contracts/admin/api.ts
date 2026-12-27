@@ -1,3 +1,4 @@
+import type { Stopped } from './paging.js'
 import type { AiCall, Alert, AuditEntry, Budget, Cost, LoginEvent, Message, Partner, ServiceRequest, Session, Staff, StaffSession, SystemStatus, Ticket, User } from './types.js'
 import type { PartnerRow, RequestRow, RequestView, UserRow } from './records.js'
 import type { Permission, Role } from './permissions.js'
@@ -46,6 +47,8 @@ export interface Page<T> {
   fields?: string[]
   /** Requests only: records in each status, whatever is filtered or paged. */
   counts?: Record<string, number>
+  /** The source's events are being refused. Given to the owner alone. */
+  stopped?: Stopped
 }
 
 export const ACTIONS = {

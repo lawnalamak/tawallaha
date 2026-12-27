@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { compare, truth, walk } from './parity-rules.mjs'
-import { NEED, PARTNER, until, uses, whatsapp, whatsappScript } from './whatsapp-kit.mjs'
+import { door, NEED, PARTNER, TAP, until, uses, whatsapp, whatsappScript } from './whatsapp-kit.mjs'
 import { isolated, jsonc, noNetwork, numbers, signedIn, toolsIn } from './workerd-kit.mjs'
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { tools: { type: 'string' } } })
@@ -20,36 +20,6 @@ if (!(await uses(checkout + '/server'))) {
   console.log('BLOCKED NOT BUILT: no code of the checkout uses ADMIN_EVENTS, so it has no event producer')
   process.exit(2)
 }
-
-/**
- * Stands between the producer and the events door. `down`: nothing arrives. `lost`: it arrives and the answer does
- * not, so the producer sends it again. It remembers every batch that reached the reader and what was answered.
- */
-const TAP = `
-import {WorkerEntrypoint} from 'cloudflare:workers'
-let mode = 'up', refused = 0
-const delivered = []
-const pass = async (env, body) => {
-  const reply = await env.READER.fetch(new Request('https://admin-events/v1/events', {method: 'POST', body}))
-  const text = await reply.text()
-  delivered.push({events: JSON.parse(body).events, results: JSON.parse(text).results})
-  return text
-}
-export class Tap extends WorkerEntrypoint {
-  async fetch(request) {
-    const body = await request.text()
-    if (mode === 'down') { refused++; return new Response(null, {status: 503}) }
-    const text = await pass(this.env, body)
-    return mode === 'lost' ? new Response(null, {status: 503}) : new Response(text, {headers: {'content-type': 'application/json'}})
-  }
-}
-export default { async fetch(request, env) {
-  const url = new URL(request.url)
-  if (url.searchParams.has('mode')) mode = url.searchParams.get('mode')
-  if (url.pathname === '/send') return new Response(await pass(env, await request.text()))
-  return Response.json({refused, delivered})
-} }
-`
 
 const CUSTOMERS = Array.from({ length: 4 }, (_, i) => `96651111130${i}`)
 const [first, asking, during, lost] = CUSTOMERS
@@ -65,7 +35,7 @@ const mf = new tools.Miniflare({
     source.definition,
     {
       name: 'tap', modules: true, script: TAP, compatibilityDate: stand.reader.compatibility_date, outboundService: noNetwork,
-      serviceBindings: { READER: { name: stand.reader.name, entrypoint: 'AdminEvents' } },
+      serviceBindings: { READER: door(stand.reader.name) },
     },
   ],
 })

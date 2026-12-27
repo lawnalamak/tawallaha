@@ -14,10 +14,12 @@ export const letters = (n: number) => [...n.toString(16).padStart(24, '0')].map(
 export function setup() {
   const store = memoryIndex()
   let now = NOW
-  const index = recordIndex(store.storage, () => now)
+  let index = recordIndex(store.storage, () => now)
+  /** The identity the door is bound under; `undefined` is a binding that declares none. */
+  let door: string | undefined = 'test-source'
   const post = async (body: unknown, path = '/v1/events', method = 'POST') => {
     const response = await index.events(new Request(`https://index${path}`, {
-      method, headers: { 'content-type': 'application/json' },
+      method, headers: { 'content-type': 'application/json', ...(door && { 'x-admin-source': door }) },
       body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
     }))
     return { status: response.status, body: (await response.json()) as { results?: string[] } }
@@ -40,5 +42,10 @@ export function setup() {
   const read = (resource: string, ask: Partial<PageAsk> = {}) =>
     call(`${resource}/query`, { filters: {}, order: 'created', dir: 'desc', limit: 200, ...ask })
   const rows = async (resource: string, ask: Partial<PageAsk> = {}) => (await read(resource, ask)).body.rows as any[]
-  return { ...store, post, send, feed, call, read, rows, at: (time: number) => { now = time } }
+  return {
+    ...store, post, send, feed, call, read, rows, at: (time: number) => { now = time },
+    from: (identity: string | undefined) => { door = identity },
+    /** The same storage behind a new object, as after a restart. */
+    restart: () => { index = recordIndex(store.storage, () => now) },
+  }
 }

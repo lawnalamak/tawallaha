@@ -19,9 +19,15 @@ export interface PageAsk {
   cursor?: string
 }
 
+/** Why events are being refused: the binding declares no identity, or another than the records held came from. */
+export const STOP_REASONS = ['undeclared', 'other'] as const
+/** Said while refusals go on. It names no source and no record; `at` is the last refusal. */
+export interface Stopped { reason: (typeof STOP_REASONS)[number]; at: number }
+
 export interface SourcePage<T> {
   rows: T[]
   asOf: number; since: number; partial?: boolean
+  stopped?: Stopped
   /** Cursors for the neighbouring pages; absent where there is none. */
   next?: string; prev?: string
   /** Only when it is known without reading everything. */

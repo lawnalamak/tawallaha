@@ -268,7 +268,7 @@ async function walk(tx: IndexTx, resource: IndexResource, ask: PageAsk): Promise
 }
 
 export async function page(
-  tx: IndexTx, resource: IndexResource, ask: PageAsk, source: { asOf: number; since: number; partial?: boolean },
+  tx: IndexTx, resource: IndexResource, ask: PageAsk, source: Pick<SourcePage<Summary>, 'asOf' | 'since' | 'partial' | 'stopped'>,
 ): Promise<SourcePage<Summary>> {
   const tally = await tallyOf(tx, resource)
   const { rows, next, prev } = await walk(tx, resource, ask)

@@ -72,6 +72,14 @@ export function judge({ console: site, reader, source }, { account = STAGING_ACC
   for (const service of reader.services ?? []) reject('reader', `the service binding ${service.binding} is one the contract does not give`)
   door('console', site, 'ADMIN_SOURCE', 'AdminRead')
   door('source', source, 'ADMIN_EVENTS', 'AdminEvents')
+  // The index pins the first source it takes and refuses one with no identity (source-identity.test.ts).
+  const events = source.services?.find((s) => s.binding === 'ADMIN_EVENTS')
+  if (events) {
+    const name = events.props?.source
+    if (name === undefined) missing('source', 'props.source on the ADMIN_EVENTS binding: the index takes nothing from an unnamed source')
+    else if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(name))
+      reject('source', 'props.source is not a short name in small letters, digits and hyphens')
+  }
 
   if (source.vars?.ADMIN_ID_KEY !== undefined) reject('source', 'ADMIN_ID_KEY belongs in the secret store, not in a file')
   for (const key of Object.keys(site.vars ?? {}))

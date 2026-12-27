@@ -39,7 +39,7 @@ async function scenario(name, { bound, serves, fed = true, promised = Date.now()
       },
       {
         name: 'producer', modules: true, compatibilityDate: '2025-12-01', outboundService: noNetwork,
-        serviceBindings: { ADMIN_EVENTS: { name: config.name, entrypoint: 'AdminEvents' } },
+        serviceBindings: { ADMIN_EVENTS: { name: config.name, entrypoint: 'AdminEvents', props: { source: 'invented-producer' } } },
         script: `export default {fetch: (request, env) => env.ADMIN_EVENTS.fetch(request)}`,
       },
       {
@@ -141,7 +141,7 @@ await scenario('a producer gone silent: the records are listed as a part, and no
       },
       {
         name: 'producer', modules: true, compatibilityDate: '2025-12-01', outboundService: noNetwork,
-        serviceBindings: { ADMIN_EVENTS: { name: events_.name, entrypoint: 'AdminEvents' } },
+        serviceBindings: { ADMIN_EVENTS: { name: events_.name, entrypoint: 'AdminEvents', props: { source: 'invented-producer' } } },
         script: `export default {fetch: (request, env) => env.ADMIN_EVENTS.fetch(request)}`,
       },
     ],

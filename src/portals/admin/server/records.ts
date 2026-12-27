@@ -7,7 +7,7 @@
 import {
   ApiError, APPOINTMENT_STAGES, ATTENTION, CURSOR, MAX_PAGE, REQUEST_STATUSES,
   type Feature, type Page, type PageAsk, type PartnerRow, type Permission, type Query, type RequestExtras, type RequestRow, type RequestStatus,
-  type RequestView, type SourcePage, type Unavailable, type UserRow,
+  type RequestView, type SourcePage, type Unavailable, type UserRow, STOP_REASONS, type Stopped,
 } from '../../../../shared/contracts/admin/index.js'
 import { runQuery, statusCounts } from '../src/api/query.js'
 import { readQuery } from './lists.js'
@@ -135,6 +135,14 @@ export function isPartial(data: SourceData<unknown>) {
   return data.partial === true
 }
 
+/** A source's word that it is refusing events: one of the known reasons and a time, and nothing else of it. */
+export function stoppedBy(value: unknown): Stopped | undefined {
+  if (value === undefined) return
+  const { reason, at } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  if (!STOP_REASONS.includes(reason as Stopped['reason']) || !Number.isFinite(at)) bad()
+  return { reason: reason as Stopped['reason'], at: at as number }
+}
+
 /** `not_connected` without a source; `unavailable` when it fails, is late or sends something else than agreed. */
 async function read(options: AdminServerOptions, resource: RecordList, permissions: readonly Permission[]) {
   const source = options.sources?.[resource] as (() => Promise<SourceData<unknown>>) | undefined
@@ -227,7 +235,7 @@ async function readPage(options: AdminServerOptions, resource: PagedList, source
     ) bad()
     // Cursors and lookups are by derived id: a record under another id would be listed and never found again.
     if (!rows.every((row) => WHOLE_ID[resource].test((row as { id?: string } | null)?.id ?? ''))) bad()
-    return { rows: publishRows(resource, rows, permissions), asOf, since, partial: isPartial(data as SourceData<unknown>), next, prev, total, counts, fields, dated }
+    return { rows: publishRows(resource, rows, permissions), asOf, since, partial: isPartial(data as SourceData<unknown>), stopped: stoppedBy(data.stopped), next, prev, total, counts, fields, dated }
   } catch (error) {
     if (isNotConnected(error)) throw error
     options.onError?.(error)
@@ -247,7 +255,7 @@ async function listPage(
   for (const [key, value] of Object.entries(query.filters ?? {}))
     if (value && key !== 'id' && fields.length && !fields.includes(key)) throw new ApiError('not_provided')
   if (ask.timeField && !data.dated.includes(ask.timeField)) throw new ApiError('not_provided')
-  const { asOf, since, partial, next, prev, total, counts } = data
+  const { asOf, since, partial, stopped, next, prev, total, counts } = data
   return {
     rows: data.rows.map((row) => derive(resource, row as Record<string, unknown>)),
     page: 1, pageSize: ask.limit, asOf, since, fields, cursors: { next, prev }, sortable: [sortable],
@@ -255,6 +263,7 @@ async function listPage(
     ...(!partial && total !== undefined && { total }),
     ...(!partial && resource === 'requests' && counts && { counts }),
     ...(partial && { partial }),
+    ...(stopped && { stopped }),
   }
 }
 

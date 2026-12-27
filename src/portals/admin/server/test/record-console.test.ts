@@ -211,3 +211,34 @@ test('a paged source names records by derived ids only, so that whatever is list
     assert.deepEqual([reply.status, reply.body], [503, { error: 'unavailable' }], id)
   }
 })
+
+test('when the source is refused the owner is told why, and no one else, with no number and nothing lost', async () => {
+  const h = await setup()
+  h.index.from('another-account')
+  assert.equal((await h.index.post({ events: [request(900)] })).status, 409)
+  for (const resource of ['requests', 'users']) {
+    const owner = (await h.list(resource)).body
+    assert.deepEqual([owner.partial, owner.total, owner.counts, owner.stopped], [true, undefined, undefined, { reason: 'other', at: NOW }], resource)
+    assert.ok(owner.rows.length, 'what was imported is still listed')
+    assert.ok(!JSON.stringify(owner).includes('another-account') && !JSON.stringify(owner).includes(rq(900)))
+  }
+  const home = (await h.owner.get('/snapshot')).body
+  assert.deepEqual([home.stopped, home.figures.requests.state, home.asOf !== null], [{ reason: 'other', at: NOW }, 'partial', true])
+  for (const role of ['general_manager', 'support', 'viewer'] as const) {
+    const list = (await h.list('requests', {}, role)).body
+    assert.deepEqual([list.partial, list.stopped], [true, undefined], role)
+    assert.equal((await (await h.as(role)).get('/snapshot')).body.stopped, undefined, role)
+  }
+})
+
+test('a reason that is not one of the two is not passed on: the source is taken as faulty', async () => {
+  for (const stopped of [{ reason: 'because', at: NOW }, { reason: 'other' }, 'other']) {
+    const page = { rows: [], asOf: NOW, since: NOW, partial: true, fields: [], dated: [], stopped }
+    const h = await harness({ sources: { users: { page: async () => page as never, figures: async () => ({ asOf: NOW, since: NOW, partial: true, tally: {}, stopped }) as never } } })
+    h.clock.now = NOW
+    await h.addStaff('owner', 'owner')
+    const owner = await h.signIn('owner')
+    assert.equal((await owner.post('/list/users', {})).status, 503)
+    assert.equal((await owner.get('/snapshot')).body.figures.newUsers.state, 'failed')
+  }
+})

@@ -7,6 +7,7 @@
  * only takes a producer's events, and neither has an address.
  */
 import { WorkerEntrypoint } from 'cloudflare:workers'
+import { DOOR_SOURCE } from '../../../../shared/contracts/admin/index.js'
 import { directoryReader, type ReadDirectory } from './directory-read.js'
 import { recordIndex, type IndexStorage } from './record-index.js'
 
@@ -75,7 +76,12 @@ export class AdminRead extends WorkerEntrypoint<Env> {
 
 export class AdminEvents extends WorkerEntrypoint<Env> {
   async fetch(request: Request) {
-    return request.method === 'POST' && new URL(request.url).pathname === EVENTS ? indexed(this.env, request) : none()
+    if (request.method !== 'POST' || new URL(request.url).pathname !== EVENTS) return none()
+    // Who is sending is what their binding was deployed with, never what the request says of itself.
+    const headers = new Headers({ 'content-type': 'application/json' })
+    const source = (this.ctx.props as { source?: unknown } | undefined)?.source
+    if (typeof source === 'string' && DOOR_SOURCE.test(source)) headers.set('x-admin-source', source)
+    return indexed(this.env, new Request(request.url, { method: 'POST', headers, body: request.body }))
   }
 }
 

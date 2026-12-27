@@ -7,7 +7,7 @@ import {
   type Overview, type OverviewInput, type OverviewQuery, type OverviewSource, type Permission, type PeriodTally, type RequestTally, type UserTally,
 } from '../../../../shared/contracts/admin/index.js'
 import type { AdminServerOptions, OverviewSources, SourceData } from './ports.js'
-import { isPartial, publishRows, RECORD_LISTS, type RecordList } from './records.js'
+import { isPartial, publishRows, RECORD_LISTS, stoppedBy, type RecordList } from './records.js'
 import { isNotConnected, within } from './source.js'
 
 /** Absent is allowed, and reported by the figure that needed it. Present and of the wrong type is a failure. */
@@ -97,6 +97,7 @@ export async function overview(
   const at = now()
   const windows = overviewWindows(query, at, options.utcOffsetMinutes)
 
+  let stopped: Overview['stopped']
   async function read(name: OverviewSource, plan: Plan) {
     if (plan.needs && !permissions.includes(plan.needs)) return { state: 'forbidden' }
     const source = options.sources?.[plan.source]
@@ -106,6 +107,8 @@ export async function overview(
         const data = await within(() => source.figures(windows), options.sourceTimeoutMs)
         const { asOf, since, tally } = data ?? {}
         if (!Number.isFinite(asOf) || !Number.isFinite(since)) throw new Error(`malformed ${plan.source} source`)
+        const refusing = stoppedBy(data.stopped)
+        stopped ??= refusing
         return { state: 'ok', asOf, since, partial: isPartial(data as unknown as SourceData<unknown>), tally: TALLY[name as 'requests' | 'users'](tally) }
       }
       const data = await within(source as () => Promise<SourceData<unknown>>, options.sourceTimeoutMs)
@@ -119,5 +122,6 @@ export async function overview(
   }
 
   const entries = await Promise.all(OVERVIEW_SOURCES.map(async (name) => [name, await read(name, PLAN[name])] as const))
-  return buildOverview(Object.fromEntries(entries) as unknown as OverviewInput, query, at, links, options.utcOffsetMinutes)
+  const built = buildOverview(Object.fromEntries(entries) as unknown as OverviewInput, query, at, links, options.utcOffsetMinutes)
+  return { ...built, ...(stopped && { stopped }) }
 }

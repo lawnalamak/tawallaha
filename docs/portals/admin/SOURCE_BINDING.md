@@ -31,10 +31,11 @@ tawallaha-admin    ──ADMIN_SOURCE──▶ tawallaha-admin-read / AdminRead 
 | القارئ | `ADMIN_INDEX` وحده (`wrangler.admin-read.events.jsonc`) | تخزين فهرسه وقراءته | **لمس تخزين واتساب**؛ لا عنوان له ولا متغيرات ولا أسرار |
 | اللوحة | `services`: `ADMIN_SOURCE`، و`ADMIN_SOURCE_SERVES` | سؤال `AdminRead` | الكتابة في الفهرس |
 
-عامل واتساب (`wrangler.tawallaha.jsonc`)، سطر واحد:
+عامل واتساب (`wrangler.tawallaha.jsonc`)، سطر واحد. `props.source` **إلزامي** ولا يُنسخ كما هو إلى عامل آخر (`EVENTS.md`، «هوية المصدر»):
 
 ```jsonc
-"services": [{ "binding": "ADMIN_EVENTS", "service": "tawallaha-admin-read", "entrypoint": "AdminEvents" }]
+"services": [{ "binding": "ADMIN_EVENTS", "service": "tawallaha-admin-read", "entrypoint": "AdminEvents",
+               "props": { "source": "tawallaha-wa" } }]
 ```
 
 اللوحة (`wrangler.admin.routes.jsonc` على فرع النشر):
@@ -145,3 +146,11 @@ node src/portals/admin/server/test/recovery.workerd.mjs "$wa"
 `$wa` كما في «الفحص» أعلاه. **اللغات:** قائمة تطبيق الأفراد تطابق قائمة اللوحة رمزًا واسمًا، وتحية بكل لغة عبر واتساب الحقيقي تصل بمنتجه وتجدها تصفية اللوحة. **الاستعادة:** يُقطع مدخل الأحداث ثم يعود، ويضيع الرد فيعيد المنتج الإرسال، ثم تُعاد كل الدفعات معكوسة: كل سجل مرة، ولا عدد دون وعد.
 
 حدّ: لو أرسل منتج لاحق وعد اكتمال ثم انقطع، تبقى أعداده ظاهرة حتى ساعة (`COVERAGE_LASTS_MS`) وقد تكون متأخرة. المنتج الحالي لا يرسل وعدًا.
+
+## انتقال المصدر بين حسابين (TA-ADMIN-20)
+
+```sh
+node src/portals/admin/server/test/transfer.workerd.mjs "$wa"
+```
+
+عامل واتساب الحقيقي مرتين، لكل منهما تخزينه، بالمفتاح نفسه، وتُنسخ المحادثات من الأول إلى الثاني مع تحويل معرّفاتها. يُرفض الثاني: لا ازدواج ولا كتابة فوق سجل ولا عدد، ويرى المالك السبب، ويبقى ما رُفض عند منتجه.

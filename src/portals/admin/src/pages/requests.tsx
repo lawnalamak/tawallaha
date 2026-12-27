@@ -4,7 +4,7 @@ import { useI18n } from '../lib/i18n.js'
 import { categoryOptions, cityOptions, statusOptions } from '../lib/options.js'
 import { href, useRoute } from '../lib/router.js'
 import { useApp, useLoad } from '../lib/store.js'
-import { ActionButton, Badge, Card, Facts, Gate, Missing, NothingRead, Partial, StatusBadge, useMessageNames } from '../ui/base.js'
+import { ActionButton, Badge, Card, Facts, Gate, Missing, ImportStopped, NothingRead, Partial, StatusBadge, useMessageNames } from '../ui/base.js'
 import { ListView, type Column } from '../ui/list.js'
 
 export function PriorityBadge({ value }: { value?: Priority }) {
@@ -68,12 +68,13 @@ export function Urgent() {
   const { params } = useRoute()
   const state = useLoad(async () => {
     const pages = await api.list('requests', { filters: { status: ATTENTION.join(','), priority: params.priority ?? '' }, pageSize: 200, sort: 'attentionSince', dir: 'asc' })
-    return { rows: urgentOrder(pages.rows), total: pages.total, more: !!pages.cursors?.next, fields: pages.fields, partial: pages.partial }
+    return { rows: urgentOrder(pages.rows), total: pages.total, more: !!pages.cursors?.next, fields: pages.fields, partial: pages.partial, stopped: pages.stopped }
   }, [api, params.priority], 10_000)
   return (
     <Gate state={state}>
-      {({ rows, total, more, fields, partial }) => (
+      {({ rows, total, more, fields, partial, stopped }) => (
         <>
+          {stopped && <ImportStopped stopped={stopped} />}
           {partial && <Partial />}
           <p className="muted" data-testid="total">
             {num(total ?? rows.length)} {partial

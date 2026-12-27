@@ -3,7 +3,7 @@ import type { Query, Resource, Resources } from '../../../../../shared/contracts
 import { useI18n } from '../lib/i18n.js'
 import { href, useRoute } from '../lib/router.js'
 import { prefs, useApp, useLoad } from '../lib/store.js'
-import { Gate, NothingRead, Off, Partial } from './base.js'
+import { Gate, ImportStopped, NothingRead, Off, Partial } from './base.js'
 
 export interface Column<T> { key: string; title: string; render: (row: T) => ReactNode; sortable?: boolean }
 export interface Filter { key: string; label: string; options: [string, string][] }
@@ -107,6 +107,7 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
           {L('الفترة', 'Period')}: {when(Number(params.from))} — {when(Number(params.to))}
         </p>
       )}
+      {state.data?.stopped && <ImportStopped stopped={state.data.stopped} />}
       {state.data?.partial && <Partial />}
       {!!since && !state.data?.partial && (query.from === undefined || query.from < since) && (
         <p className="muted small" data-testid="covered-since">
