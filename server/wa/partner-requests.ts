@@ -6,6 +6,7 @@ import { CURRENCIES } from '../../shared/contracts/partner/common.js'
 import type { WaApply, WaRefusal, WaRequest } from '../../shared/contracts/partner/whatsapp.js'
 import type { Invitation, Profile } from './network.js'
 import { networkOn } from './network.js'
+import { phoneRoute } from './partner-phone.js'
 import { registryRoute } from './partner-registry.js'
 import { bidResponse } from './provider-bids.js'
 import type { Collection } from './tasks.js'
@@ -196,6 +197,10 @@ async function handle(req: Request, env: Environment) {
     'find' | 'register' | undefined
   if (req.method === 'POST' && registry)
     return networkOn(env) ? registryRoute(registry, await readBody(req), env) : unknown()
+  const phone = new URL(req.url).pathname.match(/^\/v1\/partner\/phone\/(start|claim)$/)?.[1] as
+    'start' | 'claim' | undefined
+  if (req.method === 'POST' && phone)
+    return networkOn(env) ? phoneRoute(phone, await readBody(req), env) : unknown()
   const route = new URL(req.url).pathname.match(/^\/v1\/(list|get|apply)$/)?.[1] as
     keyof typeof inputs | undefined
   if (req.method !== 'POST' || !route) return refuse('not_found')

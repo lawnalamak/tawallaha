@@ -87,7 +87,13 @@ export type Decision = {
   text: string
   signal?: { inv: Invitation; code: string; message: string; close?: boolean }
 }
-export function customerStep(c: Collection, text: string, now: number): Decision | undefined {
+export function customerStep(
+  c: Collection,
+  text: string,
+  now: number,
+  /** False while providers may not be messaged: nothing is selected or sent for their approval. */
+  outreach = true,
+): Decision | undefined {
   const raw = digits(text)
     .trim()
     .replace(/[.!]+$/u, '')
@@ -99,6 +105,11 @@ export function customerStep(c: Collection, text: string, now: number): Decision
   if (id && (!a || a.stage === 'review')) {
     const o = c.offers[id - 1]
     if (!o || o.withdrawn) return say('العرض غير متاح. اكتب «عروضي».', 'Unavailable. Type “My quotes”.')
+    if (!outreach)
+      return say(
+        'هذا العرض للمقارنة فقط. تنسيق الموعد عبر واتساب متوقف حاليًا.',
+        'Comparison only. Appointment coordination over WhatsApp is off.',
+      )
     if (!o.coordinate || !o.contact || !c.invites?.some((i) => i.id === o.nonce))
       return say(
         'هذا العرض للمقارنة فقط. المزوّد ما فعّل تنسيق الموعد عبر تولاها.',
@@ -129,6 +140,13 @@ export function customerStep(c: Collection, text: string, now: number): Decision
     return say('تراجعت عن الاختيار. ما أرسلت للمزوّد.', 'Selection cleared. Nothing sent.')
   }
   if (approve && a.stage === 'review') {
+    if (!outreach) {
+      delete c.appointment
+      return say(
+        'ما أرسلت للمزوّد، تنسيق الموعد عبر واتساب متوقف حاليًا.',
+        'Nothing sent. Appointment coordination over WhatsApp is off.',
+      )
+    }
     if (
       (a.next ?? 0) <= now ||
       c.expires <= now + minute ||

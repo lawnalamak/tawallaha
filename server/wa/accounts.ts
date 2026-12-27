@@ -1,11 +1,25 @@
 import { chatLink } from './market.js'
 import { digits, minute } from './tasks.js'
-import { token, validPartner, type Partner } from './network.js'
+import { outreachNote, token, validPartner, type Partner } from './network.js'
 import type { Environment } from './worker.js'
 
 export type Details = Pick<Partner, 'name' | 'service' | 'city'>
 export type Account = Details & { email: string; expires: number }
-export type Entry = { email: string; details?: Details; chat: string; expires: number }
+/** A sign-in waiting for its WhatsApp message: from the web form, or from the portal's browser. */
+export type Entry = { chat: string; expires: number } & (
+  { email: string; details?: Details; portal?: undefined } | { portal: string }
+)
+/** A verified phone, waiting to be claimed once by the browser that asked. */
+export type Proof = {
+  state: string
+  phone: string
+  account?: Details & { receiving: boolean; consentedAt: string | null }
+  expires: number
+}
+const sha256 = async (v: string) =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
 export const retention = 90 * 24 * 60 * minute
 export const accessCommand = /^(?:دخول|تسجيل) شريك ([a-f0-9]{32})$/iu
 export const privateCommand = /(?:دخول|تسجيل) شريك\s+[a-f0-9]{12}/iu
@@ -21,15 +35,22 @@ type EntryPort = {
   setAlarm(t: number): Promise<void>
   deleteAll(): Promise<void>
 }
-type Operation = { create: Entry; ip: string } | { take: string; chat: string }
+type Operation =
+  | { create: Entry; ip: string }
+  | { take: string; chat: string }
+  | { prove: string; proof: Proof }
+  | { redeem: string; state: string }
 // Staging contains no account records. Delete the code before returning its contents.
 export async function accessBook(db: EntryPort, op?: Operation) {
   const now = Date.now()
   const state = (await db.get<{
     entries: Record<string, Entry>
     limits: Record<string, { until: number; count: number }>
+    proofs?: Record<string, Proof>
   }>('access')) ?? { entries: {}, limits: {} }
   const { entries, limits } = state
+  const proofs = (state.proofs ??= {})
+  for (const [k, p] of Object.entries(proofs)) if (p.expires <= now) delete proofs[k]
   for (const [k, e] of Object.entries(entries)) if (e.expires <= now) delete entries[k]
   for (const [k, l] of Object.entries(limits)) if (l.until <= now) delete limits[k]
   let result: unknown = null
@@ -48,14 +69,49 @@ export async function accessBook(db: EntryPort, op?: Operation) {
     if (!e || e.chat !== op.chat) return Response.json(null)
     result = e
     delete entries[op.take]
+  } else if (op && 'prove' in op) {
+    if (Object.keys(proofs).length >= 250) return new Response(null, { status: 429 })
+    proofs[op.prove] = op.proof
+  } else if (op && 'redeem' in op) {
+    const p = proofs[op.redeem]
+    if (!p) return Response.json(null)
+    // Another browser's attempt leaves the proof for the one it belongs to.
+    if (p.state !== op.state) return Response.json({ error: 'other_browser' })
+    // The shape the portal's verified-phone door takes.
+    result = {
+      phone: p.phone,
+      account: p.account,
+      proof: { id: op.redeem, state: p.state, expiresAt: p.expires },
+    }
+    delete proofs[op.redeem]
   }
   const times = [
     ...Object.values(entries).map((v) => v.expires),
     ...Object.values(limits).map((v) => v.until),
+    ...Object.values(proofs).map((v) => v.expires),
   ]
   if (times.length) await Promise.all([db.put('access', state), db.setAlarm(Math.min(...times))])
   else await db.deleteAll()
   return Response.json(result)
+}
+/** Keeps a sign-in until its message arrives; nothing when this source has tried too often. */
+export async function stage(env: Environment, entry: Entry, ip: string) {
+  const res = await exchange(env, { create: entry, ip })
+  return res.ok ? ((await res.json()) as string) : undefined
+}
+/** Returns the secret for the link; only its digest is kept. */
+export async function prove(env: Environment, proof: Proof) {
+  const secret = token() + token()
+  const res = await exchange(env, { prove: await sha256(secret), proof })
+  return res.ok ? secret : undefined
+}
+export async function redeem(env: Environment, secret: string, state: string) {
+  const res = await exchange(env, { redeem: await sha256(secret), state })
+  if (!res.ok) throw Error('No access')
+  return (await res.json()) as
+    | (Pick<Proof, 'phone' | 'account'> & { proof: { id: string; state: string; expiresAt: number } })
+    | { error: 'other_browser' }
+    | null
 }
 export async function claim(env: Environment, id: string, chat: string) {
   const res = await exchange(env, { take: id, chat })
@@ -112,18 +168,14 @@ export async function start(env: Environment, form: URLSearchParams, origin: str
         back,
     )
   const chat = String(env.CHATS.idFromName(env.WABA_ID + '/' + env.PHONE_ID + '/' + phone))
-  const res = await exchange(env, {
-    create: { email, details: data, chat, expires: Date.now() + 10 * minute },
-    ip,
-  })
-  if (!res.ok) return view(429, '<h1>حاول بعد دقائق</h1><p>بلغنا حد محاولات التحقق المؤقتة.</p>' + back)
-  const code = (await res.json()) as string
+  const code = await stage(env, { email, details: data, chat, expires: Date.now() + 10 * minute }, ip)
+  if (!code) return view(429, '<h1>حاول بعد دقائق</h1><p>بلغنا حد محاولات التحقق المؤقتة.</p>' + back)
   return view(
     200,
     `<h1>أكّد رقم واتساب النشاط</h1><p>افتح واتساب من الرقم المنتهي بـ <bdi>${phone.slice(-4)}</bdi> وأرسل الرسالة الجاهزة كما هي. راح يوصلك رابط خاص لإكمال ${data ? 'التسجيل' : 'الدخول'} في المحادثة نفسها.</p><a class="cta" rel="noreferrer" href="${chatLink((data ? 'تسجيل' : 'دخول') + ' شريك ' + code)}">متابعة في واتساب</a><small>الرمز صالح ١٠ دقائق لمرة واحدة. لا ترسله إذا ما بدأت العملية بنفسك. ما تم تفعيل استقبال الطلبات بعد.</small><p>${back}</p>`,
   )
 }
-export function dashboard(data: Details, active: boolean, saved: boolean) {
+export function dashboard(data: Details, active: boolean, saved: boolean, outreach = true) {
   const field = (k: keyof Details, label: string) =>
     '<label>' +
     label +
@@ -134,7 +186,7 @@ export function dashboard(data: Details, active: boolean, saved: boolean) {
     '" required></label>'
   return view(
     200,
-    `<h1>${saved ? 'حساب الشريك' : 'راجع بيانات نشاطك'}</h1><p>${active ? 'استقبال الطلبات مفعّل حاليًا.' : 'استقبال الطلبات متوقف حاليًا.'} يظهر للعميل اسم النشاط والخدمة والمدينة فقط.</p>
+    `<h1>${saved ? 'حساب الشريك' : 'راجع بيانات نشاطك'}</h1><p>${active ? 'استقبال الطلبات مفعّل حاليًا.' : 'استقبال الطلبات متوقف حاليًا.'} يظهر للعميل اسم النشاط والخدمة والمدينة فقط.</p>${outreach ? '' : outreachNote}
  <form method="post">${field('name', 'اسم النشاط')}${field('city', 'المدينة')}${field('service', 'الخدمة')}
  <label><input type="checkbox" name="agree" required value="yes"> أوافق على عرض البيانات واستقبال حتى ٥ دعوات على واتساب خلال ٦ ساعات ورسالة تفاوض لكل دعوة. أقدر أوقفها متى ما حبيت.</label>
  <label><input type="checkbox" name="contact" value="yes"> أتيح خيار مشاركة رقم النشاط إذا وافقت مرة ثانية في العرض.</label>

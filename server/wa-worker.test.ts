@@ -427,7 +427,11 @@ test('stop immediately closes links and clears alerts without resetting another 
 })
 
 test('opted in provider and requester use separate threads, bid, negotiate once, then revoke', async (t) => {
-  const { sent, post, mf, receipt } = await harness(t, { ...liveTasks, PARTNER_NETWORK: 'on' })
+  const { sent, post, mf, receipt } = await harness(t, {
+    ...liveTasks,
+    PARTNER_NETWORK: 'on',
+    PARTNER_WHATSAPP_OUTREACH: 'on',
+  })
   let seq = 0
   const say = async (text: string, from = first, n = 1) => {
     const before = sent.length
@@ -516,7 +520,11 @@ test('opted in provider and requester use separate threads, bid, negotiate once,
 })
 
 test('weekly calendar bytes are available only to the private link and revoked on clear', async (t) => {
-  const { post, sent, mf } = await harness(t, { ...liveTasks, PARTNER_NETWORK: 'on' })
+  const { post, sent, mf } = await harness(t, {
+    ...liveTasks,
+    PARTNER_NETWORK: 'on',
+    PARTNER_WHATSAPP_OUTREACH: 'on',
+  })
   await post([msg(first, 'cal1', 'ذكرني كل يوم الساعة ٩ الصبح أتصل بالمحل')])
   await waitForCount(sent, 1)
   const link = sent[0].text.body.match(/https:\/\/[^\s]+/)![0]
@@ -529,7 +537,11 @@ test('weekly calendar bytes are available only to the private link and revoked o
 })
 
 test('signed WhatsApp flow from a provider opt-in through selection, confirmation and completion', async (t) => {
-  const { sent, post, mf, prompts } = await harness(t, { ...liveTasks, PARTNER_NETWORK: 'on' })
+  const { sent, post, mf, prompts } = await harness(t, {
+    ...liveTasks,
+    PARTNER_NETWORK: 'on',
+    PARTNER_WHATSAPP_OUTREACH: 'on',
+  })
   let seq = 0
   async function say(from: string, text: string, count = 1) {
     const before = sent.length
@@ -610,6 +622,7 @@ test('a decline automatically proposes a new local provider, requires fresh cons
     ...liveTasks,
     PILOT_SENDERS: [first, second, third].join(','),
     PARTNER_NETWORK: 'on',
+    PARTNER_WHATSAPP_OUTREACH: 'on',
   })
   let seq = 0
   async function say(from: string, text: string, count = 1) {
@@ -669,7 +682,11 @@ test('a decline automatically proposes a new local provider, requires fresh cons
 })
 
 test('guest starts in WhatsApp, quotes without joining and shares no number by default', async (t) => {
-  const { sent, post, mf, prompts } = await harness(t, { ...liveTasks, PARTNER_NETWORK: 'on' })
+  const { sent, post, mf, prompts } = await harness(t, {
+    ...liveTasks,
+    PARTNER_NETWORK: 'on',
+    PARTNER_WHATSAPP_OUTREACH: 'on',
+  })
   let seq = 0
   async function say(text: string, from = first) {
     const n = sent.length
@@ -708,7 +725,11 @@ test('guest starts in WhatsApp, quotes without joining and shares no number by d
   assert.equal(prompts.length, 0)
 })
 test('registered shop can reply available and submit a scoped price from chat', async (t) => {
-  const { sent, post, mf, prompts } = await harness(t, { ...liveTasks, PARTNER_NETWORK: 'on' })
+  const { sent, post, mf, prompts } = await harness(t, {
+    ...liveTasks,
+    PARTNER_NETWORK: 'on',
+    PARTNER_WHATSAPP_OUTREACH: 'on',
+  })
   let seq = 0
   async function say(text: string, from = first, count = 1) {
     const n = sent.length
@@ -754,6 +775,7 @@ test(
       {
         ...liveTasks,
         PARTNER_NETWORK: 'on',
+        PARTNER_WHATSAPP_OUTREACH: 'on',
         VOICE_MODE: 'pilot',
         VOICE_RECIPIENTS: second,
         VAPI_PRIVATE_KEY: 'fixture',
@@ -825,7 +847,11 @@ test(
 )
 
 test('partner portal verifies the sending chat, preserves profile across pauses and supports deletion', async (t) => {
-  const { sent, post, mf, prompts } = await harness(t, { ...liveTasks, PARTNER_NETWORK: 'on' })
+  const { sent, post, mf, prompts } = await harness(t, {
+    ...liveTasks,
+    PARTNER_NETWORK: 'on',
+    PARTNER_WHATSAPP_OUTREACH: 'on',
+  })
   let seq = 0
   async function say(text: string, from = second) {
     const n = sent.length

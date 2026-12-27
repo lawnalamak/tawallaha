@@ -87,6 +87,7 @@ export interface Environment extends voice.VoiceConfig {
   ENABLE_SEARCH?: string
   TASKS_ORIGIN?: string
   PARTNER_NETWORK?: string
+  PARTNER_WHATSAPP_OUTREACH?: string
   PARTNER_REGISTRATION?: string
   INTELLIGENCE?: string
 }
@@ -353,6 +354,7 @@ export class PilotChat {
     return Response.json({ result, request: portal.roomRequest(c, invite, ask) })
   }
   private async coordinate(req: Request) {
+    if (!net.outreachOn(this.env)) return response(403)
     const signal = (await req.json()) as Signal
     const s = await this.db.get<Thread>(key)
     const p = s?.profile
@@ -401,6 +403,7 @@ export class PilotChat {
     const p = s.profile?.active
     const invalid = 'الرمز غير صالح أو تغيّرت حالة الطلب. راجع آخر تحديث.'
     if (!i?.owner || !p || p.expires <= Date.now()) return invalid
+    if (!net.outreachOn(this.env)) return 'التنسيق عبر واتساب متوقف حاليًا. ما سجّلت ردك.'
     try {
       const room = this.env.CHATS.get(this.env.CHATS.idFromString(i.owner))
       const data: Reply = {
@@ -427,6 +430,35 @@ export class PilotChat {
     }
     return value
   }
+  /** The portal's browser proved nothing yet; this link does, when opened in that same browser. */
+  private async phoneProof(
+    state: string,
+    phone: string,
+    saved: accounts.Account | undefined,
+    s: Thread,
+    now: number,
+  ) {
+    const secret = await accounts.prove(this.env, {
+      state,
+      phone,
+      account: saved && {
+        name: saved.name,
+        city: saved.city,
+        service: saved.service,
+        receiving: net.outreachOn(this.env) && !!s.profile?.active && s.profile.active.expires > now,
+        // Our record does not say when consent was given.
+        consentedAt: null,
+      },
+      expires: now + 5 * minute,
+    })
+    if (!secret) return 'تعذّر الدخول الآن. حاول بعد دقائق من صفحة الشركاء.'
+    return (
+      'تأكدنا من رقمك. افتح الرابط من نفس المتصفح اللي بدأت منه، وهو صالح ٥ دقائق لمرة واحدة. لا ترسله لأحد، وإذا ما بدأت الدخول بنفسك تجاهل الرسالة.\n' +
+      accounts.entryOrigins[0] +
+      '/partner/v1/phone/return?proof=' +
+      secret
+    )
+  }
   private async openAccount(item: Incoming, text: string) {
     const code = text.match(accounts.accessCommand)?.[1]
     const denied =
@@ -435,10 +467,12 @@ export class PilotChat {
     const entry = await accounts.claim(this.env, code.toLowerCase(), this.id)
     if (!entry || entry.expires <= Date.now()) return denied
     const saved = await this.account()
-    if (saved && entry.details) return 'رقم واتساب هذا مرتبط بحساب شريك. اختر «دخول الشركاء» من الموقع.'
-    if (!entry.details && saved?.email !== entry.email) return denied
-    const data = entry.details ?? saved
-    if (!data) return denied
+    const form = entry.portal === undefined ? entry : undefined
+    if (form) {
+      if (saved && form.details) return 'رقم واتساب هذا مرتبط بحساب شريك. اختر «دخول الشركاء» من الموقع.'
+      if (!form.details && saved?.email !== form.email) return denied
+    }
+    const data = form?.details ?? saved
     const s = await this.db.get<Thread>(key)
     if (
       !s ||
@@ -447,10 +481,12 @@ export class PilotChat {
     )
       return denied
     const now = Date.now()
+    if (entry.portal !== undefined) return this.phoneProof(entry.portal, item.from, saved, s, now)
+    if (!form || !data) return denied
     net.profileLink(s, item.from, this.env.TASKS_ORIGIN + '/partner/' + this.id, now)
     if (!s.profile) return denied
     const { name, city, service } = data
-    s.profile.accountAccess = { email: entry.email, details: { name, city, service }, saved: !!saved }
+    s.profile.accountAccess = { email: form.email, details: { name, city, service }, saved: !!saved }
     await this.save(s)
     return (
       (saved ? 'أهلًا بك في حساب الشريك.' : 'راجع بياناتك وأكّد التسجيل.') +
@@ -490,6 +526,8 @@ export class PilotChat {
         }
         return response(p.invitations.length < 5 ? 204 : 409)
       }
+      // Every invitation and follow-up is sent from here, so the switch is enforced here too.
+      if (!net.outreachOn(this.env)) return response(403)
       if (!net.reserveInvite(s, payload, now)) return response(409)
       await this.save(s)
       return response(
@@ -515,8 +553,13 @@ export class PilotChat {
       const access = p.accountAccess
       if (!form)
         return access
-          ? accounts.dashboard(access.details, !!p.active && p.active.expires > now, access.saved)
-          : net.profilePage(200)
+          ? accounts.dashboard(
+              access.details,
+              !!p.active && p.active.expires > now,
+              access.saved,
+              net.outreachOn(this.env),
+            )
+          : net.profilePage(200, net.outreachOn(this.env))
       const action = form.get('action')
       if (access && (action === 'pause' || action === 'delete')) {
         if (action === 'delete' && (!access.saved || form.get('confirm') !== 'yes'))
@@ -559,7 +602,7 @@ export class PilotChat {
               expires: Date.now() + accounts.retention,
             })
           }
-          return net.profilePage(201)
+          return net.profilePage(201, net.outreachOn(this.env))
         }
         await net.registry(this.env, { op: 'leave', key: active.key, id: this.id })
       } catch {
@@ -604,6 +647,16 @@ export class PilotChat {
     const c = s.collection
     const ar = c?.language !== 'en'
     if (c?.appointment) return appointmentStatus(c)
+    if (!net.outreachOn(this.env)) {
+      const en = (c ?? s.proposal)?.language === 'en'
+      if (discount !== undefined)
+        return en
+          ? 'No discount request sent. Contacting providers over WhatsApp is off.'
+          : 'ما أرسلت طلب التخفيض، التواصل مع المزوّدين عبر واتساب متوقف حاليًا.'
+      return en
+        ? 'Nothing sent. Contacting providers over WhatsApp is off. Type “Approve link” to share it yourself.'
+        : 'ما أرسلت الطلب لأحد، التواصل مع المزوّدين عبر واتساب متوقف حاليًا. تقدر تشاركه بنفسك: اكتب «اعتمد الرابط».'
+    }
     let batch: net.Invitation[]
     if (discount !== undefined) {
       const offer = c?.offers[discount - 1]
@@ -652,6 +705,7 @@ export class PilotChat {
 
   // Reachable only through a signed inbound message on another chat object.
   private async dialProvider(req: Request) {
+    if (!net.outreachOn(this.env)) return response(403)
     const m = (await req.json()) as net.InviteMessage & { summary: string }
     const s = await this.db.get<Thread>(key)
     const p = s?.profile
@@ -680,6 +734,7 @@ export class PilotChat {
     const consent = text.match(voice.consent)
     if (!choice && !consent) return
     if (!voice.available(this.env)) return voice.disabled
+    if (!net.outreachOn(this.env)) return 'الاتصال بالمزوّدين متوقف حاليًا. ما اتصلت بأحد.'
     if (consent) {
       const p = s.profile
       const list = p?.invitations.filter((t) => t.id.startsWith(consent[2].toLowerCase()) && !t.closed)
@@ -830,6 +885,11 @@ export class PilotChat {
     const owner = guest ? (start?.[1] ?? s.guest?.owner) : choices[0]?.owner
     const ticket = guest ? (start?.[2] ?? s.guest?.ticket) : choices[0]?.id
     if (!owner || !ticket || owner === this.id || (!guest && !p?.active)) return closed
+    // A customer's own shared link still takes quotes; a partner invitation does not.
+    if (!guest && !net.outreachOn(this.env))
+      return ar
+        ? 'التفاوض عبر واتساب متوقف حاليًا. ما أضفت عرضًا.'
+        : 'Quotes on invitations over WhatsApp are off. Nothing added.'
     const short = guest ? ticket.slice(0, 8) : choices[0].id.slice(0, 8)
     const help = market.instructions(short, guest, guest || !!p?.active?.allowContact, ar)
     const parsed = quote ? market.parseQuote(quote[2], guest) : undefined
@@ -858,7 +918,7 @@ export class PilotChat {
       return res.status === 201
         ? ar
           ? 'وصل عرضك لقائمة عروض صاحب الطلب. ما تم حجز.' +
-            (guest ? ' لاستقبال طلبات جديدة اكتب «سجلني كمزود».' : '')
+            (guest && net.outreachOn(this.env) ? ' لاستقبال طلبات جديدة اكتب «سجلني كمزود».' : '')
           : 'Quote saved for the requester. No booking.'
         : ar
           ? 'العرض مسجّل من قبل.'
@@ -1419,7 +1479,7 @@ export class PilotChat {
               intro.reply.split('\n').at(-1),
             ].join('\n')
           }
-          if (network && ['ar', 'en'].includes(intro.language)) {
+          if (net.outreachOn(env) && ['ar', 'en'].includes(intro.language)) {
             reply = [
               intro.reply.split('\n')[0],
               intro.language === 'ar'
@@ -1445,7 +1505,8 @@ export class PilotChat {
             const discount = digits(text).match(net.discountCommand)
             if (network) {
               const provider = providerCommand(current, text)
-              const choice = current.collection && customerStep(current.collection, text, now)
+              const choice =
+                current.collection && customerStep(current.collection, text, now, net.outreachOn(env))
               const only = net.singleRecipient(text)
               reply =
                 (await this.voiceReply(current, text)) ??
@@ -1489,6 +1550,7 @@ export class PilotChat {
                     item.from,
                     env.TASKS_ORIGIN + '/partner/' + this.id,
                     now,
+                    net.outreachOn(env),
                   )
                 else if (net.leave.test(text)) {
                   delete current.profile

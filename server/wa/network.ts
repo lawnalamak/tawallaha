@@ -177,6 +177,11 @@ export async function previewMatches(env: Environment, owner: string, s: Tasks, 
   const ar = request.language === 'ar'
   if (s.collection?.invites?.length && !alternatives) return report(s.collection)
   delete request.matches
+  // No one is offered when nothing could be sent to them.
+  if (!outreachOn(env))
+    return ar
+      ? 'التواصل مع المسجّلين عبر واتساب متوقف حاليًا. ما أرسلت طلبك لأحد.'
+      : 'Contacting registered providers over WhatsApp is off. Nothing was sent.'
   const previous = new Set(s.collection?.invites?.map((i) => i.provider))
   const localPartners = (await registry(env, { op: 'list', owner, summary: request.summary })).filter(
     (p) => !previous.has(p.id),
@@ -268,7 +273,14 @@ export function report(c: Collection) {
     (ar ? 'بنبّهك إذا وصل عرض. للإيقاف «إلغاء الطلب».' : 'Type “My quotes” or “Cancel request”.')
   )
 }
-export function profileLink(s: Tasks, number: string, base: string, now: number) {
+export function profileLink(
+  s: Tasks,
+  number: string,
+  base: string,
+  now: number,
+  /** False while invitations are closed, so the reply promises no requests. */
+  outreach = true,
+) {
   const until = Math.min(now + 15 * minute, (s.lastInbound ?? 0) * 1000 + windowMs)
   if (until <= now) return 'أعد إرسال طلب التسجيل الآن.'
   s.profile = {
@@ -279,16 +291,22 @@ export function profileLink(s: Tasks, number: string, base: string, now: number)
     invitations: s.profile?.invitations ?? [],
   }
   return (
-    'سجّل نشاطك لاستقبال طلبات مطابقة لمدة ٦ ساعات. الرابط خاص فيك، لا تشاركه. لإيقاف الطلبات اكتب «أوقف استقبال الطلبات».\n' +
+    (outreach
+      ? 'سجّل نشاطك لاستقبال طلبات مطابقة لمدة ٦ ساعات. الرابط خاص فيك، لا تشاركه. لإيقاف الطلبات اكتب «أوقف استقبال الطلبات».\n'
+      : 'سجّل بيانات نشاطك. دعوات واتساب متوقفة حاليًا. الرابط خاص فيك، لا تشاركه.\n') +
     base +
     '/' +
     s.profile.session
   )
 }
-export function profilePage(status: number) {
+/** Shown to a partner while the switch is closed, so a page promises nothing it will not do. */
+export const outreachNote =
+  '<p><b>دعوات واتساب متوقفة حاليًا.</b> التفعيل يحفظ بياناتك ولا يرسل لك دعوات الآن.</p>'
+export function profilePage(status: number, outreach = true) {
+  const note = outreach ? '' : outreachNote
   const content =
     status === 200
-      ? `<h1>استقبل طلبات قريبة منك</h1><p>اكتب خدمة واحدة واسم المدينة. يظهر اسم النشاط والخدمة والمدينة قبل ما يختار العميل يرسل لك.</p>
+      ? `${note}<h1>استقبل طلبات قريبة منك</h1><p>اكتب خدمة واحدة واسم المدينة. يظهر اسم النشاط والخدمة والمدينة قبل ما يختار العميل يرسل لك.</p>
  <form method="post">
  <label>اسم النشاط أو لقبك<input name="name" maxlength="32" required placeholder="مثلاً ورشة الأفق"></label>
  <label>المدينة<input name="city" maxlength="32" required placeholder="الجبيل"></label>
@@ -297,7 +315,9 @@ export function profilePage(status: number) {
  <label><input type="checkbox" name="contact" value="yes"> أسمح بإظهار رقم نشاطي لصاحب الطلب إذا اخترت مشاركته مرة ثانية عند إرسال العرض. احتفظ بروابط الدعوات لنفسك.</label>
  <button>تفعيل استقبال الطلبات</button></form>`
       : status === 201
-        ? '<h1>أنت متاح الآن</h1><p>نرسل لك إشعارًا عند اختيارك. لا يوجد حجز أو التزام.</p>'
+        ? outreach
+          ? '<h1>أنت متاح الآن</h1><p>نرسل لك إشعارًا عند اختيارك. لا يوجد حجز أو التزام.</p>'
+          : '<h1>حفظنا بياناتك</h1>' + note
         : status === 400
           ? '<h1>راجع البيانات</h1><p>استخدم حروفًا ومسافات فقط، وارجع لإكمال النموذج.</p>'
           : '<h1>تعذر فتح التسجيل</h1><p>اطلب رابطًا جديدًا من واتساب.</p>'
@@ -323,6 +343,13 @@ export function networkOn(env: Environment) {
     env.REPLY_MODE === 'assistant' &&
     !!env.TASKS_ORIGIN
   )
+}
+/**
+ * Invitations, negotiation, coordination and calls to partners over WhatsApp. Closed unless set to
+ * exactly 'on': the switchboard is the way to reach a partner. Sign-in and customers do not need it.
+ */
+export function outreachOn(env: Environment) {
+  return networkOn(env) && env.PARTNER_WHATSAPP_OUTREACH === 'on'
 }
 export function inviteBody(env: Environment, message: InviteMessage) {
   const url = env.TASKS_ORIGIN + '/bid/' + message.owner + '/' + message.ticket
