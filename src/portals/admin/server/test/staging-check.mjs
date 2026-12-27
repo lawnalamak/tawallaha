@@ -148,7 +148,10 @@ try {
   }
   console.log(`PRODUCER (intelligence-engine's own), ${options.checkout ? checkout : `${sourceRef} (${git('rev-parse', '--short', sourceRef).trim()})`}`)
   const own = events(false)
-  console.log('  result:', { passed: 'PASSED', not_built: 'NOT BUILT', failed: 'FAILED' }[own.producer])
+  // A producer that passes over the test's own binding has not passed as deployed; the word alone would say it had.
+  console.log('  result:', own.producer === 'passed' && !own.clean
+    ? 'PASSED AS A TEST ONLY, NOT READY: see the BLOCKED line'
+    : { passed: 'PASSED', not_built: 'NOT BUILT', failed: 'FAILED' }[own.producer])
   if (own.producer === 'passed') console.log('  note: it also needs the secret ADMIN_ID_KEY on the WhatsApp Worker; no file shows whether it is set')
 
   console.log('STAND-IN (this repository\'s; says nothing about the producer above)')

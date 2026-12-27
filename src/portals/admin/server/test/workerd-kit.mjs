@@ -23,7 +23,7 @@ export function toolsIn(folder = server + '../../../../ops/admin') {
       bundle: true, write: false, format: 'esm', external: ['node:*', 'cloudflare:*'], nodePaths: [tools + '/node_modules'],
       ...options,
     })).outputFiles[0].text
-  return { bundle, Miniflare }
+  return { bundle, Miniflare, modules: tools + '/node_modules' }
 }
 
 export const noNetwork = () => {

@@ -85,12 +85,13 @@ const naming = (env) => ({...env, ADMIN_EVENTS: env.ADMIN_EVENTS && {
  * The WhatsApp Worker of `checkout`. A probe reads what it stored; partners join through its own functions.
  * `proposed`: their producer with the proposed source line; without it, theirs as it is.
  */
-export const whatsappScript = (tools, checkout, { standIn = false, proposed = false } = {}) => tools.bundle({
-  stdin: {
-    resolveDir: checkout + '/server/wa',
-    contents: `
-      import worker, {PilotChat as Theirs} from './worker.ts'
-      import {registry, validPartner} from './network.ts'
+export const whatsappScript = (tools, checkout, options = {}) =>
+  tools.bundle({ stdin: { resolveDir: checkout + '/server/wa', contents: whatsappEntry(options) } })
+
+/** The same, as source text: for a tool that bundles from a file, `from` is where their `server/wa/` is. */
+export const whatsappEntry = ({ standIn = false, proposed = false, from = './' } = {}) => `
+      import worker, {PilotChat as Theirs} from '${from}worker.ts'
+      import {registry, validPartner} from '${from}network.ts'
       ${proposed ? PROPOSED : ''}
       class Real extends Theirs {
         constructor(state, env) { super(state, ${proposed ? 'naming(env)' : 'env'}); this.probed = state.storage }
@@ -137,9 +138,7 @@ export const whatsappScript = (tools, checkout, { standIn = false, proposed = fa
         }
         return worker.fetch(request, env, ctx)
       } }
-    `,
-  },
-})
+    `
 
 /** The events door of the reader named `name`, bound as the source `source` (SOURCE_BINDING.md). */
 export const door = (name, source = 'isolated-whatsapp') => ({ name, entrypoint: 'AdminEvents', props: { source } })

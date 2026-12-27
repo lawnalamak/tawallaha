@@ -208,3 +208,23 @@ node src/portals/admin/server/test/source-precheck.mjs [ملف لم يُحفظ �
 node src/portals/admin/server/test/identity.workerd.mjs "$wa"
 node src/portals/admin/server/test/producer.workerd.mjs "$wa"
 ```
+
+## اختبار الربط المؤقت بملفات إعدادات (TA-ADMIN-23)
+
+يشبك منتج `intelligence-engine` الفعلي (كوده كما هو) بقارئ هذا المستودع على الجهاز الذي يشغّله، **بسطر `ADMIN_EVENTS` الموثق أعلاه** يُكتب في نسخ مؤقتة من ملفي الإعدادات خارج المستودعين. يقرأ `wrangler` النسخ بتشغيل جاف (`deploy --dry-run`، لا يُرسل شيء)، وما كان سيرفعه هو الذي يُشغَّل؛ وتصحيح السطر إعادة نشر فوق التخزين نفسه.
+
+```sh
+(cd ops/admin && npm install --ignore-scripts --no-save --no-package-lock esbuild@0.28.2 miniflare@4.20260329.0 zod@4.6.7 wrangler@4.79.0)
+node src/portals/admin/server/test/events.workerd.mjs "$wa"   # $wa: نسخة من فرعهم، ومعها package.json
+```
+
+`wrangler` بالنسخة التي يثبّتها `package.json` عندهم (يرفض الاختبار غيرها إن وُجد الملف). الرمز `0`: كما يلي. `2`: لا منتج. `1`: خلل.
+
+| الحالة | ما يُثبت |
+|---|---|
+| السطر الصحيح | طلب وشخص يصلان، كل نسخة سجل مرة واحدة، ولا يُعاد إرسال شيء |
+| مصدر خاطئ ثم تصحيح، دون رسالة جديدة | يُرفض `other` ولا يتغير ما في اللوحة؛ بعد التصحيح يصل كل محتفظ به مرة، ومنه إلغاء تم أثناء الرفض |
+| سطر بلا `source` من أول يوم | يُرفض `undeclared` ولا يظهر شيء؛ بعد تسميته يصل مرة |
+| **حد:** اسم مطبوع خطأ في **أول** نشر | يُقبل ويُثبَّت، ثم يُرفض الصحيح `other`. الفحص المسبق لا يكشف الخطأ المطبعي، وليس للتصحيح مسار آلي |
+
+**ليس فحص جاهزية.** ينجح ولو لم يصرّح أي ملف منشور بالربط، ويطبع ذلك في آخر سطر (`NOT PRODUCTION READINESS`). الجاهزية يحكم فيها `source.workerd.mjs` و`source-precheck.mjs` و`staging-check.mjs`، ولا تقرأ الملفات المؤقتة. ومنذ هذه المهمة يطبع `staging-check.mjs` لنجاح المنتج فوق ربط الاختبار: `PASSED AS A TEST ONLY, NOT READY` بدل `PASSED`.
