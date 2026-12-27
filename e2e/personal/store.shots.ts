@@ -14,7 +14,7 @@ const out = join(root, 'docs/portals/personal/store')
 const assets = mkdtempSync(join(tmpdir(), 'tw-shots-'))
 mkdirSync(out, { recursive: true })
 cpSync(join(root, 'dist/personal-e2e-server'), join(assets, 'app'), { recursive: true })
-cpSync(join(root, 'src/portals/personal/public/icons/icon-512.png'), join(out, 'icon-512.png'))
+// أيقونة المتجر يصنعها android.icons.ts من الشعار المعتمد نفسه.
 
 const srv = await server(defaults, { assets })
 const site = (await srv.mf.ready).origin
@@ -53,7 +53,7 @@ try {
     @font-face{font-family:t;src:url(${data('fonts/readex-ar.woff2', 'font/woff2')});font-weight:200 700}
     body{margin:0;width:1024px;height:500px;background:#2055e0;color:#fff;display:flex;align-items:center;
       justify-content:center;gap:56px;font-family:t,sans-serif}
-    img{width:300px;height:auto;background:#fff;border-radius:50%;padding:20px}
+    img{width:320px;height:320px;background:#fff;border-radius:48px;padding:20px}
     h1{margin:0;font-size:96px}p{margin:8px 0 0;font-size:36px}
   </style><img src="${data('brand/friend.webp', 'image/webp')}"><div><h1>تولاها</h1><p>قل وش تبي واترك الباقي علينا</p></div></html>`)
   await banner.evaluate(() => document.fonts.ready)

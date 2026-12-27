@@ -12,6 +12,7 @@ import type { Command, CommandInput, Message, Snapshot } from '../../../../share
 import { forgetDraft, setDraftOwner } from './draft'
 import { GatewayError, type Gateway } from './gateway'
 import { idb } from './idb'
+import { outboxBox } from './box'
 import { nextToSend, owns, unclaimed, visible, type Queued } from './outbox'
 
 /** 'unsaved': تنتظر الإرسال في ذاكرة الصفحة فقط. */
@@ -61,8 +62,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const queueRef = useRef<Queued[]>([])
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set<string>())
   const unsavedRef = useRef(unsaved)
-  /** ما هو مكتوب الآن في صندوق الإرسال على الجهاز. */
-  const onDisk = useRef(new Set<string>())
+  const [box] = useState(outboxBox)
+  /** يخبر التبويبات الأخرى أن الصندوق تغير. */
+  const peers = useRef<BroadcastChannel | null>(null)
   const writes = useRef(Promise.resolve())
   const flushing = useRef(false)
   /** آخر حساب على الجهاز، وهل أكده الخادم في هذه الصفحة وما زال صاحب الجلسة. */
@@ -76,53 +78,45 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const loads = useRef(0)
   const hydrated = useRef<Promise<void> | null>(null)
 
-  const persist = useCallback((next: Queued[]) => {
-    queueRef.current = next
-    // كتابة واحدة في كل مرة وبآخر قائمة، فلا تعود نسخة أقدم فوق أحدث.
-    const write = async () => {
-      const list = queueRef.current
-      const files = list.flatMap((q) => q.attachments.map((a) => 'blob:' + a.id))
-      for (const key of files) await idb.retry(key)
-      let written = (await idb.set('outbox', list)) ? list : null
-      if (!written) {
-        // لا مساحة للجديد: نثبت ما كان محفوظًا بحاله الحالي.
-        const kept = list.filter((q) => onDisk.current.has(q.id))
-        if (await idb.set('outbox', kept)) written = kept
-        else if ([...onDisk.current].some((id) => !list.some((q) => q.id === id))) {
-          // نسخة قديمة فيها ما حُذف: نزيلها حتى لا يعود أو يُرسل لاحقًا.
-          await idb.del('outbox')
-          onDisk.current = new Set()
-          if (await idb.set('outbox', kept)) written = kept
-        }
+  /** عملية واحدة في كل مرة على صندوق الإرسال، ثم نعرض ما فيه. دون تغيير: قراءة فقط. */
+  const commit = useCallback(
+    (change?: () => Promise<unknown>) => {
+      const run = async () => {
+        await change?.()
+        queueRef.current = (await box.read()) ?? queueRef.current
+        unsavedRef.current = new Set(queueRef.current.filter(box.unsaved).map((q) => q.id))
+        setUnsaved(unsavedRef.current)
+        // لا تُعرض «محفوظة» قبل أن تُكتب فعلًا؛ وإلا ضاعت بإغلاق التطبيق في تلك اللحظة.
+        setQueue(queueRef.current)
+        if (change) peers.current?.postMessage('outbox')
       }
-      if (written) onDisk.current = new Set(written.map((q) => q.id))
-      const lost = queueRef.current.filter(
-        (q) => !onDisk.current.has(q.id) || q.attachments.some((a) => idb.volatile('blob:' + a.id)),
-      )
-      unsavedRef.current = new Set(lost.map((q) => q.id))
-      setUnsaved(unsavedRef.current)
-      // لا تُعرض «محفوظة» قبل أن تُكتب فعلًا؛ وإلا ضاعت بإغلاق التطبيق في تلك اللحظة.
-      setQueue(queueRef.current)
-    }
-    return (writes.current = writes.current.then(write, write))
-  }, [])
+      return (writes.current = writes.current.then(run, run))
+    },
+    [box],
+  )
 
   /** يقرأ صندوق الإرسال وآخر هوية مرة واحدة قبل أي كتابة. */
   const hydrate = useCallback(() => {
-    hydrated.current ??= Promise.all([
-      idb.get<Queued[]>('outbox'),
-      idb.get<string | null>('owner'),
-    ]).then(async ([saved = [], owner = null]) => {
-      const merged = [...saved, ...queueRef.current.filter((q) => !saved.some((s) => s.id === q.id))]
-      onDisk.current = new Set(saved.map((q) => q.id))
-      queueRef.current = merged
-      setQueue(merged)
-      // للنسبة فقط: لا تُعرض رسائله ولا مسودته قبل أن يؤكده الخادم.
-      identityRef.current = owner
-      setIdentity(owner)
-    })
+    hydrated.current ??= Promise.all([commit(), idb.get<string | null>('owner')]).then(
+      ([, owner = null]) => {
+        // للنسبة فقط: لا تُعرض رسائله ولا مسودته قبل أن يؤكده الخادم.
+        identityRef.current = owner
+        setIdentity(owner)
+      },
+    )
     return hydrated.current
-  }, [])
+  }, [commit])
+
+  useEffect(() => {
+    if (!('BroadcastChannel' in window)) return
+    const channel = new BroadcastChannel('tawallaha-outbox')
+    channel.onmessage = () => void commit()
+    peers.current = channel
+    return () => {
+      peers.current = null
+      channel.close()
+    }
+  }, [commit])
 
   const identify = useCallback((owner: string | null) => {
     if (owner === identityRef.current) return
@@ -171,6 +165,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     let switched = false
     try {
       for (;;) {
+        // قد يكون تبويب آخر أرسلها أو حذفها منذ آخر قراءة.
+        await commit()
         const item = nextToSend(queueRef.current, identityRef.current, verifiedRef.current)
         if (!item) break
         const { at: _, failed: __, owner: ___, ...command } = item
@@ -178,10 +174,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           const next = await gateway.send(command, identityRef.current)
           if (started !== epoch.current) break
           apply(next)
-          await persist(queueRef.current.filter((q) => q.id !== item.id))
           // وصلت مرفقاتها الخادم: لا تبقى منها نسخة خاصة على الجهاز.
-          if (gateway.mode === 'server' && item.type === 'message.send')
-            for (const file of item.attachments) await idb.del('blob:' + file.id)
+          // المحاكي يعرض مرفقات المرسلة من نسختها المحلية.
+          await commit(() => box.remove(item, gateway.mode !== 'server'))
         } catch (error) {
           // انقطاع أو انتهاء جلسة أو تبدل حساب: تبقى في الانتظار. الفشل النهائي للرفض فقط.
           if (error instanceof GatewayError && error.kind !== 'rejected') {
@@ -192,7 +187,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
             }
             break
           }
-          await persist(queueRef.current.map((q) => (q.id === item.id ? { ...q, failed: true } : q)))
+          await commit(() => box.change(item.id, (q) => ({ ...q, failed: true })))
         }
       }
     } finally {
@@ -200,7 +195,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     }
     // نعرف صاحب الجلسة الجديد حالًا.
     if (switched) void reloadRef.current()
-  }, [gateway, apply, persist, loseSession, loseIdentity])
+  }, [gateway, apply, box, commit, loseSession, loseIdentity])
 
   /** يتحقق من الجلسة أولًا ثم يرسل المنتظر. */
   const reload = useCallback(async () => {
@@ -220,8 +215,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     }
     await flush()
     // ربما توفرت مساحة منذ آخر محاولة.
-    if (unsavedRef.current.size) await persist(queueRef.current)
-  }, [gateway, apply, flush, hydrate, loseSession, persist])
+    if (unsavedRef.current.size) await commit()
+  }, [gateway, apply, flush, hydrate, loseSession, commit])
   reloadRef.current = reload
 
   useEffect(() => {
@@ -258,7 +253,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
         // بعد فقد الجلسة لا هوية، فلا يُنسب الجديد لحساب حتى يؤكده صاحبه.
         const owner = identityRef.current ?? undefined
         setTyped((ids) => new Set(ids).add(command.id))
-        await persist([...queueRef.current, { ...command, owner, at: new Date().toISOString() }])
+        await commit(() => box.add({ ...command, owner, at: new Date().toISOString() }))
         onSaved?.()
         await flush()
         const left = queueRef.current.find((q) => q.id === command.id)
@@ -282,7 +277,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
         return error instanceof GatewayError && error.kind === 'network' ? 'network' : 'rejected'
       }
     },
-    [gateway, apply, persist, flush, hydrate, loseSession, loseIdentity, reload],
+    [gateway, apply, box, commit, flush, hydrate, loseSession, loseIdentity, reload],
   )
 
   const messages = useMemo<Message[]>(() => {
@@ -307,11 +302,10 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     ]
   }, [data, queue, identity, verified, typed])
 
-  async function drop(items: Queued[]) {
-    const ids = new Set(items.map((q) => q.id))
-    for (const item of items) for (const file of item.attachments) await idb.del('blob:' + file.id)
-    await persist(queueRef.current.filter((q) => !ids.has(q.id)))
-  }
+  const drop = (items: Queued[]) =>
+    commit(async () => {
+      for (const item of items) await box.remove(item)
+    })
 
   // الرد يُصنع على الخادم بعد استلام الرسالة، فنسأل عنه كل ثانيتين ما دام منتظرًا.
   const awaiting =
@@ -358,7 +352,11 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     async claim() {
       const owner = identityRef.current
       if (!owner || !verifiedRef.current) return
-      await persist(queueRef.current.map((q) => (q.owner ? q : { ...q, owner })))
+      await commit(async () => {
+        // ما نسبه تبويب آخر قبلنا يبقى لمن نُسب إليه.
+        for (const item of unclaimed(queueRef.current, owner))
+          await box.change(item.id, (q) => (q.owner ? q : { ...q, owner }))
+      })
       await flush()
     },
     async dropUnclaimed() {
@@ -368,7 +366,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     apply,
     reload,
     async retry(id) {
-      await persist(queueRef.current.map((q) => (q.id === id ? { ...q, failed: false } : q)))
+      await commit(() => box.change(id, (q) => ({ ...q, failed: false })))
       await flush()
     },
     async discard(id) {
@@ -377,13 +375,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     /** يمسح من الجهاز ما يخص هذا الحساب وحده؛ رسائل غيره ومسودته تبقى له. */
     async wipe(owner) {
       epoch.current++
-      // ما كتبه تبويب آخر بعد فتح هذه الصفحة لا يمحوه حفظنا.
-      await writes.current
-      const theirs = ((await idb.get<Queued[]>('outbox')) ?? []).filter(
-        (q) => !owns(q, owner) && !queueRef.current.some((mine) => mine.id === q.id),
-      )
-      for (const item of theirs) onDisk.current.add(item.id)
-      queueRef.current = [...queueRef.current, ...theirs]
+      // يشمل ما كتبه تبويب آخر لهذا الحساب.
+      await commit()
       await drop(queueRef.current.filter((q) => owns(q, owner)))
       if ((data?.account?.id ?? null) === owner)
         for (const message of data?.messages ?? [])

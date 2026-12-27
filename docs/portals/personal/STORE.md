@@ -4,7 +4,8 @@
 
 ## الحزمة
 - TWA يفتح `https://tawallaha.com/app/` · ‏`versionName 1.0.0` · ‏`versionCode 1` · ‏`targetSdk 36` · ‏`minSdk 26`.
-- المشروع والحزمة **غير الموقعة** على جهاز المالك في `.wrangler/review/personal-android`.
+- المشروع في `src/portals/personal/android/` (طريقة البناء في `README.md` هناك). لا إعداد توقيع فيه، فالحزمة تخرج
+  **غير موقعة**. لم تُبن منه حزمة بعد.
 
 ## ترتيب الرفع
 1. نشر `/app/` و`/api/personal/*` (انظر «النشر» في `API_REQUIREMENTS.md`).
@@ -33,6 +34,7 @@
 ## المواد
 في `store/`: ‏`icon-512.png`، ‏`feature-1024x500.png`، وأربع لقطات `phone-*.png` ‏(1080×1920).
 تُعاد بـ `npx tsx e2e/personal/store.shots.ts` بعد بناء نسخة الخادم (`dist/personal-e2e-server`).
+أيقونة المتجر وأيقونة أندرويد من الشعار المعتمد TW-BRAND-01 كاملًا دون قص: `npx tsx e2e/personal/android.icons.ts`.
 
 ## محتوى التطبيق (Play Console)
 | البند | المقترح |
@@ -53,9 +55,9 @@
 ## حالة الجاهزية (فحص سحابي، ٢٧ ديسمبر ٢٠٢٦): غير جاهز للرفع
 | البند | الحالة |
 |---|---|
-| مشروع أندرويد في المستودع | غير موجود؛ لا ملف Gradle ولا `twa-manifest.json`، فلا يمكن بناء AAB من الفرع وحده |
-| AAB | لا حزمة موقعة. آخر المسجل: حزمة غير موقعة على جهاز المالك، ولم يُعد التحقق منها |
-| بيئة البناء السحابية | فيها Java وGradle، ولا يوجد Android SDK مثبت؛ لم يُبن شيء |
+| مشروع أندرويد في المستودع | موجود. دون SDK: تحميل الإعداد وحل الاعتماديات ودمج الـmanifest ناجحة |
+| AAB | لم يُبن. `gradle :app:bundleRelease` يتوقف عند `SDK location not found` |
+| بيئة البناء السحابية | Java 21 وGradle 8.14.9. لا Android SDK ولا رخصة مقبولة مسبقًا، ولم تُقبل أي رخصة |
 | النطاق | `/app/` وصفحة الخصوصية و`assetlinks.json` لا تفتح: لم يُنشر |
 | الخادم | ينتظر النشر و`RESEND_API_KEY` و`OPENAI_API_KEY`؛ `wa-link.patch` لم تُطبق؛ جسر المزودين غير مبني |
 | التوقيع | مفتاح الرفع عند المالك؛ `PLAY_CERT_SHA256` غير مضبوط |
