@@ -130,7 +130,12 @@ func url(_ text: String) -> URL { URL(string: text)! }
   static func live(_ server: URL) async throws {
     let cookies = HTTPCookieStorage.shared
     cookies.cookies?.forEach(cookies.deleteCookie)
-    let client = ApiClient(server: server, device: "iPhone")
+    let web = FileManager.default.temporaryDirectory.appendingPathComponent("tw-web-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: web, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: web) }
+    let page = Data("<p>public</p>".utf8)
+    try page.write(to: web.appendingPathComponent("privacy.html"))
+    let client = ApiClient(server: server, device: "iPhone", web: web)
     let app = ["x-tawallaha-client": "personal", "content-type": "application/json"]
 
     /** الرسالة كما يرسلها bridge.js، والرد كما يستقبله. */
@@ -289,6 +294,92 @@ func url(_ text: String) -> URL { URL(string: text)! }
     check(await downloading.value == false, "no share sheet while signing out")
     _ = try await harness("release")
     check(await signingOut.value == 204, "signed out after the download")
+
+    // مرفق يُعرض داخل الصفحة (صورة أو صوت بأجزاء): رده المتأخر لا يصل بعد تبدل صاحب الجلسة.
+    /** دخول حساب جديد وله تسجيل محفوظ. */
+    func member(_ email: String) async throws -> (headers: [String: String], file: URL) {
+      let id = try await signIn(email)
+      var headers = app
+      headers["x-tawallaha-account"] = id
+      var form_ = upload
+      form_["x-tawallaha-account"] = id
+      // معرّف خاص بكل حساب، فلا يتطابق عنوانا ملفين.
+      var mine = form
+      mine.replaceSubrange(mine.range(of: Data("voice-0001".utf8))!, with: Data("voice-\(email.prefix { $0 != "@" })".utf8))
+      let saved = await call("POST", "/attachments", nil, form_, raw: mine)
+      return (headers, url("tawallaha://app" + (json(saved.body)["url"] as? String ?? "")))
+    }
+    func load(_ file: URL, _ range: String? = nil) async -> (status: Int, body: Data) {
+      let result = try? await client.respond(to: file, range: range)
+      return (result?.status ?? 0, result?.body ?? Data())
+    }
+    /** تحميل ينفذه الخادم ثم يُحبس رده حتى ينتهي `meanwhile`. */
+    func late(_ file: URL, _ range: String? = nil, _ meanwhile: () async throws -> Void) async throws -> (status: Int, body: Data) {
+      _ = try await harness("hold?path=/api/personal/files/")
+      let loading = Task { () -> (Int, Data) in
+        let result = try? await client.respond(to: file, range: range)
+        return (result?.status ?? 0, result?.body ?? Data())
+      }
+      try await waitUntilHeld()
+      try await meanwhile()
+      _ = try await harness("release")
+      let value = await loading.value
+      return (value.0, value.1)
+    }
+    func gone(_ result: (status: Int, body: Data), _ name: String) {
+      check(result.status == 404 && result.body.isEmpty, name, "\(result.status) \(result.body.count) bytes")
+    }
+
+    let a = try await member("show-a@example.com")
+    let same = try await late(a.file) { _ = await call("GET", "/snapshot") }
+    check(same.status == 200 && same.body == wave, "late load for the same session arrives", "\(same.status)")
+
+    var b = a
+    let switched = try await late(a.file) {
+      check(await call("DELETE", "/session", nil, a.headers).status == 204, "sign out before the image arrives")
+      b = try await member("show-b@example.com")
+      // الملفات العامة من الحزمة لا تتأثر بالخروج ولا بالتبديل.
+      let open = await load(url("tawallaha://app/privacy.html"))
+      check(open.status == 200 && open.body == page, "public file after switching")
+      let part = await load(url("tawallaha://app/privacy.html"), "bytes=0-2")
+      check(part.status == 206 && part.body == Data("<p>".utf8), "public file range")
+    }
+    gone(switched, "late image never reaches the next account")
+    let denied = await load(a.file)
+    check(denied.status == 404, "next account cannot ask for it", "\(denied.status)")
+    let mineNow = await load(b.file, "bytes=0-3")
+    check(mineNow.status == 206 && mineNow.body == Data("RIFF".utf8), "next account plays its own", "\(mineNow.status)")
+
+    // دخول آخر دون خروج: الكوكي تُستبدل، والمشغّل ينتظر جزءًا من صوت السابق.
+    var c = b
+    let replaced = try await late(b.file, "bytes=0-3") { c = try await member("show-c@example.com") }
+    gone(replaced, "late range never reaches the next account")
+
+    let left = try await late(c.file, "bytes=4-") {
+      check(await call("DELETE", "/session", nil, c.headers).status == 204, "sign out before the range arrives")
+    }
+    gone(left, "late range never arrives after sign out")
+
+    // وصل بعد طلب الخروج وقبل رد الخادم عليه.
+    let d = try await member("show-d@example.com")
+    _ = try await harness("hold?path=/api/personal/files/")
+    let playing = Task { () -> Int in (try? await client.respond(to: d.file, range: "bytes=0-"))?.status ?? 0 }
+    try await waitUntilHeld()
+    _ = try await harness("hold?path=/api/personal/session")
+    let dHeaders = try! JSONSerialization.data(withJSONObject: d.headers)
+    let quitting = Task {
+      let message: [String: Any] = [
+        "method": "DELETE", "path": "/api/personal/session",
+        "headers": try! JSONSerialization.jsonObject(with: dHeaders),
+      ]
+      return await client.reply(to: message).value?["status"] as? Int
+    }
+    try await waitUntilHeld("2")
+    _ = try await harness("release?first=1")
+    let during = await playing.value
+    check(during == 404, "late audio while signing out", "\(during)")
+    _ = try await harness("release")
+    check(await quitting.value == 204, "signed out after the audio")
 
     let dead = ApiClient(server: url("https://127.0.0.1:1"), device: "iPhone")
     let (value, error) = await dead.reply(to: ["method": "GET", "path": "/api/personal/health", "headers": app])

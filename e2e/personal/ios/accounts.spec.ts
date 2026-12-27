@@ -221,6 +221,23 @@ test('طلب ألغته الصفحة (مهلة) لا يبدّل الجلسة إ�
   expect(await session()).toMatchObject({ status: 200, phone: '•••• 2222' })
 })
 
+test('صورة تأخرت في العرض لا تصل بعد الخروج ودخول حساب آخر', async () => {
+  await signOut()
+  await linkPhone(A)
+  await page.reload()
+  await harness('/__test/hold?path=/api/personal/files/')
+  await page.goto(ORIGIN + '/index.html#/chat')
+  await expect.poll(() => harness('/__test/held')).toBe('1')
+  await signOut()
+  await linkPhone(B)
+  const seen = host.loads.length
+  await harness('/__test/release')
+  await expect.poll(() => host.loads.length).toBeGreaterThan(seen)
+  expect(host.loads.at(-1)).toEqual({ path: filesOfA[0], status: 404 })
+  await page.goto(ORIGIN + '/index.html#/chat')
+  await expect(page.locator(`img[src="${filesOfA[0]}"]`)).toHaveCount(0)
+})
+
 test('لا خطأ في الصفحة خلال التبديل', () => {
   expect(pageErrors).toEqual([])
 })

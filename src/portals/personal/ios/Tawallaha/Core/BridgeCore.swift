@@ -310,16 +310,16 @@ final class ApiClient: @unchecked Sendable {
     return [String(lock.withLock { departures })] + session
   }
 
-  /** مرفق محفوظ للمشاركة خارج الصفحة. لا شيء إن خرج صاحب الجلسة أو تبدّل أثناء جلبه. */
+  /** مرفق محفوظ للمشاركة خارج الصفحة. لا شيء إن لم يصل كاملًا. */
   func attachment(_ url: URL) async -> NativeResponse? {
-    let asked = holder()
-    guard let result = try? await respond(to: url, range: nil), result.status == 200, holder() == asked else {
-      return nil
-    }
+    guard let result = try? await respond(to: url, range: nil), result.status == 200 else { return nil }
     return result
   }
 
-  /** طلب مورد من الصفحة: ملف من الحزمة، أو مرفق خاص يُجلب بجلسة صاحبه. */
+  /**
+   * طلب مورد من الصفحة: ملف من الحزمة، أو مرفق خاص يُجلب بجلسة صاحبه.
+   * المرفق الخاص، كاملًا أو جزءًا، لا يُسلَّم إن خرج صاحب الجلسة أو تبدّل أثناء جلبه. ملفات الحزمة عامة.
+   */
   func respond(to url: URL, range: String?) async throws -> NativeResponse {
     let missing = NativeResponse(status: 404, headers: ["content-length": "0"], body: Data())
     guard url.scheme == appScheme, url.host == appHost,
@@ -329,7 +329,9 @@ final class ApiClient: @unchecked Sendable {
     if raw.hasPrefix(apiPrefix) {
       let path = raw + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
       guard let request = request(BridgeRequest(method: "GET", path: path)) else { return missing }
+      let asked = holder()
       let response = try await send(request)
+      guard holder() == asked else { return missing }
       guard response.status == 200 else { return response }
       return partial(response.body, range: range, headers: response.headers)
     }

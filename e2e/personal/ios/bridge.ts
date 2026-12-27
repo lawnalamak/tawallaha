@@ -42,6 +42,8 @@ export function startHost() {
     })
   /** ما يصل الصفحة من الجانب الأصلي، لفحص أن الكوكي لا يمر. */
   const replies: any[] = []
+  /** حالة كل مرفق خاص طلبت الصفحة عرضه. */
+  const loads: { path: string; status: number }[] = []
   /** دون اتصال: يفشل الطلب الأصلي كما يفعل URLSession، ولا يصل الخادم. */
   const network = { up: true }
 
@@ -64,6 +66,8 @@ export function startHost() {
     await context.route(ORIGIN + '/**', async (route) => {
       const url = route.request().url().replace(ORIGIN, 'tawallaha://app')
       const { value } = await ask({ op: 'load', url, range: route.request().headers().range })
+      const { pathname } = new URL(route.request().url())
+      if (pathname.startsWith('/api/')) loads.push({ path: pathname, status: value.status })
       await route.fulfill({
         status: value.status,
         headers: value.headers,
@@ -74,5 +78,5 @@ export function startHost() {
     await context.route(/^https?:\/\/(?!app\.tawallaha\.test)/, (route) => route.abort())
   }
 
-  return { native, replies, network, stop: () => host.kill() }
+  return { native, replies, loads, network, stop: () => host.kill() }
 }
