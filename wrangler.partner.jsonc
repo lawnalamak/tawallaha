@@ -1,0 +1,56 @@
+{
+  "name": "tawallaha-partner",
+  "account_id": "15df3367034fd88059caf04758714436",
+  "main": "server/partner/web-host.ts",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "routes": [
+    {
+      "pattern": "tawallaha.com/partners/portal",
+      "zone_name": "tawallaha.com"
+    },
+    {
+      "pattern": "tawallaha.com/partners/portal/*",
+      "zone_name": "tawallaha.com"
+    },
+    {
+      "pattern": "tawallaha.com/partner/v1/*",
+      "zone_name": "tawallaha.com"
+    }
+  ],
+  "assets": {
+    "directory": "./dist/partner-site",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PARTNER_PORTAL",
+        "class_name": "PartnerPortal"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "portal-v1",
+      "new_sqlite_classes": [
+        "PartnerPortal"
+      ]
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "AUTH_LIMIT",
+      "namespace_id": "47119",
+      "simple": {
+        "limit": 12,
+        "period": 60
+      }
+    }
+  ]
+}
