@@ -42,7 +42,7 @@ export function Partners() {
           { key: 'services', label: L('الخدمة', 'Service'), options: categoryOptions },
         ]}
         columns={[
-          { key: 'name', title: L('الجهة', 'Partner'), render: (p) => p.name, sortable: true },
+          { key: 'name', title: L('الجهة', 'Partner'), render: (p) => p.name ?? <>{p.id} <span className="muted">{L('الاسم مخفي', 'name hidden')}</span></>, sortable: true },
           { key: 'status', title: L('الحالة', 'Status'), render: (p) => <PartnerBadge status={p.status} /> },
           { key: 'city', title: L('المدينة', 'City'), render: (p) => p.city ?? '—' },
           { key: 'services', title: L('الخدمات', 'Services'), render: (p) => p.services?.join('، ') ?? '—' },
@@ -82,8 +82,9 @@ export function PartnerPage({ id }: { id: string }) {
         const yesNo = (v: boolean | undefined) => (v === undefined ? '—' : v ? L('نعم', 'Yes') : L('لا', 'No'))
         return (
           <div className="grid two">
-            <Card title={<>{p.name} <PartnerBadge status={p.status} /></>}>
+            <Card title={<>{p.name ?? p.id} <PartnerBadge status={p.status} /></>}>
               <Facts items={[
+                [L('الاسم', 'Name'), p.name ?? <span className="muted">{L('مخفي: لا يظهر إلا اسم المنشأة', 'Hidden: only a company is named')}</span>],
                 [L('النوع', 'Kind'), p.kind === undefined ? '—' : p.kind === 'company' ? L('منشأة', 'Company') : L('فرد', 'Individual')],
                 [L('شريك ضيف', 'Guest'), yesNo(p.guest)],
                 [L('متاح الآن', 'Available'), yesNo(p.available)],

@@ -29,7 +29,8 @@ export async function matrix(tx: StoreTx): Promise<Record<Role, Permission[]>> {
 
 /**
  * The caller behind a session cookie, or undefined. Expired, idle, revoked and disabled look the same.
- * `renew` is false for requests the console makes on its own, so an unattended screen still times out.
+ * `renew` is true only when the person did something since the console last said so, so an unattended screen still
+ * times out, whatever it refreshes on its own.
  */
 export async function authenticate(tx: StoreTx, value: string, now: number, renew: boolean): Promise<Actor | undefined> {
   const key = digest(value)

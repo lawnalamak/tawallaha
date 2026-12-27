@@ -26,7 +26,7 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'npm run build:demo && npm run preview:demo -- --host 127.0.0.1 --strictPort --bypass-lock', cwd, url: DEMO, reuseExistingServer: false },
-    { command: 'npm run build && npm run preview -- --host 127.0.0.1 --strictPort --bypass-lock', cwd, url: SERVER, reuseExistingServer: false },
-    { command: 'npx vite build --outDir dist-local && node --import tsx server/test/local-server.ts', cwd, url: LOCAL, reuseExistingServer: false },
+    { command: 'npm run build && npm run preview -- --host 127.0.0.1 --strictPort --bypass-lock', cwd, url: `${SERVER}/admin/`, reuseExistingServer: false },
+    { command: 'npx vite build --outDir dist-local && node --import tsx server/test/local-server.ts', cwd, url: `${LOCAL}/admin/`, reuseExistingServer: false },
   ],
 })

@@ -23,8 +23,8 @@ const full = (): Sources => ({
   users: answer([{ id: 'us_0', name: 'Mohammed Fixture', phone: '+966551234567', language: 'ar', lastActiveAt: NOW, costUsd: 3, ...HIDDEN }]),
   partners: answer([{ id: 'pt_1', name: `Fixture ${PHONES[0]}`, city: 'Riyadh', services: ['plumbing'], available: true, ...HIDDEN }]),
   requestDetail: async (id: string) => (id === 'rq_07' ? {
-    offers: [{ partnerName: 'Fixture Co', price: 150, currency: 'SAR', kind: 'total', slot: `after ${PHONES[1]}`, at: NOW, ...HIDDEN }],
-    contacts: [{ partnerName: 'Fixture Co', status: 'delivered', ...HIDDEN }],
+    offers: [{ partnerName: 'Fixture Co', partnerKind: 'company' as const, price: 150, currency: 'SAR', kind: 'total', slot: `after ${PHONES[1]}`, at: NOW, ...HIDDEN }],
+    contacts: [{ partnerName: 'Fixture Co', partnerKind: 'company' as const, status: 'delivered', ...HIDDEN }],
     errors: [], ...HIDDEN,
   } : {}),
 })
@@ -67,7 +67,7 @@ test('only contract fields leave, with identity masked and free text scrubbed', 
   for (const resource of ['requests', 'users', 'partners']) clean((await owner.post(`/list/${resource}`, { pageSize: 200 })).body)
   clean((await owner.get('/requests/rq_07')).body)
   const user = (await owner.post('/list/users')).body.rows[0]
-  assert.deepEqual([user.name, user.phone], ['M•••', '•••67'])
+  assert.deepEqual([user.name, user.phone], [undefined, '•••67'])
   // Search runs on what is published, so it cannot be used to test for a hidden value.
   for (const q of ['551234567', 'someone@', PRIVATE_TEXT]) assert.equal((await owner.post('/list/requests', { q })).body.total, 0, q)
   assert.equal((await owner.post('/list/users', { q: 'Mohammed' })).body.total, 0)
@@ -195,7 +195,7 @@ test('a field a source never fills is reported as not provided, not counted as n
   assert.deepEqual([u.figures.open.state, u.figures.requests.state, u.daily.state, u.statusMix.state], ['ok', 'not_provided', 'not_provided', 'not_provided'])
 })
 
-test('reading lists and details does not keep an unattended request screen signed in', async () => {
+test('an unattended request screen does not keep a session, however often it refreshes', async () => {
   const h = await setup()
   const owner = await h.as('owner')
   for (let minutes = 10; minutes <= 20; minutes += 10) {
@@ -247,4 +247,31 @@ test('the requests list carries the number of records in each status, whatever i
   const page = (await owner.post('/list/requests', { filters: { status: 'completed' }, pageSize: 1 })).body
   assert.deepEqual([page.total, page.counts], [1, { new: 2, completed: 1 }])
   assert.equal((await owner.post('/list/users')).body.counts, undefined)
+})
+
+test('a person\'s name never leaves, and a partner\'s only when the source says it is a company', async () => {
+  const detail = {
+    contacts: [{ partnerName: 'Shop Co', partnerKind: 'company' }, { partnerName: 'Person Fixture', partnerKind: 'individual' }, { partnerName: 'Unsaid Fixture' }],
+    offers: [{ partnerName: 'Person Fixture', partnerKind: 'individual', price: 1, currency: 'SAR' }, { partnerName: 'Shop Co', partnerKind: 'company', price: 2, currency: 'SAR' }],
+  }
+  const h = await setup({
+    requests: answer([{ id: 'rq_1', status: 'new' }]),
+    users: answer([{ id: 'us_1', name: 'Person Fixture', city: 'Riyadh' }]),
+    partners: answer([
+      { id: 'pt_1', name: 'Shop Co', kind: 'company' },
+      { id: 'pt_2', name: 'Person Fixture', kind: 'individual' },
+      { id: 'pt_3', name: 'Unsaid Fixture' },
+    ] as any[]),
+    requestDetail: async () => detail as any,
+  })
+  const owner = await h.as('owner')
+  const users = (await owner.post('/list/users')).body
+  assert.deepEqual([users.rows, users.fields], [[{ id: 'us_1', city: 'Riyadh' }], ['id', 'city']])
+  const partners = (await owner.post('/list/partners')).body
+  assert.deepEqual(partners.rows.map((p: any) => [p.id, p.name]), [['pt_1', 'Shop Co'], ['pt_2', undefined], ['pt_3', undefined]])
+  const request = (await owner.get('/requests/rq_1')).body
+  assert.deepEqual(request.contacts.map((c: any) => c.partnerName), ['Shop Co', undefined, undefined])
+  assert.deepEqual(request.offers.map((o: any) => o.partnerName), [undefined, 'Shop Co'])
+  // A hidden name is not there to be searched or guessed at.
+  for (const resource of ['users', 'partners']) assert.equal((await owner.post(`/list/${resource}`, { q: 'Fixture' })).body.total, 0, resource)
 })

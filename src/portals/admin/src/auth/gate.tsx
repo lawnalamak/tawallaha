@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, isValidSession, type AdminApi, type Session } from '../../../../../shared/contracts/admin/index.js'
+import { activity } from '../api/activity.js'
 import type { Backend } from '../backend/types.js'
 import { useI18n } from '../lib/i18n.js'
 import { prefs } from '../lib/store.js'
@@ -195,8 +196,10 @@ export function AuthGate({ backend, tools, children }: Props) {
     const idle = () => Date.now() - Math.max(active.current, prefs.get('activeAt', 0)) >= IDLE_MS
     const touch = () => {
       // A tab woken after the idle limit must not count the wake-up click as activity.
-      if (idle()) end('idle')
-      else if (Date.now() - active.current >= 10_000) markActive()
+      if (idle()) return end('idle')
+      // The server hears of it with the next request: see api/activity.ts.
+      activity.note()
+      if (Date.now() - active.current >= 10_000) markActive()
     }
     const check = () => {
       if (Date.now() >= expiresAt) end('expired')
@@ -209,11 +212,13 @@ export function AuthGate({ backend, tools, children }: Props) {
     const clock = setInterval(check, 5_000)
     addEventListener('pointerdown', touch, true)
     addEventListener('keydown', touch, true)
+    addEventListener('wheel', touch, { capture: true, passive: true })
     document.addEventListener('visibilitychange', wake)
     return () => {
       clearInterval(clock)
       removeEventListener('pointerdown', touch, true)
       removeEventListener('keydown', touch, true)
+      removeEventListener('wheel', touch, true)
       document.removeEventListener('visibilitychange', wake)
     }
   }, [staffId, expiresAt, end, revalidate, markActive])
@@ -235,6 +240,7 @@ export function AuthGate({ backend, tools, children }: Props) {
         settle={settle}
         onSignedIn={(session) => {
           prefs.set('logoutPending', false)
+          activity.note()
           markActive()
           enter({ status: 'in', session, held: false })
         }}

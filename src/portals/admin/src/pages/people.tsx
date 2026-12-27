@@ -33,7 +33,6 @@ export function Users() {
         ]}
         columns={[
           { key: 'id', title: L('المستخدم', 'User'), render: (u) => u.id },
-          { key: 'name', title: L('الاسم', 'Name'), render: (u) => u.name ?? '—' },
           { key: 'status', title: L('الحالة', 'Status'), render: (u) => <UserStatusBadge status={u.status} /> },
           { key: 'city', title: L('المدينة', 'City'), render: (u) => u.city ?? '—', sortable: true },
           { key: 'language', title: L('اللغة', 'Language'), render: (u) => u.language ?? '—' },
@@ -94,7 +93,7 @@ export function UserPage({ id }: { id: string }) {
             <div className="grid two">
               <Card title={<>{user.id} <UserStatusBadge status={user.status} /></>}>
                 <Facts items={[
-                  [L('الاسم', 'Name'), user.name ?? '—'],
+                  [L('الاسم', 'Name'), <span className="muted">{L('مخفي افتراضيًا', 'Hidden by default')}</span>],
                   [L('الهاتف', 'Phone'), <bdi dir="ltr">{user.phone ?? '—'}</bdi>],
                   [L('اللغة', 'Language'), user.language ?? '—'],
                   [L('البلد والمدينة', 'Country / city'), [user.country, user.city].filter(Boolean).join(' — ') || '—'],

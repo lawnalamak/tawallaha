@@ -64,9 +64,20 @@ export function LoginScreen({ backend, notice, tools, onSignedIn, settle }: Prop
   const [inviting, setInviting] = useState(token !== '')
   const [activated, setActivated] = useState(false)
 
-  // The invitation token is taken out of the address bar as soon as it has been read.
+  // The invitation token is taken out of the address bar as soon as it has been read. A link opened into a tab that
+  // already shows this screen changes only the fragment, so nothing reloads and it has to be watched for.
   useEffect(() => {
-    if (location.hash.startsWith('#/invite')) history.replaceState(null, '', '#/')
+    const take = () => {
+      const found = linkToken()
+      if (location.hash.startsWith('#/invite')) history.replaceState(null, '', '#/')
+      if (!found) return
+      setToken(found)
+      setActivated(false)
+      setInviting(true)
+    }
+    take()
+    addEventListener('hashchange', take)
+    return () => removeEventListener('hashchange', take)
   }, [])
   const leaveInvite = (done: boolean) => {
     setToken('')
@@ -114,7 +125,7 @@ export function LoginScreen({ backend, notice, tools, onSignedIn, settle }: Prop
       {activated && !error && <p className="callout" role="status">{L('تم تفعيل الحساب. ادخل ببريدك وكلمة المرور واستخدم الرمز التالي عند تغيّره في تطبيق المصادقة.', 'Account activated. Now sign in with your email, password and verification code.')}</p>}
       {notice && !activated && !inviting && !error && <p className="callout" role="status">{L(...NOTICES[notice])}</p>}
       {error && <p className="callout bad" role="alert">{L(...ERRORS[error]!)}</p>}
-      {inviting ? <InviteForm backend={backend} initialToken={token} onDone={() => leaveInvite(true)} onBack={() => leaveInvite(false)} /> : <form onSubmit={submit}>
+      {inviting ? <InviteForm key={token} backend={backend} initialToken={token} onDone={() => leaveInvite(true)} onBack={() => leaveInvite(false)} /> : <form onSubmit={submit}>
         {!challengeId ? (
           <>
             {demo && (

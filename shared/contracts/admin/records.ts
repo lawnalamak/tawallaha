@@ -21,8 +21,8 @@ export interface RequestRow {
 
 export interface UserRow {
   id: string
-  /** Name and phone are masked by the server before they leave it. */
-  name?: string; phone?: string
+  /** Masked by the server before it leaves. A person's name is not sent at all: only `revealContact` gives it. */
+  phone?: string
   language?: string; country?: string; city?: string; createdAt?: number; lastActiveAt?: number
   status?: UserStatus; requests?: number; costUsd?: number
   rating?: number; complaints?: number; abuseFlags?: number; preferences?: string[]; version?: number
@@ -30,7 +30,8 @@ export interface UserRow {
 
 export interface PartnerRow {
   id: string
-  name: string
+  /** A company's name only. A person's, or one whose `kind` the source does not say, is not sent. */
+  name?: string
   kind?: 'company' | 'individual'; guest?: boolean; status?: PartnerStatus; available?: boolean
   city?: string; coverage?: string[]; services?: string[]; branches?: number
   responseRate?: number; acceptRate?: number; completionRate?: number; rating?: number; complaints?: number
@@ -42,8 +43,8 @@ export type AppointmentStage = (typeof APPOINTMENT_STAGES)[number]
 
 /** What one request has beyond its row. A missing section is unknown; an empty one is none. */
 export interface RequestExtras {
-  contacts?: { partnerId?: string; partnerName?: string; status?: MessageStatus; at?: number }[]
-  offers?: { partnerName?: string; price: number; currency: string; kind?: 'total' | 'visit'; slot?: string; note?: string; at?: number; withdrawn?: boolean }[]
+  contacts?: { partnerId?: string; partnerName?: string; partnerKind?: 'company' | 'individual'; status?: MessageStatus; at?: number }[]
+  offers?: { partnerName?: string; partnerKind?: 'company' | 'individual'; price: number; currency: string; kind?: 'total' | 'visit'; slot?: string; note?: string; at?: number; withdrawn?: boolean }[]
   approvals?: { decision: 'pending' | 'approved' | 'rejected'; what?: string; at?: number }[]
   appointments?: { stage?: AppointmentStage; what?: string; at?: number }[]
   errors?: { code: string; text?: string; at?: number }[]
@@ -54,7 +55,7 @@ export interface RequestView extends RequestRow, RequestExtras {
   /** Why none of the extra sections could be read. */
   detail?: 'not_connected' | 'failed'
   understanding?: { goal: string; city: string; budget?: string; confidence: number }
-  customer?: { name: string; phone: string }
+  customer?: { name?: string; phone: string }
   searches?: { at: number; query: string; results: number }[]
   negotiations?: { at: number; text: string }[]
   costs?: { category: CostCategory; amountUsd: number; basis: DataBasis }[]

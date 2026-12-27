@@ -72,3 +72,71 @@ try {
 } finally {
   await mf.dispose()
 }
+
+// The server's own contract for any AdminStore (server/test/store-contract.ts), run inside workerd against
+// real SQLite-backed storage: one fresh object per case. `node:test` is swapped for a list the object can run.
+const contract = await build({
+  stdin: {
+    resolveDir: fileURLToPath(new URL('.', import.meta.url)),
+    contents: `
+      import {cases} from 'node:test'
+      import {createDurableStore} from '../../src/portals/admin/server/durable-store.ts'
+      import {storeContract} from '../../src/portals/admin/server/test/store-contract.ts'
+      export class Directory {
+        constructor(state){this.storage=state.storage}
+        async fetch(req) {
+          const first = cases.length
+          storeContract('durable', () => createDurableStore(this.storage))
+          const mine = cases.splice(first)
+          const i = Number(new URL(req.url).pathname.slice(1))
+          try { await mine[i].run() } catch(e) { return Response.json({count: mine.length, name: mine[i].name, error: String(e.message)}) }
+          return Response.json({count: mine.length, name: mine[i].name})
+        }
+      }
+      export default {fetch(req,env){return env.DB.get(env.DB.idFromName(new URL(req.url).pathname)).fetch(req)}}
+    `,
+  },
+  format: 'esm',
+  bundle: true,
+  write: false,
+  platform: 'neutral',
+  external: ['node:assert/strict'],
+  plugins: [
+    {
+      name: 'node-test-list',
+      setup(b) {
+        b.onResolve({ filter: /^node:test$/ }, () => ({ path: 'list', namespace: 'list' }))
+        b.onLoad({ filter: /.*/, namespace: 'list' }, () => ({
+          contents: 'export const cases = []; export const test = (name, run) => cases.push({ name, run })',
+        }))
+      },
+    },
+  ],
+})
+const runner = new Miniflare({
+  modules: true,
+  script: contract.outputFiles[0].text,
+  compatibilityDate: '2025-12-01',
+  compatibilityFlags: ['nodejs_compat'],
+  durableObjects: { DB: { className: 'Directory', useSQLite: true } },
+  outboundService: () => {
+    throw Error('offline')
+  },
+})
+try {
+  const failed = []
+  let count = 1
+  for (let i = 0; i < count; i++) {
+    const reply = await runner.dispatchFetch('https://local.invalid/' + i)
+    const text = await reply.text()
+    assert.equal(reply.status, 200, text)
+    const result = JSON.parse(text)
+    count = result.count
+    console.log(result.error ? 'FAIL' : 'PASS', result.name, result.error ?? '')
+    if (result.error) failed.push(result.name)
+  }
+  assert.ok(count >= 3, 'the contract has no cases')
+  assert.deepEqual(failed, [])
+} finally {
+  await runner.dispose()
+}

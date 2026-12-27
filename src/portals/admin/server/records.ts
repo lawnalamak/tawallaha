@@ -1,6 +1,7 @@
 /**
  * The read layer behind the requests, people and partners screens. A source hands over records; only the
- * contract's fields leave, each one checked, with identity masked and free text scrubbed. A field the source did
+ * contract's fields leave, each one checked, with identity masked and free text scrubbed. A person's name does not
+ * leave at all, and a partner's only when the source says it is a company. A field the source did
  * not give is left out. What the caller may not see is removed before search, sort and filter run.
  */
 import {
@@ -10,7 +11,7 @@ import {
 import { runQuery, statusCounts } from '../src/api/query.js'
 import { readQuery } from './lists.js'
 import type { AdminServerOptions, SourceData } from './ports.js'
-import { maskName, maskPhone, opaque, scrub } from './redact.js'
+import { maskPhone, opaque, scrub } from './redact.js'
 import { within } from './source.js'
 
 export const RECORD_LISTS = ['requests', 'users', 'partners'] as const
@@ -26,7 +27,6 @@ const text: Read = (v) => scrub(string(v))
 const id: Read = (v) => (opaque(string(v)) ? v : bad())
 const oneOf = (...values: readonly string[]): Read => (v) => (values.includes(string(v)) ? v : bad())
 const list = (item: Read): Read => (v) => (Array.isArray(v) ? v.map(item) : bad())
-const name: Read = (v) => maskName(string(v))
 const phone: Read = (v) => maskPhone(string(v))
 
 interface Field { read: Read; required?: boolean; needs?: Permission }
@@ -44,13 +44,13 @@ const REQUEST: Schema<RequestRow> = {
   costUsd: f(number, money), stuckReason: f(text), suggestedAction: f(text), attentionSince: f(number), retries: f(number), version: f(number),
 }
 const USER: Schema<UserRow> = {
-  id: f(id, required), name: f(name), phone: f(phone), language: f(text), country: f(text), city: f(text),
+  id: f(id, required), phone: f(phone), language: f(text), country: f(text), city: f(text),
   createdAt: f(number), lastActiveAt: f(number), status: f(oneOf('active', 'blocked', 'deletion_requested', 'deleted')),
   requests: f(number), costUsd: f(number, money), rating: f(number), complaints: f(number), abuseFlags: f(number),
   preferences: f(list(text)), version: f(number),
 }
 const PARTNER: Schema<PartnerRow> = {
-  id: f(id, required), name: f(text, required), kind: f(oneOf('company', 'individual')), guest: f(flag),
+  id: f(id, required), name: f(text), kind: f(oneOf('company', 'individual')), guest: f(flag),
   status: f(oneOf('pending', 'verified', 'suspended', 'rejected')), available: f(flag), city: f(text),
   coverage: f(list(text)), services: f(list(text)), branches: f(number), responseRate: f(number), acceptRate: f(number),
   completionRate: f(number), rating: f(number), complaints: f(number), createdAt: f(number), lastResponseAt: f(number),
@@ -76,6 +76,13 @@ function publish<T>(record: unknown, schema: Record<string, Field>, permissions:
     if (!field.needs || permissions.includes(field.needs)) out[key] = published
   }
   return out as T
+}
+
+/** The name may be a person's unless the record says otherwise, so it goes only with `company`. */
+function companyOnly<T extends object>(record: T, name: string, kind: string): T {
+  const out = record as Record<string, unknown>
+  if (out[kind] !== 'company') delete out[name]
+  return record
 }
 
 /** Yes-or-no filters the screens offer, worked out from the field that answers each. */
@@ -116,7 +123,9 @@ async function read(options: AdminServerOptions, resource: RecordList, permissio
   try {
     const data = await within(source, options.sourceTimeoutMs)
     if (!Array.isArray(data?.rows) || !Number.isFinite(data.asOf) || !Number.isFinite(data.since)) bad()
-    const rows = data.rows.map((row) => publish<{ id: string }>(row, ROWS[resource].schema, permissions))
+    const published = data.rows.map((row) => publish<{ id: string }>(row, ROWS[resource].schema, permissions))
+    // Before search and sort, so a hidden name cannot be found by probing for it.
+    const rows = resource === 'partners' ? published.map((row) => companyOnly(row, 'name', 'kind')) : published
     if (new Set(rows.map((row) => row.id)).size !== rows.length) bad()
     return { rows, asOf: data.asOf, since: data.since }
   } catch (error) {
@@ -141,10 +150,10 @@ export async function listRecords(
 const EXTRAS: { [K in keyof Required<RequestExtras>]: Record<string, Field> } = {
   contacts: {
     partnerId: f(id, partnerIdentity), partnerName: f(text, partnerIdentity),
-    status: f(oneOf('accepted', 'sent', 'delivered', 'read', 'failed')), at: f(number),
+    partnerKind: f(oneOf('company', 'individual'), partnerIdentity), status: f(oneOf('accepted', 'sent', 'delivered', 'read', 'failed')), at: f(number),
   },
   offers: {
-    partnerName: f(text, partnerIdentity), price: f(number, required), currency: f(text, required), kind: f(oneOf('total', 'visit')),
+    partnerName: f(text, partnerIdentity), partnerKind: f(oneOf('company', 'individual'), partnerIdentity), price: f(number, required), currency: f(text, required), kind: f(oneOf('total', 'visit')),
     slot: f(text), note: f(text), at: f(number), withdrawn: f(flag),
   },
   approvals: { decision: f(oneOf('pending', 'approved', 'rejected'), required), what: f(text), at: f(number) },
@@ -164,7 +173,7 @@ export async function requestView(options: AdminServerOptions, permissions: read
     const sections = Object.entries(EXTRAS).flatMap(([key, schema]) => {
       const items = (extras as Record<string, unknown>)[key]
       if (items === undefined) return []
-      return [[key, Array.isArray(items) ? items.map((item) => publish(item, schema, permissions)) : bad()]]
+      return [[key, Array.isArray(items) ? items.map((item) => companyOnly(publish<object>(item, schema, permissions), 'partnerName', 'partnerKind')) : bad()]]
     })
     return { ...row, ...(Object.fromEntries(sections) as RequestExtras) }
   } catch (error) {

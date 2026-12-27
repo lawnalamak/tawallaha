@@ -12,7 +12,7 @@ export function fakeRecords(now: number) {
     priority: 'normal', version: 1, firstResponseMs: 2_000, offersCount: 1, costUsd: 0.5, retries: 0, stuckReason: PRIVATE_TEXT, ...extra,
   })
   const user = (id: string): User => ({
-    id, name: PRIVATE_TEXT, phone: PRIVATE_TEXT, language: 'ar', country: 'SA', city: 'Riyadh', createdAt: at, lastActiveAt: at, status: 'active',
+    id, name: 'PRIVATE-FIXTURE-NAME', phone: PRIVATE_TEXT, language: 'ar', country: 'SA', city: 'Riyadh', createdAt: at, lastActiveAt: at, status: 'active',
     requests: 1, costUsd: 1, complaints: 0, abuseFlags: 0, preferences: [PRIVATE_TEXT], version: 1,
   })
   const partner = (id: string, available: boolean): Partner => ({
@@ -33,8 +33,8 @@ export function fakeSources(now: () => number, { empty = false } = {}): Required
   const source = <K extends keyof ReturnType<typeof fakeRecords>>(key: K) => async (): Promise<SourceData<ReturnType<typeof fakeRecords>[K][number]>> =>
     ({ rows: empty ? [] : (fakeRecords(now())[key] as ReturnType<typeof fakeRecords>[K][number][]), asOf: now(), since: 0 })
   const requestDetail = async (id: string) => (id !== 'R-2' || empty ? {} : {
-    contacts: [{ partnerId: 'P-1', partnerName: 'جهة وهمية', status: 'delivered' as const, at: now() }],
-    offers: [{ partnerName: 'جهة وهمية', price: 150, currency: 'SAR', kind: 'total' as const, at: now() }],
+    contacts: [{ partnerId: 'P-1', partnerName: 'جهة وهمية', partnerKind: 'company' as const, status: 'delivered' as const, at: now() }],
+    offers: [{ partnerName: 'جهة وهمية', partnerKind: 'company' as const, price: 150, currency: 'SAR', kind: 'total' as const, at: now() }],
     errors: [],
   })
   return { requests: source('requests'), users: source('users'), partners: source('partners'), aiCalls: source('aiCalls'), costs: source('costs'), requestDetail }

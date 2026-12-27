@@ -1,19 +1,27 @@
 /**
- * The real console build in front of the real server layer, on this machine only, with invented people and figures.
+ * A test harness, not an entry: the product's one entry is ../host.ts. This serves the real console build in front of
+ * the real server layer, on this machine only, with invented people and figures. Static files go through host.ts
+ * itself, so its redirect, file allowlist and content policy are what the browser tests run under.
  * `/__test__/…` lets the browser tests expire a session or break a source. None of this is part of the layer.
+ *
+ * A second port holds an empty store, for the first owner's activation.
  */
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import type { Role } from '../../../../../shared/contracts/admin/index.js'
 import { createAdminHandler } from '../handler.js'
+import host from '../host.js'
+import { createOwnerInvite } from '../invites.js'
 import { createMemoryStore } from '../memory-store.js'
-import type { OverviewSources } from '../ports.js'
+import type { AdminServerOptions, OverviewSources } from '../ports.js'
 import { createNodeVerifier } from '../verifier.js'
 import { fakeSources } from './fake-data.js'
 
 const PORT = 4175
 const ORIGIN = `http://127.0.0.1:${PORT}`
+const FIRST_RUN_PORT = 4176
+const FIRST_RUN = `http://127.0.0.1:${FIRST_RUN_PORT}`
 const ROOT = join(process.cwd(), 'dist-local')
 const PASSWORD = 'fixture horse battery'
 /** A test-only authenticator secret, the same for every invented account. */
@@ -22,7 +30,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -50,10 +58,45 @@ const many: OverviewSources = {
 }
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }
-const handle = createAdminHandler({
-  store, verifier, origin: ORIGIN, basis: 'demo', clientIp: () => '127.0.0.1',
+const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
+
+/** What the host's static files do: `/admin/` is the built page, the rest of the build is beside it. */
+async function asset(request: Request): Promise<Response> {
+  const path = new URL(request.url).pathname.slice('/admin'.length)
+  const file = join(ROOT, normalize(path === '/' ? '/index.html' : path))
+  try {
+    if (!file.startsWith(ROOT)) throw new Error('outside')
+    return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' } })
+  } catch {
+    return new Response('not found', { status: 404 })
+  }
+}
+
+const PRODUCT = 'https://tawallaha.com'
+/** The API on this machine's origin; everything else is what host.ts answers for the same path. */
+function mount(options: AdminServerOptions) {
+  const api = createAdminHandler(options)
+  return async (request: Request) => {
+    const { pathname, search } = new URL(request.url)
+    if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return api(request)
+    const reply = await host.fetch(new Request(PRODUCT + pathname + search, { method: request.method }), {
+      ASSETS: { fetch: asset },
+    } as unknown as Parameters<typeof host.fetch>[1])
+    const location = reply.headers.get('location')
+    if (!location) return reply
+    return new Response(null, { status: reply.status, headers: { location: location.replace(PRODUCT, options.origin) } })
+  }
+}
+
+const common = { verifier, basis: 'demo' as const, clientIp: () => '127.0.0.1' }
+const populated = mount({
+  ...common, store, origin: ORIGIN,
   sources: new Proxy({} as OverviewSources, { get: (_, key) => sources[key as keyof OverviewSources] }),
 })
+/** Invitations of the empty deployment end up here instead of in anyone's mail. */
+let lastLink = ''
+const firstRun = { ...common, store: createMemoryStore(), origin: FIRST_RUN, invites: { send: async ({ link }: { link: string }) => void (lastLink = link) } }
+const firstSite = mount(firstRun)
 
 async function control(path: string, body: Record<string, string>) {
   if (path === '/__test__/sources') {
@@ -71,28 +114,26 @@ async function control(path: string, body: Record<string, string>) {
     })
 }
 
-const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
-
-createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', ORIGIN)
-  const chunks: Buffer[] = []
-  for await (const chunk of req) chunks.push(chunk as Buffer)
-  if (url.pathname.startsWith('/__test__/')) {
-    await control(url.pathname, JSON.parse(Buffer.concat(chunks).toString() || '{}'))
-    return void res.writeHead(204).end()
-  }
-  if (url.pathname.startsWith('/api/admin/')) {
+function serve(port: number, origin: string, site: (request: Request) => Promise<Response>) {
+  createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', origin)
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk as Buffer)
+    if (url.pathname === '/__test__/owner-invite' && origin === FIRST_RUN) {
+      await createOwnerInvite(firstRun, JSON.parse(Buffer.concat(chunks).toString()))
+      return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ link: lastLink }))
+    }
+    if (url.pathname.startsWith('/__test__/')) {
+      await control(url.pathname, JSON.parse(Buffer.concat(chunks).toString() || '{}'))
+      return void res.writeHead(204).end()
+    }
     const headers = Object.entries(req.headers).filter((e): e is [string, string] => typeof e[1] === 'string')
-    const reply = await handle(new Request(url, { method: req.method, headers, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) }))
+    const reply = await site(new Request(url, { method: req.method, headers, body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks) }))
     res.writeHead(reply.status, Object.fromEntries(reply.headers))
-    return void res.end(Buffer.from(await reply.arrayBuffer()))
-  }
-  const file = join(ROOT, normalize(url.pathname === '/' ? '/index.html' : url.pathname))
-  try {
-    if (!file.startsWith(ROOT)) throw new Error('outside')
-    const content = await readFile(file)
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(content)
-  } catch {
-    res.writeHead(404).end()
-  }
-}).listen(PORT, '127.0.0.1')
+    res.end(Buffer.from(await reply.arrayBuffer()))
+  }).listen(port, '127.0.0.1')
+}
+
+// The empty one first: the test runner waits for the other.
+serve(FIRST_RUN_PORT, FIRST_RUN, firstSite)
+serve(PORT, ORIGIN, populated)

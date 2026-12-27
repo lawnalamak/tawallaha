@@ -27,6 +27,8 @@ const inlineIcon: Plugin = {
 const isDemo = (mode: string) => mode === 'demo' || mode === 'preview-file'
 
 export default defineConfig(({ mode }) => ({
+  // The real console lives under /admin/ on the site's own origin; the demo previews stand alone.
+  base: isDemo(mode) ? '/' : '/admin/',
   plugins: [react(), ...(isDemo(mode) ? [demoHtml] : []), ...(mode === 'preview-file' ? [inlineIcon, viteSingleFile()] : [])],
   // Demo code enters the bundle only when a demo mode is asked for by name.
   resolve: { alias: isDemo(mode) ? [{ find: /^\.\/backend\/active\.js$/, replacement: fileURLToPath(new URL('./src/backend/demo.ts', import.meta.url)) }] : [] },

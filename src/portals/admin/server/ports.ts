@@ -109,7 +109,7 @@ export interface AdminServerOptions {
   invites?: InviteDelivery
   /** The only origin allowed to call the API, for example `https://admin.example.com`. */
   origin: string
-  /** Where the console is served; invitation links are `<appUrl>#/invite/<token>`. Defaults to `<origin>/`. */
+  /** Where the console is served; invitation links are `<appUrl>#/invite/<token>`. Defaults to `<origin>/admin/`. */
   appUrl?: string
   /** The caller's network address, from a header the host itself sets (on Cloudflare: `cf-connecting-ip`). */
   clientIp: (request: Request) => string

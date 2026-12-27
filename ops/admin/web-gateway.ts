@@ -10,7 +10,9 @@ export default {
       return env.ASSETS.fetch(request)
     if (origin !== 'https://tawallaha.com') return new Response(null, { status: 404 })
     const headers = new Headers()
-    for (const name of ['cf-connecting-ip', 'content-type', 'origin', 'user-agent', 'x-admin-request']) {
+    // x-admin-activity is what renews the idle limit: dropped here, every session would end 30 minutes after sign-in.
+    const forwarded = ['cf-connecting-ip', 'content-type', 'origin', 'user-agent', 'x-admin-request', 'x-admin-activity']
+    for (const name of forwarded) {
       const value = request.headers.get(name)
       if (value) headers.set(name, value)
     }

@@ -18,10 +18,10 @@ export interface TimelineEvent { at: number; kind: 'status' | 'message' | 'searc
 
 export interface RequestDetail extends ServiceRequest {
   understanding: { goal: string; city: string; budget?: string; confidence: number }
-  customer: { name: string; phone: string }
+  customer: { phone: string }
   searches: { at: number; query: string; results: number }[]
-  contacts: { partnerId: string; partnerName: string; messageId: string; status: MessageStatus; at: number }[]
-  offers: { partnerName: string; price: number; currency: string; at: number; note: string }[]
+  contacts: { partnerId: string; partnerName?: string; messageId: string; status: MessageStatus; at: number }[]
+  offers: { partnerName?: string; price: number; currency: string; at: number; note: string }[]
   negotiations: { at: number; text: string }[]
   approvals: { at: number; what: string; decision: 'pending' | 'approved' | 'rejected' }[]
   appointments: { at: number; what: string }[]

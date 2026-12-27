@@ -7,7 +7,7 @@ import { harness, HOUR, MINUTE, ORIGIN, PASSWORD } from './harness.js'
 
 let keys = 0
 const action = (name: string, targetId: string, value?: string) => ({ action: name, targetId, value, reason: 'fixture reason', idempotencyKey: `i${++keys}` })
-const linkToken = (link: string) => link.slice(`${ORIGIN}/#/invite/`.length)
+const linkToken = (link: string) => link.slice(`${ORIGIN}/admin/#/invite/`.length)
 
 async function setup() {
   const h = await harness()

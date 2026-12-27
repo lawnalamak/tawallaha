@@ -15,7 +15,7 @@ async function invite(page: Page, role: string) {
   await expect(page.getByRole('row').filter({ hasText: EMAIL })).toContainText('دعوة معلقة')
 }
 const submitLogin = async (page: Page, password: string) => {
-  await page.getByLabel('البريد الوظيفي').fill(EMAIL)
+  await page.getByLabel('البريد الإلكتروني').fill(EMAIL)
   await page.getByLabel('كلمة المرور', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'متابعة' }).click()
 }
@@ -31,7 +31,7 @@ test('an invited employee activates, then signs in with email, password and code
   await expect(page.getByRole('alert')).toContainText('غير صحيحة')
   await expectClosed(page)
 
-  await page.getByRole('button', { name: 'تفعيل دعوة موظف' }).click()
+  await page.getByRole('button', { name: 'تفعيل الحساب لأول مرة' }).click()
   await page.getByLabel('دعوة تجريبية').selectOption({ label: EMAIL })
   await page.getByLabel('كلمة مرور جديدة').fill('short')
   await page.getByLabel('تأكيد كلمة المرور').fill('short')
@@ -60,7 +60,7 @@ test('an invited employee activates, then signs in with email, password and code
 
 test('there is no open sign-up: activation needs an issued invitation', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'تفعيل دعوة موظف' }).click()
+  await page.getByRole('button', { name: 'تفعيل الحساب لأول مرة' }).click()
   await expect(page.getByLabel('دعوة تجريبية').locator('option')).toHaveCount(1)
   await page.getByLabel('رمز الدعوة').fill('made-up-invitation')
   await page.getByLabel('كلمة مرور جديدة').fill(PASSWORD)

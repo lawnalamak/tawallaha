@@ -1,4 +1,4 @@
-import { ApiError, linkStates, RESOURCE_PERMISSION, type LinkTarget, type Permission, type Resource } from '../../../../shared/contracts/admin/index.js'
+import { ACTIVITY_HEADER, ApiError, linkStates, RESOURCE_PERMISSION, type LinkTarget, type Permission, type Resource } from '../../../../shared/contracts/admin/index.js'
 import { authenticate, matrix, view, type Actor } from './access.js'
 import { act } from './actions.js'
 import { login, logout, verify, type Context } from './auth.js'
@@ -13,9 +13,6 @@ const PUBLIC: Record<string, (context: Context) => Promise<Response>> = {
   '/auth/login': login, '/auth/verify': verify, '/auth/logout': logout,
   '/auth/invite/accept': accept, '/auth/invite/confirm': confirm, '/auth/invite/cancel': cancel,
 }
-
-/** The console asks these on a timer, so they never keep an idle session alive. */
-const AUTOMATIC = /^(GET \/(session|snapshot|alerts|system|requests\/[^/]+)|POST \/list\/requests)$/
 
 /** A card is a link only when the list behind it can be read. */
 const linkFor = (options: AdminServerOptions) => (target: LinkTarget) => unavailable(options)[target] ?? 'open'
@@ -79,7 +76,8 @@ export function createAdminHandler(options: AdminServerOptions): (request: Reque
     if (!value) return failure('unauthenticated')
     const answer = await options.store.transaction(async (tx) => {
       // A dead session is removed here, so answer rather than throw: throwing would undo the removal.
-      const actor = await authenticate(tx, value, now(), !AUTOMATIC.test(`${method} ${path}`))
+      // The console polls all day. Only a request it marks as following real input counts as someone being there.
+      const actor = await authenticate(tx, value, now(), request.headers.get(ACTIVITY_HEADER) === 'user')
       if (!actor) return failure('unauthenticated')
       const found = route(method, path, searchParams, body, options, now)
       if (found?.needs && !actor.permissions.includes(found.needs)) return failure('forbidden')

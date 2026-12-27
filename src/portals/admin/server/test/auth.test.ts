@@ -123,21 +123,24 @@ test('a challenge expires after five minutes and works once', async () => {
   assert.deepEqual([reply.status, reply.body.error], [401, 'expired'])
 })
 
+/** The console adds this to the first request after the person touched it. */
+const BY_HAND = { 'x-admin-activity': 'user' }
+
 test('a session ends after eight hours however busy it is', async () => {
   const h = await setup()
   const c = await h.signIn('owner')
   for (let minutes = 20; minutes < 8 * 60; minutes += 20) {
     h.clock.now += 20 * MINUTE
-    assert.equal((await c.post('/list/staff')).status, 200, `${minutes} min`)
+    assert.equal((await c.post('/list/staff', {}, BY_HAND)).status, 200, `${minutes} min`)
   }
   h.clock.now = c.session.expiresAt - 1
-  assert.equal((await c.get('/session')).status, 200)
+  assert.equal((await c.get('/session', BY_HAND)).status, 200)
   h.clock.now += 1
-  assert.equal((await c.get('/session')).status, 401)
-  assert.equal((await c.post('/list/staff')).status, 401)
+  assert.equal((await c.get('/session', BY_HAND)).status, 401)
+  assert.equal((await c.post('/list/staff', {}, BY_HAND)).status, 401)
 })
 
-test('thirty idle minutes end a session, and automatic refreshes do not count as activity', async () => {
+test('thirty idle minutes end a session, whatever the console asks for on its own', async () => {
   const h = await setup()
   const c = await h.signIn('owner')
   const start = h.clock.now
@@ -145,14 +148,28 @@ test('thirty idle minutes end a session, and automatic refreshes do not count as
     h.clock.now = start + minutes * MINUTE
     assert.equal((await c.get('/session')).status, 200)
     assert.equal((await c.get('/snapshot')).status, 200)
+    assert.equal((await c.post('/list/staff')).status, 200)
     for (const path of ['/alerts', '/system']) assert.equal((await c.get(path)).status, 404, path)
-    // No requests source in this harness: the routes exist and say so.
-    assert.equal((await c.get('/requests/R-1')).status, 503)
-    assert.equal((await c.post('/list/requests')).status, 503)
+    // Only the console's own marker counts, and only with the value it sends.
+    assert.equal((await c.get('/roles', { 'x-admin-activity': 'poll' })).status, 200)
   }
   h.clock.now = start + 30 * MINUTE
   assert.equal((await c.get('/session')).status, 401)
-  assert.equal((await c.post('/list/staff')).status, 401)
+  assert.equal((await c.post('/list/staff', {}, BY_HAND)).status, 401)
+})
+
+test('what the person does keeps the session, whichever request reports it', async () => {
+  const h = await setup()
+  const c = await h.signIn('owner')
+  // Including the ones the console also polls: someone who only reads request screens stays signed in.
+  for (const [method, path] of [['get', '/session'], ['get', '/snapshot'], ['post', '/list/requests'], ['get', '/requests/R-1']] as const) {
+    h.clock.now += 29 * MINUTE
+    await c[method](path, ...(method === 'post' ? [{}, BY_HAND] : [BY_HAND]) as [never])
+  }
+  h.clock.now += 29 * MINUTE
+  assert.equal((await c.get('/session')).status, 200)
+  h.clock.now += MINUTE
+  assert.equal((await c.get('/session')).status, 401)
 })
 
 test('logout revokes the session on the server, not only in the browser', async () => {

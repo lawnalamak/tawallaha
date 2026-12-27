@@ -1,3 +1,4 @@
+import { createActivity } from '../src/api/activity.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ApiError, isValidSession, type ApiErrorCode, type Resource, RESOURCE_PERMISSION } from '../../../../shared/contracts/admin/index.js'
@@ -151,4 +152,28 @@ test('credentials go in the request body to the auth endpoints, never in the add
   await api.verifyCode('CH-1', '123456')
   assert.deepEqual(seen.map(([url, method]) => `${method} ${url}`), ['POST /api/admin/auth/login', 'POST /api/admin/auth/verify'])
   assert.match(String(seen[0]![2]), /secret-pass/)
+})
+
+test('the first request after the person did something says so, once, and only if it was answered', async () => {
+  const sent: (string | undefined)[] = []
+  let answer = () => Response.json({})
+  const activity = createActivity()
+  const api = httpApi('/api/admin', async (_, init) => {
+    sent.push((init!.headers as Record<string, string>)['x-admin-activity'])
+    return answer()
+  }, activity)
+
+  await api.session()
+  activity.note(1_000)
+  await api.session()
+  await api.session()
+  assert.deepEqual(sent.splice(0), [undefined, 'user', undefined])
+
+  activity.note(2_000)
+  answer = () => Response.json({ error: 'server' }, { status: 500 })
+  await assert.rejects(api.session())
+  answer = () => Response.json({})
+  await api.alerts()
+  await api.alerts()
+  assert.deepEqual(sent, ['user', 'user', undefined])
 })

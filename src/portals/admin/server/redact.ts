@@ -20,7 +20,6 @@ export function scrub(text: string): string {
     .join('')
 }
 
-export const maskName = (name: string) => `${[...name.trim()][0] ?? ''}${HIDDEN}`
 export const maskPhone = (phone: string) => `${HIDDEN}${phone.replace(/\D/g, '').slice(-2)}`
 
 /**

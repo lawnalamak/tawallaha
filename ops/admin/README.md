@@ -9,6 +9,8 @@
 (cd ops/admin && npm install --ignore-scripts --no-save --no-package-lock esbuild@0.28.2 miniflare@4.20260329.0)
 node ops/admin/verify-store.mjs
 node ops/admin/verify-host.mjs .
+(cd src/portals/admin && npx playwright install chromium)
+node ops/admin/verify-browser.mjs .
 ```
 
 تستخدم اختبارات الربط مخزنًا معزولًا وحسابًا مؤقتًا وتمنع اتصالات المزوّدين الخارجية. لا تستعمل أسرار الإنتاج في الاختبارات. ملفات الاختبار والبناء والحزم وسجلات المتابعة لا تُرفع إلى المستودع.

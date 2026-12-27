@@ -49,7 +49,7 @@ test('two steps: the password alone opens nothing, then the code opens the reque
 
 test('wrong password and unknown account look the same, then lock', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('البريد الوظيفي').fill('nobody@example.test')
+  await page.getByLabel('البريد الإلكتروني').fill('nobody@example.test')
   for (let i = 0; i < 5; i++) {
     await page.getByLabel('كلمة المرور', { exact: true }).fill(`wrong-${i}`)
     await page.getByRole('button', { name: 'متابعة' }).click()

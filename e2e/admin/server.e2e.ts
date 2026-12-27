@@ -83,7 +83,7 @@ test('a full server sign-in, then the server ending the session closes the conso
     return json(route, path === '/session' ? session() : emptyPage)
   })
   await page.goto('/#/requests')
-  await page.getByLabel('البريد الوظيفي').fill('someone@tawallaha.test')
+  await page.getByLabel('البريد الإلكتروني').fill('someone@tawallaha.test')
   await page.getByLabel('كلمة المرور', { exact: true }).fill('local-test-value')
   await page.getByRole('button', { name: 'متابعة' }).click()
   await page.getByLabel('رمز التحقق').fill('123456')

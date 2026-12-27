@@ -7,7 +7,11 @@ import { expectClosed } from './helpers'
 const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
 export async function signIn(page: Page, account: string) {
-  await page.goto('/#/')
+  await page.goto('/admin/#/')
+  await enter(page, account)
+}
+/** Both factors, on the sign-in screen that is already showing. */
+export async function enter(page: Page, account: string) {
   await expect(page.getByTestId('login')).toBeVisible()
   await page.getByLabel(/البريد/).fill(`${account}@example.test`)
   await page.getByLabel(/^كلمة المرور/).fill('fixture horse battery')

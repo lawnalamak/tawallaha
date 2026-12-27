@@ -145,3 +145,6 @@ export type Section<T> =
   | { state: 'forbidden' }
 
 export type Records = { [K in RecordSection]: Section<RecordRows[K]> }
+
+/** Sent with the value `user` on the first request after real input. Only that renews the idle limit. */
+export const ACTIVITY_HEADER = 'x-admin-activity'

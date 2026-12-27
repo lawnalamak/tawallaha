@@ -31,7 +31,7 @@ export async function issueInvite(tx: StoreTx, staffId: string, now: number): Pr
 }
 
 export async function sendInvite(options: Pick<AdminServerOptions, 'invites' | 'origin' | 'appUrl'>, staff: StaffRecord, issued: Issued) {
-  const app = options.appUrl ?? `${options.origin}/`
+  const app = options.appUrl ?? `${options.origin}/admin/`
   await options.invites!.send({ email: staff.email, name: staff.name, link: `${app}#/invite/${issued.token}`, expiresAt: issued.expiresAt })
 }
 

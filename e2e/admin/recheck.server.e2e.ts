@@ -46,13 +46,13 @@ async function fakeServer(page: Page) {
 async function open(page: Page) {
   const server = await fakeServer(page)
   await page.clock.install()
-  await page.goto('/#/requests')
+  await page.goto('/admin/#/requests')
   await expect(page.getByTestId('total')).toContainText('111')
   return server
 }
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'الأقسام' }).getByRole('link', { name })
 async function signInAgain(page: Page) {
-  await page.getByLabel('البريد الوظيفي').fill('someone@tawallaha.test')
+  await page.getByLabel('البريد الإلكتروني').fill('someone@tawallaha.test')
   await page.getByLabel('كلمة المرور', { exact: true }).fill('local-test-value')
   await page.getByRole('button', { name: 'متابعة' }).click()
   await page.getByLabel('رمز التحقق').fill('123456')
@@ -203,7 +203,7 @@ test('signing in again waits for the previous sign-out to be answered', async ({
   await expect.poll(() => server.calls).toContain('/auth/login')
 })
 async function signInAgainUntilCode(page: Page) {
-  await page.getByLabel('البريد الوظيفي').fill('someone@tawallaha.test')
+  await page.getByLabel('البريد الإلكتروني').fill('someone@tawallaha.test')
   await page.getByLabel('كلمة المرور', { exact: true }).fill('local-test-value')
   await page.getByRole('button', { name: 'متابعة' }).click()
 }
@@ -211,7 +211,7 @@ async function signInAgainUntilCode(page: Page) {
 test('an invitation link: activation and sign-in send only token, password and codes', async ({ page }) => {
   const server = await fakeServer(page)
   server.sessionMode = 'revoked'
-  await page.goto('/#/invite/fake-invite-token')
+  await page.goto('/admin/#/invite/fake-invite-token')
   await expect(page.getByLabel('رمز الدعوة')).toHaveValue('fake-invite-token')
   await expect(page.locator('input[type=tel]')).toHaveCount(0)
   await page.getByLabel('كلمة مرور جديدة').fill('fake-invite-password')

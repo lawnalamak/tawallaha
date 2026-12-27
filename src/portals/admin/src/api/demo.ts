@@ -2,13 +2,12 @@ import {
   ACTIONS, ApiError, ATTENTION, MFA_PERMISSIONS, OWNER_ONLY, PERMISSIONS, RESOURCE_PERMISSION, ROLES, ROLE_PERMISSIONS, TERMINAL,
   MIN_PASSWORD, buildOverview, linkStates, type Overview, type OverviewQuery, type ActionInput, type AdminApi, type Enrollment, type Alert, type AuditEntry, type Budget, type CostCategory, type LoginEvent, type Page,
   type Permission, type PlaygroundResult, type Query, type RequestDetail, type Resource, type Resources, type Role,
-  type ServiceRequest, type Section, type Session, type Records, type Staff, type StaffSession, type SystemStatus, type User,
+  type Partner, type ServiceRequest, type Section, type Session, type Records, type Staff, type StaffSession, type SystemStatus, type User,
 } from '../../../../../shared/contracts/admin/index.js'
 import { runQuery, statusCounts } from './query.js'
 import { DAY, rng, seed, type Db, type SeedSize } from './seed.js'
 
 export const maskPhone = (phone: string) => (phone.length > 6 ? `${phone.slice(0, 5)}•••••${phone.slice(-2)}` : '•••')
-export const maskName = (name: string) => `${name.slice(0, 6)}•••`
 /** Removes long digit runs (phones, ids) from free text before it is shown. */
 export const scrub = (text: string) => text.replace(/[\d٠-٩]{7,}/g, '•••')
 
@@ -269,14 +268,16 @@ export class DemoAdminApi implements AdminApi {
   }
 
   private redactRequest = (r: ServiceRequest) => ({ ...r, need: scrub(r.need), costUsd: this.allows('finance.view') ? r.costUsd : 0, hasOffers: r.offersCount > 0 ? 'yes' : 'no' })
-  private redactUser = (u: User): User => ({ ...u, name: maskName(u.name), phone: maskPhone(u.phone), costUsd: this.allows('finance.view') ? u.costUsd : 0 })
+  private redactUser = ({ name: _name, ...u }: User) => ({ ...u, phone: maskPhone(u.phone), costUsd: this.allows('finance.view') ? u.costUsd : 0 })
+  /** A company's name only, as the server does: a person's is not sent. */
+  private redactPartner = ({ name, ...p }: Partner): Omit<Partner, 'name'> & { name?: string } => (p.kind === 'company' ? { ...p, name } : p)
 
   private rows(resource: Resource): object[] {
     const db = this.db
     switch (resource) {
       case 'requests': return db.requests.map(this.redactRequest)
       case 'users': return db.users.map((u) => ({ ...this.redactUser(u), abusive: u.abuseFlags > 0 ? 'yes' : 'no', complained: u.complaints > 0 ? 'yes' : 'no' }))
-      case 'partners': return db.partners.map((p) => ({ ...p, responsive: p.status === 'verified' && (p.responseRate < 40 || this.now() - p.lastResponseAt > 7 * DAY) ? 'no' : 'yes' }))
+      case 'partners': return db.partners.map((p) => ({ ...this.redactPartner(p), responsive: p.status === 'verified' && (p.responseRate < 40 || this.now() - p.lastResponseAt > 7 * DAY) ? 'no' : 'yes' }))
       case 'messages': return db.messages
       case 'aiCalls': return db.aiCalls.map((c) => ({ ...c, rated: c.userRating ? 'yes' : 'no' }))
       case 'tickets': return db.tickets
@@ -334,8 +335,8 @@ export class DemoAdminApi implements AdminApi {
     const reached = !['new', 'understanding', 'searching'].includes(req.status)
     const chosen = reached ? local.slice(r.int(0, Math.max(local.length - 3, 0))).slice(0, 3) : []
     const at = (minutes: number) => req.createdAt + minutes * 60_000
-    const contacts = chosen.map((p, i) => ({ partnerId: p.id, partnerName: p.name, messageId: `M-${id}-${i}`, status: r.pick(['accepted', 'sent', 'delivered', 'read'] as const), at: at(5 + i) }))
-    const offers = chosen.slice(0, req.offersCount).map((p, i) => ({ partnerName: p.name, price: r.int(8, 90) * 10, currency: 'SAR', at: at(40 + i * 7), note: 'شامل الزيارة (تجريبي)' }))
+    const contacts = chosen.map((p, i) => ({ partnerId: p.id, partnerName: this.redactPartner(p).name, messageId: `M-${id}-${i}`, status: r.pick(['accepted', 'sent', 'delivered', 'read'] as const), at: at(5 + i) }))
+    const offers = chosen.slice(0, req.offersCount).map((p, i) => ({ partnerName: this.redactPartner(p).name, price: r.int(8, 90) * 10, currency: 'SAR', at: at(40 + i * 7), note: 'شامل الزيارة (تجريبي)' }))
     const messages = this.db.messages.filter((m) => m.requestId === id)
     const errors = [
       ...messages.filter((m) => m.status === 'failed').map((m) => ({ at: m.at, code: 'message_failed', text: m.failure ?? '' })),
@@ -348,10 +349,10 @@ export class DemoAdminApi implements AdminApi {
     return {
       ...this.redactRequest(req),
       understanding: { goal: req.category, city: req.city, budget: r.chance(0.4) ? `${r.int(2, 20) * 50} SAR` : undefined, confidence: r.int(55, 99) / 100 },
-      customer: { name: maskName(user.name), phone: maskPhone(user.phone) },
+      customer: { phone: maskPhone(user.phone) },
       searches: req.status === 'new' ? [] : [{ at: at(2), query: `${req.category} في ${req.city}`, results: local.length }],
       contacts, offers,
-      negotiations: req.status === 'negotiating' && offers[0] ? [{ at: at(55), text: `طلب تخفيض على عرض ${offers[0].partnerName}` }] : [],
+      negotiations: req.status === 'negotiating' && offers[0] ? [{ at: at(55), text: `طلب تخفيض على عرض ${offers[0].partnerName ?? 'الجهة'}` }] : [],
       approvals,
       appointments: ['coordinated', 'in_progress', 'completed'].includes(req.status) ? [{ at: at(24 * 60), what: 'موعد الزيارة' }] : [],
       errors,
@@ -362,8 +363,8 @@ export class DemoAdminApi implements AdminApi {
         { at: req.createdAt, kind: 'message' as const, text: 'وصلت رسالة العميل' },
         { at: at(1), kind: 'status' as const, text: 'فهم الذكاء الطلب' },
         ...(req.status === 'new' ? [] : [{ at: at(2), kind: 'search' as const, text: `بحث: ${local.length} جهة` }]),
-        ...contacts.map((c) => ({ at: c.at, kind: 'message' as const, text: `تواصل مع ${c.partnerName}` })),
-        ...offers.map((o) => ({ at: o.at, kind: 'offer' as const, text: `عرض ${o.price} ${o.currency} من ${o.partnerName}` })),
+        ...contacts.map((c) => ({ at: c.at, kind: 'message' as const, text: `تواصل مع ${c.partnerName ?? c.partnerId}` })),
+        ...offers.map((o) => ({ at: o.at, kind: 'offer' as const, text: `عرض ${o.price} ${o.currency} من ${o.partnerName ?? 'الجهة'}` })),
         ...errors.map((e) => ({ at: e.at, kind: 'error' as const, text: e.text })),
         ...staffEvents,
       ].sort((a, b) => a.at - b.at),
