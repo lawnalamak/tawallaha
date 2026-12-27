@@ -1,0 +1,49 @@
+{
+  "name": "tawallaha-admin",
+  "main": "src/portals/admin/server/host.ts",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "assets": {
+    "directory": "./dist/admin-site",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ADMIN_IDENTITY",
+        "class_name": "AdminIdentity"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "admin-v1",
+      "new_sqlite_classes": [
+        "AdminIdentity"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "tawallaha.com/admin",
+      "zone_name": "tawallaha.com"
+    },
+    {
+      "pattern": "tawallaha.com/admin/*",
+      "zone_name": "tawallaha.com"
+    },
+    {
+      "pattern": "tawallaha.com/api/admin/*",
+      "zone_name": "tawallaha.com"
+    }
+  ],
+  "account_id": "15df3367034fd88059caf04758714436"
+}
