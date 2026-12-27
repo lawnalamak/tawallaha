@@ -26,8 +26,9 @@ import {
   type Placed,
   type Role,
 } from './direction.js'
+import { endAt, spots, wordsOf, written } from './places.js'
 import { isMoment, moments, todayIn, type Moment } from './moments.js'
-import { fold, services, servicesIn, subjects, withTopics } from './target.js'
+import { fold, isProvider, services, servicesIn, subjects, withTopics } from './target.js'
 import { amounts, known, phone, standing, type Request, type Said } from './values.js'
 import { list, tokenize } from './words.js'
 import type { Missing } from '../contracts/index.js'
@@ -41,7 +42,7 @@ type Mention = Span &
     | { kind: 'day' | 'hour'; moment: Moment }
     | { kind: 'amount'; value: number }
   )
-type Read = { tokens: string[]; mentions: Mention[] }
+type Read = { tokens: string[]; mentions: Mention[]; places: ReturnType<typeof spots> }
 
 const key = (m: Mention) =>
   m.kind === 'city'
@@ -69,7 +70,9 @@ function read(text: string, today: string): Read {
     if (!phone(tokens[start]!)) found.push({ kind: 'amount', value, start, end })
   const ends = cityRoles(tokens, found)
   for (const m of found) if (m.kind === 'city') m.role = ends.get(m.start)
-  return { tokens, mentions: found.sort((a, b) => a.start - b.start) }
+  const towns = found.filter((m) => m.kind === 'city')
+  const places = spots(tokens, found, towns)
+  return { tokens, mentions: found.sort((a, b) => a.start - b.start), places }
 }
 
 // «من جدة», "from 20 to 30": where it starts, not what is being replaced
@@ -194,20 +197,40 @@ function field(name: string, value: string, allowed: Allowed, context: Context) 
   return { kinds }
 }
 
-/** The goal without the cities, days and amounts that were not written. */
+/** The words of a model-written text that say where and that the customer did not write. */
+function invented(text: string, said: readonly string[], today: string) {
+  const { tokens, places } = read(text, today)
+  const own = wordsOf(said.flatMap((t) => tokenize(t)))
+  return places
+    .filter((at) => !written(tokens[at]!, own))
+    .map((at) => {
+      const end = endAt(tokens, at)
+      const kind: Missing = end === 'from' ? 'pickup' : end === 'to' ? 'dropoff' : 'place'
+      return { start: at, end: at, kind }
+    })
+}
+
+/** The goal without the cities, districts, days and amounts that were not written. */
 function cleaned(goal: string, allowed: Allowed, context: Context) {
   const words = goal.split(/\s+/).filter(Boolean)
   const owner: number[] = []
   words.forEach((word, i) => tokenize(word).forEach(() => owner.push(i)))
-  let bad: { start: number; end: number }[] = wrong(goal, allowed, context, false)
+  let bad: Span[] = [
+    ...wrong(goal, allowed, context, false),
+    ...invented(goal, context.said, context.today),
+  ]
   // A turned route cannot be repaired word by word: every city comes out of the name
   if (turned(goal, allowed, context.today).length)
     bad = [...bad, ...read(goal, context.today).mentions.filter((m) => m.kind === 'city')]
   const drop = new Set(bad.flatMap((m) => owner.slice(m.start, m.end + 1)))
   if (!drop.size) return goal
-  const marker = /^(?:من|إلى|الى|from|to|سے|تک|से|तक|থেকে|পর্যন্ত|-|→)$/
-  for (const i of [...drop])
-    for (const k of [i - 1, i + 1]) if (marker.test(words[k] ?? '')) drop.add(k)
+  const marker = /^(?:من|إلى|الى|حي|منطقة|from|to|سے|تک|से|तक|থেকে|পর্যন্ত|-|→)$/
+  // «إلى حي …» goes with the name after it
+  for (let size = 0; size !== drop.size;) {
+    size = drop.size
+    for (const i of [...drop])
+      for (const k of [i - 1, i + 1]) if (marker.test(words[k] ?? '')) drop.add(k)
+  }
   const kept = words.filter((_, i) => !drop.has(i))
   while (kept.length > 1 && /^(?:في|ب|in|at|on|يوم|الساعه|الساعة)$/.test(kept.at(-1)!)) kept.pop()
   return kept.join(' ')
@@ -279,22 +302,31 @@ function attributed(current: Read, open: readonly Request[], news: readonly Requ
   )
   const requests = [...open, ...withTopics(news), ...others]
   const inside = (i: number) => mentions.some((m) => i > m.start && i <= m.end)
+  const clear = new Set(current.places)
+  const real = (ids: Set<string>) => [...ids].every((id) => !id.startsWith('other:'))
   const starts = [0]
+  // Stretches with no «و» or comma between them: nothing is shared across such a cut
+  const tight = new Set<number>()
   let named = new Set<string>()
   let detailed = false
   tokens.forEach((token, i) => {
     if (inside(i)) return
     const ids = subjects(token, requests).ids
     // «… بكرة المغسلة تسرب»: another request's name after details begins its own stretch
-    const other = detailed && named.size > 0 && ids.size > 0 && ![...ids].some((d) => named.has(d))
+    const other =
+      named.size > 0 &&
+      ids.size > 0 &&
+      ![...ids].some((d) => named.has(d)) &&
+      (detailed || isProvider(token) || (real(ids) && real(named)))
     const broken = stop.test(token) || joiner.has(token) || (/^و.{2}/.test(token) && !known(token))
     if (i > 0 && (other || broken)) {
+      if (!broken) tight.add(i)
       starts.push(i)
       named = new Set()
       detailed = false
     }
     if (ids.size) named = new Set([...named, ...ids])
-    if (mentions.some((m) => m.start === i)) detailed = true
+    if (clear.has(i) || mentions.some((m) => m.start === i)) detailed = true
   })
   const pieces = starts.map((from, k) => {
     const to = starts[k + 1] ?? tokens.length
@@ -309,7 +341,7 @@ function attributed(current: Read, open: readonly Request[], news: readonly Requ
           glue.has(t) ||
           mentions.some((m) => from + i >= m.start && from + i <= m.end),
       )
-    return { from, to, ids, bare }
+    return { from, to, ids, bare, tight: tight.has(from) }
   })
   // «من جدة، للرياض»: details on their own continue what came before
   const merged: typeof pieces = []
@@ -326,7 +358,11 @@ function attributed(current: Read, open: readonly Request[], news: readonly Requ
       if (i > first && !p.ids.length) p.ids = [unnamed[0]!.id]
     })
   const owners = (start: number) => merged.find((p) => start >= p.from && start < p.to)?.ids ?? []
-  return { owners, mixed: merged.some((p) => p.ids.some((id) => id.startsWith('other:'))) }
+  const apart = new Set(
+    merged.flatMap((p, i) => (p.tight ? [...p.ids, ...(merged[i - 1]?.ids ?? [])] : [])),
+  )
+  const mixed = merged.some((p) => p.ids.some((id) => id.startsWith('other:')))
+  return { owners, apart, mixed }
 }
 
 /** What each new request may say, from the stretches of the message that are about it. */
@@ -337,7 +373,7 @@ function perRequest(
   news: readonly Request[],
   today: string,
 ) {
-  const { owners, mixed } = attributed(current, open, news)
+  const { owners, apart, mixed } = attributed(current, open, news)
   const openOnly = (m: Mention) => {
     const by = owners(m.start)
     return by.length > 0 && by.every((id) => open.some((r) => r.id === id))
@@ -354,9 +390,24 @@ function perRequest(
       ? { ...m, role: end }
       : m
 
-  return news.map(({ id }): Allowed => {
-    const bare = !usable.some((m) => owners(m.start).includes(id))
-    return (kind) => {
+  const earlierTurns = userTexts(history).map((t) => {
+    const turn = read(t, today)
+    return { turn, owners: attributed(turn, open, news).owners }
+  })
+  const wordsFor = (turn: Read, owns: (i: number) => string[], id: string, all: boolean) =>
+    turn.tokens.filter((_, i) => all || !owns(i).length || owns(i).includes(id)).join(' ')
+
+  return news.map(({ id }) => {
+    // A request with a city, day or district of its own takes none of another's
+    const bare =
+      !apart.has(id) &&
+      !usable.some((m) => owners(m.start).includes(id)) &&
+      !current.places.some((at) => owners(at).includes(id))
+    const said = [
+      wordsFor(current, owners, id, bare),
+      ...earlierTurns.map(({ turn, owners }) => wordsFor(turn, owners, id, false)),
+    ]
+    const allowed: Allowed = (kind) => {
       const written = usable.filter((m) => m.kind === kind).map(answered)
       const own = written.filter((m) => owners(m.start).includes(id))
       // «أنا من جدة»: an end marked outside its stretch is still its own if no other can claim it
@@ -378,6 +429,7 @@ function perRequest(
       const earlier = single(answering.filter((m) => m.kind === kind).map(answered))
       return earlier.length || kind !== 'city' ? earlier : single(cityBefore)
     }
+    return { allowed, said }
   })
 }
 
@@ -399,18 +451,20 @@ export function checkCreated(
   const allow = perRequest(read(message, today), history, open, others, today)
 
   const results = creates.map((op, i) => {
-    const allowed = allow[i]!
+    const { allowed, said } = allow[i]!
+    const own = { ...context, said }
     const kinds: Missing[] = []
     const constraints: Record<string, string> = {}
     for (const [name, raw] of Object.entries(op.constraints)) {
-      const checked = field(name, String(raw), allowed, context)
+      const checked = field(name, String(raw), allowed, own)
       if (!checked.kinds.length) constraints[name] = raw
       else if (checked.keep) constraints[name] = checked.keep
       kinds.push(...checked.kinds)
     }
-    const goal = cleaned(op.goal, allowed, context)
-    kinds.push(...wrong(op.goal, allowed, context, false).map((m) => m.kind))
+    const goal = cleaned(op.goal, allowed, own)
+    kinds.push(...wrong(op.goal, allowed, own, false).map((m) => m.kind))
     kinds.push(...turned(op.goal, allowed, today))
+    kinds.push(...invented(op.goal, said, today).map((m) => m.kind))
     return { goal, constraints, kinds: asksOnce(kinds) }
   })
   return { others, results }
@@ -450,13 +504,21 @@ export function unwritten(
     texts.flatMap((text) => {
       const own = { id: 'text', goal: nameIn(text), constraints: {} }
       const mine = perRequest(current, history, [], [own], today)[0]!
+      // What a saved request says counts only for a text about the same kind of work
+      const kinds = servicesIn(text)
+      const saved = open.flatMap((r) => {
+        const its = servicesIn(r.goal)
+        return !kinds.length || !its.length || its.some((s) => kinds.includes(s))
+          ? [r.goal, ...Object.values(r.constraints).map(String)]
+          : []
+      })
       const written = stated(current)
       // Words that name no service cannot be told apart from the only one the message is about
       const whole = servicesIn(message).length < 2 && !servicesIn(text).length
       const allowed: Allowed = (kind) => {
         const now = written.filter((m) => m.kind === kind)
         if (!now.length) return earlier.filter((m) => m.kind === kind)
-        return whole ? now : mine(kind)
+        return whole ? now : mine.allowed(kind)
       }
       const marks = markedWords(tokenize(message))
       const swapped = markedWords(tokenize(text)).flatMap(({ word, role }) => {
@@ -469,6 +531,7 @@ export function unwritten(
         ...wrong(text, allowed, context, false).map((m) => m.kind),
         ...turned(text, allowed, today),
         ...swapped,
+        ...invented(text, [...mine.said, ...saved], today).map((m) => m.kind),
       ]
     }),
   )

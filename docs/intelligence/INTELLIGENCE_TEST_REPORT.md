@@ -250,3 +250,42 @@ Limits:
   names at most one.
 - The test cases are written, not collected from customers. No paid model run, nothing sent,
   deployed or merged.
+
+## TA-11: a district nobody wrote, and two services with nothing between them (2026-12-27)
+
+Reproduced on f679d60 with failing tests (19 red). With «أبي نقل عفش من النرجس للملقا سباك بكرة في
+جدة» the move borrowed the plumber's city and day, and a quote text could name a district the
+customer never wrote.
+
+Now:
+
+- **Separate context** (`quality/created.ts`, `quality/values.ts`): a provider's name (سباك،
+  كهربائي، سطحة and their translations) or a second listed service starts its own stretch even with
+  no «و» or comma. Across such a cut no city, day or district is shared; what is missing is asked.
+- **Districts** (`quality/places.ts`): a district in a quote text or a new request's name must have
+  been written by the customer, now or earlier, or be saved on a request for the same service.
+  Otherwise the quote is not sent, the name is saved without it, and the customer is asked
+  «أي حي أو موقع؟».
+
+Evidence (mocked model, fixed clock), in `server/wa-update.test.ts`: the reported message in both
+orders; seven Arabic dialect messages, English, Urdu, Hindi and Bengali; invented and written
+districts; a change beside a new request; and ordinary wording that must still be sent («في السقف»،
+«خزان المياه»، «للمعاينة», "living room", "to the workshop").
+
+Run in an isolated cloud container: project tests 262/262 with `CHECK_TIMER=1`, intelligence tests
+18/18, both typechecks, Prettier on `server/wa`, `server/intelligence` and the tests, and
+`wrangler deploy --dry-run` passed. No held-out scenario, paid model run, customer data, external
+message, merge or deploy.
+
+Limits:
+
+- There is no list of all districts. A name is recognised after «حي»، «منطقة»، «شارع», beside
+  "district" or "area" (and the Urdu, Hindi and Bengali words), after a city, beside a city as a part
+  of its own, after a compass word or compound name, after «من/إلى» in a move, or from a short list of
+  common ones. An unlisted name after «في» alone («صيانة مكيف في المعادي بجدة») is not caught.
+- A district written in one script and returned by the model in another is asked about.
+- Two services joined by «و» or a comma with nothing of their own still share the city.
+- The provider names are a short list. In a change to a saved request, only they cut a stretch.
+- A quote text with «لا يبرد» or «من موقع العميل» before the city still asks for the city, as on
+  f679d60.
+- The test messages are written, not collected from customers.

@@ -56,8 +56,8 @@ CITIES.sort((a, b) => b.words.length - a.words.length)
 // «بالرياض», «لجدة», «والدمام», জেদ্দায়
 const spellings = (token: string) => {
   const front = [token, token.replace(/^و/, '')]
-  front.push(front[1]!.replace(/^[بل](?=.{3})/, ''), front[1]!.replace(/^لل/, 'ال'))
-  return [...front, ...front.map((t) => t.replace(/(?:য|তে|ে)$/, ''))]
+  front.push(front[1]!.replace(/^[بلف](?=.{3})/, ''), front[1]!.replace(/^(?:لل|عال)/, 'ال'))
+  return [...front, ...front.map((t) => t.replace(/(?:য|তে|ে|র)$/, ''))]
 }
 
 const isCityWord = (word: string) => CITIES.some((c) => c.words.length === 1 && c.words[0] === word)
@@ -98,12 +98,14 @@ export function cityOf(value: string) {
     : undefined
 }
 
-const placeKey = /city|district|neighbou?rhood|location|area|region|مدينه|مدينة|حي|موقع|منطق/i
+const placeKey =
+  /city|district|neighbou?rhood|location|area|region|address|street|مدينه|مدينة|حي|موقع|منطق|عنوان|شارع/i
 export const isPlace = (key: string, value: string) =>
   cityOf(value) !== undefined || (placeKey.test(key) && !/^[\d\s.]+(?:m2|م)?$/.test(value))
 
 // A district has no list to check against: its own words must be in the message
-const bare = (token: string) => token.replace(/^و/, '').replace(/^(?:بال|لل|ال|ب|ل)(?=.{3})/, '')
+const bare = (token: string) =>
+  token.replace(/^و/, '').replace(/^(?:بال|لل|عال|فال|ال|ب|ل)(?=.{3})/, '')
 export const nameOf = (value: string) =>
   tokenize(value)
     .filter((t) => !list('حي district').includes(t))
@@ -328,7 +330,13 @@ export function misstatedDetail(
         // «مرن»: nothing to compare, so the words themselves must be there
         if (!wanted.length && !unchanged && !occurrences(tokens, nameOf(value)).length) return true
       } else if (endOf(key) && cityOf(value) === undefined && placeWords(value).length) {
-        if (!unchanged && placeEnd(endOf(key)!, placeWords(value), [text], wanted) !== 'ok')
+        const own = occurrences(tokens, placeWords(value)).some(
+          (spot) => owners(spot.start).includes(taskId) || beside(spot.start),
+        )
+        if (
+          !unchanged &&
+          (!own || placeEnd(endOf(key)!, placeWords(value), [text], wanted) !== 'ok')
+        )
           return true
       } else if (isPlace(key, value)) {
         const city = cityOf(value)
@@ -340,7 +348,9 @@ export function misstatedDetail(
           if (end && !unchanged && !supports(end, city, placed)) return true
         } else {
           const spots = occurrences(tokens, nameOf(value)).filter(
-            (spot) => !standing(tokens, spot) && beside(spot.start),
+            (spot) =>
+              !standing(tokens, spot) &&
+              (owners(spot.start).includes(taskId) || beside(spot.start)),
           )
           if (!unchanged && !spots.length) return true
           // «طريق مكة» is a street: the city in its name was not asked for

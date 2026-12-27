@@ -97,6 +97,14 @@ export const services = [
 ].map(list)
 const prepositions = new Set('في من علي عن مع in for at near to on of'.split(' '))
 
+// A name for someone or something that comes to do a job, so it starts a request of its own
+const providers = new Set(
+  list(
+    'سباك سباكه plumber كهربائي electrician سطحه پلمبر الیکٹریشن प्लंबर प्लम्बर इलेक्ट्रीशियन প্লাম্বার ইলেকট্রিশিয়ান',
+  ),
+)
+export const isProvider = (word: string) => providers.has(word.replace(/^و?(?:ال)?/, ''))
+
 const tokens = (text: string) => text.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
 const words = (list: string[]) =>
   list

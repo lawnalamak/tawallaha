@@ -1575,3 +1575,253 @@ test('the old router cannot send a turned route either, in five languages', asyn
     }
   }
 })
+
+// ---- TA-11: a district nobody wrote, and two services with nothing between them ----
+
+const haul = (constraints: Record<string, string>, goal = 'نقل عفش') => create(goal, constraints, 'm')
+const pipes = (constraints: Record<string, string>, goal = 'سباك') => create(goal, constraints, 's')
+const JOINED = 'أبي نقل عفش من النرجس للملقا سباك بكرة في جدة'
+const ENDS = { from: 'النرجس', to: 'الملقا' }
+const PIPE = { city: 'جدة', date: TOMORROW }
+
+/** What the guard lets through as a quote built from the model's text. */
+async function quoted(text: string, publicQuery: string, options: Options = {}) {
+  const wa = await whatsapp(text, [], { tasks: [], ...options }, quoting('', 'خدمة', { publicQuery }))
+  return wa
+}
+const sent = async (text: string, publicQuery: string, options: Options = {}) =>
+  assert.deepEqual(
+    (await quoted(text, publicQuery, options)).quotes,
+    [publicQuery],
+    `${text} → ${publicQuery}`,
+  )
+async function held(
+  text: string,
+  publicQuery: string,
+  invented: RegExp,
+  options: Options = {},
+  asks = /أي حي أو موقع|Which area|کون سا علاقہ|कौन सा इलाका|কোন এলাকা|أي مدينة|Which city/,
+) {
+  const wa = await quoted(text, publicQuery, options)
+  assert.deepEqual(wa.quotes, [], `${text} → ${publicQuery} was sent`)
+  assert.match(wa.reply, asks, publicQuery)
+  assert.doesNotMatch(wa.reply, invented, `${publicQuery} repeated`)
+}
+
+test('the reported message: the move keeps its districts and borrows no city or day', async () => {
+  for (const text of [JOINED, 'أبي سباك بكرة في جدة نقل عفش من النرجس للملقا']) {
+    const order = text === JOINED
+    const ops = (move: TaskOp, pipe: TaskOp) => (order ? [move, pipe] : [pipe, move])
+    const both = (move: object, pipe: object) =>
+      (order ? [move, pipe] : [pipe, move]) as Record<string, string>[]
+    await made(text, ops(haul(ENDS), pipes(PIPE)), both(ENDS, PIPE))
+    const { wa } = await gapped(
+      text,
+      ops(haul({ ...ENDS, ...PIPE }), pipes(PIPE)),
+      both(ENDS, PIPE),
+      /نقل عفش»: [^\n]*أي مدينة[^\n]*أي يوم/,
+      /2026-12/,
+    )
+    assert.doesNotMatch(wa.reply, /سباك/)
+    // and the plumber takes nothing of the move's
+    await gapped(
+      text,
+      ops(haul(ENDS), pipes({ ...PIPE, district: 'النرجس' })),
+      both(ENDS, PIPE),
+      /سباك»: أي حي أو موقع/,
+      /النرجس/,
+    )
+  }
+})
+
+test('two services with nothing between them share no location', async () => {
+  for (const text of [
+    'أبي نقل عفش سباك بكرة في جدة',
+    'أبي نقل عفش من النرجس للملقا وسباك بكرة في جدة',
+  ]) {
+    const move = text.includes('النرجس') ? ENDS : {}
+    await made(text, [haul(move), pipes(PIPE)], [move, PIPE])
+    await gapped(
+      text,
+      [haul({ ...move, city: 'جدة' }), pipes(PIPE)],
+      [move, PIPE],
+      /نقل عفش»: أي مدينة/,
+      /2026-12/,
+    )
+  }
+  // Joined by «و» with nothing of its own, the city is still for both
+  await made(
+    'أبي فني مكيف وسباك بجدة',
+    [tech({ city: 'جدة' }), pipes({ city: 'جدة' })],
+    [{ city: 'جدة' }, { city: 'جدة' }],
+  )
+})
+
+test('a quote for one of them carries nothing of the other', async () => {
+  await sent(JOINED, 'نقل عفش من النرجس إلى الملقا')
+  await sent(JOINED, 'سباك في جدة بكرة')
+  await sent(JOINED, 'سباك في مدينة جدة غدا')
+  await held(JOINED, 'نقل عفش من النرجس إلى الملقا في جدة', /جدة/)
+  await held(JOINED, 'نقل عفش من النرجس إلى الملقا بكرة', /بكرة/, {}, /أي يوم/)
+  await held(JOINED, 'سباك في حي النرجس بجدة', /النرجس/)
+  await held(JOINED, 'سباك بالملقا في جدة', /الملقا/)
+})
+
+test('a quote never names a district the customer did not write', async () => {
+  const text = 'أبي فني مكيف بجدة'
+  await sent(text, 'صيانة مكيف في جدة')
+  for (const invented of [
+    'صيانة مكيف في حي الروضة بجدة',
+    'صيانة مكيف بحي الروضة، جدة',
+    'صيانة مكيف في الروضة بجدة',
+    'صيانة مكيف بالروضة في جدة',
+    'صيانة مكيف في جدة الروضة',
+    'صيانة مكيف جدة - الروضة',
+    'صيانة مكيف بجدة، الروضة',
+    'صيانة مكيف، الروضة',
+    'صيانة مكيف في جدة منطقة أبحر',
+    'صيانة مكيف شارع التحلية جدة',
+    'صيانة مكيف الصفا جدة',
+    'AC repair in Jeddah, Al Rawdah district',
+    'AC repair in Al Rawdah, Jeddah',
+    'AC repair, Rawdah, Jeddah',
+    'AC repair in the Rawdah area of Jeddah',
+  ])
+    await held(text, invented, /روضة|أبحر|التحلية|الصفا|Rawdah/)
+  await held('أبي أنقل عفش من النرجس', 'نقل عفش من النرجس إلى العليا', /العليا/, {}, /إلى أي حي/)
+  await held('أبي أنقل عفش', 'نقل عفش من الملقا', /الملقا/, {}, /من أي حي/)
+})
+
+test('a district the customer wrote, now or earlier, is quoted', async () => {
+  await sent('أبي فني مكيف بحي الروضة في جدة', 'صيانة مكيف في حي الروضة بجدة')
+  await sent('أبي فني مكيف بالروضة جدة', 'صيانة مكيف، الروضة، جدة')
+  await sent('I need AC repair in Al Rawdah, Jeddah', 'AC repair in Al Rawdah district, Jeddah')
+  await sent('أبي فني مكيف بحي أم الحمام بالرياض', 'صيانة مكيف في حي أم الحمام بالرياض')
+  const asked: Turn[] = [
+    { role: 'user', content: 'بيتي في حي الروضة' },
+    { role: 'assistant', content: 'وش تحتاج؟' },
+  ]
+  await sent('أبي فني مكيف بجدة', 'صيانة مكيف في حي الروضة بجدة', { history: asked })
+  const saved: Task[] = [
+    { ...arabic()[1]!, goal: 'فني مكيف', constraints: { district: 'الروضة', city: 'جدة' } },
+  ]
+  await sent('ارسل طلب العرض', 'صيانة مكيف في حي الروضة بجدة', { tasks: saved })
+  // Ordinary wording of a quote is not a place
+  for (const [message, publicQuery] of [
+    ['المكيف خربان في البيت بجدة', 'صيانة مكيف في المنزل بجدة'],
+    ['أبي سباك بجدة بأسرع وقت', 'مطلوب سباك في جدة في أقرب وقت'],
+    ['أبي تنظيف الشقة بالرياض، مستعجل', 'تنظيف شقة بالرياض، بشكل عاجل'],
+    ['المغسلة تسرب في المطبخ بجدة', 'إصلاح تسريب المغسلة في المطبخ بجدة'],
+    ['أبي أنقل عفش من البيت للمستودع بالرياض', 'نقل عفش من البيت إلى المستودع بالرياض'],
+    ['I need a plumber in Jeddah', 'Plumber needed in Jeddah to fix a leak at home'],
+    ['I need a plumber in Jeddah', 'Looking for a plumber in the city of Jeddah, urgent'],
+    // «في» before a room or a thing is not a place, and «للمعاينة» is not where a trip ends
+    ['أبي كهربائي بالرياض', 'كهربائي لتركيب إنارة في السقف بالرياض'],
+    ['خزان الماء يسرب بالدمام', 'إصلاح تسريب في خزان المياه بالدمام'],
+    ['أبي سباك بالرياض', 'مطلوب سباك في مدينة الرياض للمعاينة'],
+    ['أبي ديكور بالرياض', 'تزيين المدخل بالورود في الرياض'],
+    ['I need a painter in Jeddah', 'Painting of walls in the living room and bedroom in Jeddah'],
+    ['I need a tow truck in Jeddah', 'Tow truck to take a broken down car to the workshop in Jeddah'],
+  ] as const)
+    await sent(message, publicQuery)
+})
+
+test('a new request is not named or saved with a district nobody wrote', async () => {
+  const { wa } = await gapped(
+    'أبي أنقل عفش من النرجس',
+    [create('نقل عفش إلى حي العليا', { from: 'النرجس' }, 'm')],
+    [{ from: 'النرجس' }],
+    /أي حي أو موقع/,
+    /العليا/,
+  )
+  assert.equal(wa.after.at(-1)?.goal, 'نقل عفش')
+  await gapped(
+    'أبي فني مكيف بجدة',
+    [tech({ city: 'جدة', address: 'العليا' })],
+    [{ city: 'جدة' }],
+    /أي حي أو موقع/,
+    /العليا/,
+  )
+})
+
+test('a change beside another service takes none of its city or day', async () => {
+  const tasks: Task[] = [{ ...saved()[0]!, constraints: { ...ENDS } }]
+  const text = 'غير وجهة العفش لحي العليا سباك بكرة في جدة'
+  const { wa, out } = await both_(text, [set('t1', { to: 'العليا' }), pipes(PIPE)], { tasks })
+  for (const after of [wa.after, out.tasks]) {
+    assert.equal(after[0]?.constraints.to, 'العليا')
+    assert.deepEqual(fresh(tasks, after)[0]?.constraints, PIPE)
+  }
+  const borrowed = await both_(
+    text,
+    [set('t1', { to: 'العليا', city: 'جدة', date: TOMORROW }), pipes(PIPE)],
+    { tasks },
+  )
+  for (const after of [borrowed.wa.after, borrowed.out.tasks])
+    assert.deepEqual(after[0]?.constraints, ENDS)
+})
+
+const DIALECTS = [
+  // Gulf, Najdi, Hijazi, Egyptian, Levantine, Yemeni, Maghrebi, then the other languages
+  ['ar', 'أبغى أنقل عفشي من النرجس للملقا سباك باكر في جدة', 'النرجس', 'الملقا', 'جدة'],
+  ['ar', 'ودي أنقل العفش من حي النرجس لحي الملقا سباك بكرا بجدة', 'النرجس', 'الملقا', 'جدة'],
+  ['ar', 'أبغا أنقل عفش من الصفا للسلامة سباك بكرة بجدة', 'الصفا', 'السلامة', 'جدة'],
+  ['ar', 'عايز أنقل عفش من المعادي للزمالك سباك بكرة في القاهرة', 'المعادي', 'الزمالك', 'القاهرة'],
+  ['ar', 'بدي أنقل عفش من النرجس عالملقا سباك بكرا بجدة', 'النرجس', 'الملقا', 'جدة'],
+  ['ar', 'أشتي أنقل عفش من النرجس إلى الملقا سباك بكرة في جدة', 'النرجس', 'الملقا', 'جدة'],
+  ['ar', 'بغيت أنقل عفش من النرجس للملقا سباك غدا فجدة', 'النرجس', 'الملقا', 'جدة'],
+  [
+    'en',
+    'I need to move furniture from Al Narjis to Al Malqa plumber tomorrow in Jeddah',
+    'Al Narjis',
+    'Al Malqa',
+    'Jeddah',
+  ],
+  ['ur', 'مجھے النرجس سے الملقا سامان منتقل کرنا ہے پلمبر کل جدہ میں', 'النرجس', 'الملقا', 'جدہ'],
+  ['hi', 'मुझे नरजिस से मलका सामान ले जाना है प्लंबर कल जेद्दा में', 'नरजिस', 'मलका', 'जेद्दा'],
+  ['bn', 'আমার নার্জিস থেকে মালকা মালামাল নিতে হবে প্লাম্বার কাল জেদ্দায়', 'নার্জিস', 'মালকা', 'জেদ্দা'],
+] as const
+
+for (const [language, text, from, to, city] of DIALECTS)
+  test(`${language}: services stay apart, ${text}`, async () => {
+    const options = { language }
+    const ends = { from, to }
+    const pipe = { city, date: TOMORROW }
+    await made(text, [haul(ends), pipes(pipe)], [ends, pipe], options)
+    await gapped(
+      text,
+      [haul({ ...ends, city }), pipes(pipe)],
+      [ends, pipe],
+      /أي مدينة|Which city|کون سا شہر|कौन सा शहर|কোন শহর/,
+      /2026-12/,
+      options,
+    )
+  })
+
+test('quote texts in five languages: written areas pass, others do not', async () => {
+  for (const [language, message, good, bad] of [
+    ['ar', 'أبي سباك بحي الروضة بجدة', 'سباك في حي الروضة بجدة', 'سباك في حي الصفا بجدة'],
+    [
+      'en',
+      'I need a plumber in Al Rawdah, Jeddah',
+      'Plumber in Al Rawdah, Jeddah',
+      'Plumber in Al Safa, Jeddah',
+    ],
+    [
+      'ur',
+      'مجھے جدہ کے الروضہ علاقے میں پلمبر چاہیے',
+      'جدہ کے الروضہ علاقے میں پلمبر',
+      'جدہ کے الصفا علاقے میں پلمبر',
+    ],
+    ['hi', 'मुझे जेद्दा के रौदा इलाके में प्लंबर चाहिए', 'जेद्दा के रौदा इलाके में प्लंबर', 'जेद्दा के सफा इलाके में प्लंबर'],
+    [
+      'bn',
+      'আমার জেদ্দার রাওদা এলাকায় প্লাম্বার দরকার',
+      'জেদ্দা রাওদা এলাকায় প্লাম্বার',
+      'জেদ্দা সাফা এলাকায় প্লাম্বার',
+    ],
+  ] as const) {
+    await sent(message, good, { language })
+    await held(message, bad, /الصفا|Safa|सफा|সাফা/, { language })
+  }
+})

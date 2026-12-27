@@ -4,7 +4,8 @@
  * does not count. Anything that cannot be matched is asked about.
  */
 import { isMoment, moments, todayIn } from './moments.js'
-import { exceptions, fold, isKept, subjects, withTopics } from './target.js'
+import { exceptions, fold, isKept, isProvider, subjects, withTopics } from './target.js'
+import { spots } from './places.js'
 import { digits, tokenize } from './words.js'
 
 export type Request = { id: string; goal: string; constraints: Record<string, string> }
@@ -234,9 +235,23 @@ export function segmentsOf(
     segments.push({ from, to, ids })
     from = to
   }
+  // «… بكرة سباك»: a provider named after details starts a stretch with nothing in between
+  const newProvider = (token: string, i: number) => {
+    if (!isProvider(token)) return false
+    const before = tokens.slice(from, i)
+    const here = subjects(before.join(' '), requests).ids
+    const ids = [...subjects(token, requests).ids]
+    if (!here.size || !ids.length || ids.some((id) => here.has(id))) return false
+    return spans.some((a) => a.start >= from && a.start < i) || spots(before, [], []).length > 0
+  }
   tokens.forEach((token, i) => {
     const inside = spans.some((a) => i > a.start && i <= a.end)
     if (inside || i === from) return
+    if (newProvider(token, i)) {
+      cut(i)
+      carried = []
+      return
+    }
     if (/^[.,،؛;!?؟۔।]$/.test(token) || and.has(token) || (/^و/.test(token) && !known(token)))
       if (!(token === 'و' && known(tokens[i + 1] ?? ''))) cut(i)
   })

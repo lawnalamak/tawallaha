@@ -41,7 +41,7 @@ export function roles(
   const found: Role[] = spans.map(({ start, end }) => {
     const own = tokens[start]!.replace(/^و/, '')
     // «للرياض», «لجدة», «بالدمام»
-    if (/^لل/.test(own) || (/^ل/.test(own) && isCity(own.slice(1)))) return 'to'
+    if (/^(?:لل|عال)/.test(own) || (/^ل/.test(own) && isCity(own.slice(1)))) return 'to'
     let i = start - 1
     // «لحي الملقا»
     if (/^ل/.test(tokens[i] ?? '') && skipped.has(tokens[i]!.slice(1))) return 'to'
