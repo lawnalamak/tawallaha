@@ -357,6 +357,8 @@ test('a binding with no name is explained to the owner with what to add', async 
 
 const WRONG_PRODUCER = [
   // mode, account, what happened, how to put it right
+  ['misnamed', 'misnamed', 'غير الاسم المتوقع الذي يعلنه القارئ', 'ADMIN_SOURCE_NAME'],
+  ['unset', 'unset', 'لا يعلن الاسم المتوقع لمصدره', 'ADMIN_SOURCE_NAME'],
   ['mismatched', 'mismatched', 'غير الهوية المعلنة في الربط', 'props.producer'],
   ['silentid', 'silentid', 'لا يرسل هوية مصدره', 'ADMIN_SOURCE_CHECK'],
   ['unconfirmed', 'unconfirmed', 'لم تُعلن هويته في الربط', '"producer": "sr_aaaaaaaaaaaaaaaaaaaaaaab"'],
@@ -386,5 +388,17 @@ test('the identity a producer offered is shown to nobody but the owner', async (
     await expect(page.locator('.content h2, .content table, .content .empty').first(), path).toBeVisible()
     await expect(page.getByTestId('stopped'), path).toHaveCount(0)
     await expect(page.locator('.content'), path).not.toContainText('sr_')
+  }
+})
+
+test('a wrong name on the first binding shows others neither the reason nor any name', async ({ page }) => {
+  await sources(page, { requests: 'misnamed', users: 'misnamed' })
+  await signIn(page, 'misread')
+  for (const path of ['', 'users', 'requests', 'urgent']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(page.locator('.content h2, .content table, .content .empty').first(), path).toBeVisible()
+    await expect(page.getByTestId('stopped'), path).toHaveCount(0)
+    await expect(page.locator('.content'), path).not.toContainText('locl')
+    await expect(page.locator('.content'), path).not.toContainText('ADMIN_SOURCE_NAME')
   }
 })

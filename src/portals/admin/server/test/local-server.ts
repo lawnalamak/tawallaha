@@ -35,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'], ['misnamed', 'owner'], ['unset', 'owner'], ['misread', 'support'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -67,9 +67,15 @@ const many: OverviewSources = {
 const partial: OverviewSources = { partners: async () => ({ ...(await good.partners!()), partial: true }) }
 /** The real summary index behind the real binding code: two lists that are read a page at a time. */
 /** A batch the index must turn away: the door it came in by, what the binding expects of the producer and what the producer says it is. */
-interface Refused { door: string; declared?: string; said?: string; strict?: boolean }
+interface Refused {
+  door: string; declared?: string; said?: string; strict?: boolean
+  /** The name the reader declares for its source. */
+  expected?: string
+  /** The first binding there ever was: nothing is held when this batch arrives. */
+  first?: boolean
+}
 async function summaryIndex(promised: boolean, refused?: Refused): Promise<OverviewSources> {
-  const index = recordIndex(memoryIndex().storage, Date.now, { strict: refused?.strict })
+  const index = recordIndex(memoryIndex().storage, Date.now, { strict: refused?.strict, expected: refused?.expected })
   const version = Date.now() - 60_000
   const at = (i: number) => version - 60_000 + i * 10
   const events = [
@@ -91,7 +97,7 @@ async function summaryIndex(promised: boolean, refused?: Refused): Promise<Overv
   }))
   // A strict reader takes the records only from the producer its binding declares.
   const own = refused?.strict ? { door: 'local', declared: PRODUCER, said: PRODUCER } : { door: 'local' }
-  if (!(await send(own, events)).ok) throw new Error('the fixture index refused its events')
+  if (!refused?.first && !(await send(own, events)).ok) throw new Error('the fixture index refused its events')
   // The same conversations from somewhere else, under other ids: what a source that has moved would send.
   if (refused && (await send(refused, [{ type: 'upsert', resource: 'users', version, record: { id: `us_${letters(40)}` } }])).status !== 409)
     throw new Error('the fixture index took another source')
@@ -102,8 +108,10 @@ const indexed = {
   paged: await summaryIndex(true), unpromised: await summaryIndex(false),
   moved: await summaryIndex(true, { door: 'elsewhere' }), unnamed: await summaryIndex(true, { door: '' }),
   mismatched: await summaryIndex(true, { door: 'local', declared: PRODUCER, said: `sr_${letters(2)}` }),
-  silentid: await summaryIndex(true, { door: 'local', declared: PRODUCER, strict: true }),
-  unconfirmed: await summaryIndex(true, { door: 'local', said: PRODUCER, strict: true }),
+  silentid: await summaryIndex(true, { door: 'local', declared: PRODUCER, strict: true, expected: 'local' }),
+  unconfirmed: await summaryIndex(true, { door: 'local', said: PRODUCER, strict: true, expected: 'local' }),
+  misnamed: await summaryIndex(true, { door: 'locl', expected: 'local', first: true }),
+  unset: await summaryIndex(true, { door: 'local', declared: PRODUCER, said: PRODUCER, strict: true, first: true }),
 }
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }

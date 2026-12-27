@@ -40,14 +40,14 @@ const bound = (source, producer) => {
  * A fresh console and reader, and the senders: `{ name, kind, binding, fixed }`. `fixed` is the binding the tap moves
  * to when its owner corrects it.
  */
-async function deployment({ strict = false, senders }, run) {
+async function deployment({ strict = false, expected = A, senders }, run) {
   const { owner, list: [site, reader] } = stand.workers()
   const sources = Object.fromEntries(senders.map(({ name, kind }) =>
     [name, whatsapp({ theirs, script: scripts[kind], idKey, customers: [CUSTOMER], name, events: { name: `tap-${name}`, entrypoint: 'Tap' } })]))
   const mf = new tools.Miniflare({
     workers: [
       { ...site, script: withRoles },
-      { ...reader, bindings: { ...reader.bindings, ...(strict && { ADMIN_SOURCE_CHECK: 'strict' }) } },
+      { ...reader, bindings: { ...reader.bindings, ...(strict && { ADMIN_SOURCE_CHECK: 'strict', ...(expected && { ADMIN_SOURCE_NAME: expected }) }) } },
       ...senders.flatMap(({ name, binding, fixed }) => [
         sources[name].definition,
         {
@@ -129,6 +129,12 @@ await deployment({ strict: true, senders: [{ name: A, kind: 'new', binding: boun
   await imported(d, A)
   assert.equal((await d.tried(A)).filter((t) => t.status === 200).length, 1)
   console.log('PASS the owner declares that identity on the binding: the kept event arrives by itself, once')
+})
+
+await deployment({ strict: true, expected: null, senders: [{ name: A, kind: 'new', binding: bound(A, identity) }] }, async (d) => {
+  await refusedAndKept(d, A, 'unset')
+  await d.told('unset')
+  console.log('PASS strict reader declaring no expected name: refused as "unset" even from a producer that says who it is')
 })
 
 // Worker B with Worker A's line copied, onto an index that has nothing yet: the case a source name alone lets through.

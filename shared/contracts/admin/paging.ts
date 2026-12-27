@@ -20,11 +20,12 @@ export interface PageAsk {
 }
 
 /**
- * Why events are being refused. `undeclared`: the binding declares no name. `other`: another source than the records
- * held came from. `mismatch`: the producer says it is not the one its binding declares. `missing` and `unconfirmed`,
- * in the strict mode only: the producer says nothing of itself, or the binding declares no producer.
+ * Why events are being refused. `undeclared`: the binding declares no name. `misnamed`: it declares another name than
+ * the reader itself expects. `other`: another source than the records held came from. `mismatch`: the producer says it
+ * is not the one its binding declares. In the strict mode only: `unset`, the reader declares no expected name;
+ * `missing`, the producer says nothing of itself; `unconfirmed`, the binding declares no producer.
  */
-export const STOP_REASONS = ['undeclared', 'other', 'mismatch', 'missing', 'unconfirmed'] as const
+export const STOP_REASONS = ['undeclared', 'misnamed', 'unset', 'other', 'mismatch', 'missing', 'unconfirmed'] as const
 /**
  * Said while refusals go on. It names no record and no other source; `at` is the last refusal. `offered`, with
  * `unconfirmed` alone, is what that producer says it is, for the owner to declare on its binding once sure of it.

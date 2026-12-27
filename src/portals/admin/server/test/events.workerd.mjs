@@ -63,6 +63,11 @@ assert.ok(written, 'SOURCE_BINDING.md no longer shows the ADMIN_EVENTS line')
 const [documented] = parseJsonc(`{${written[1]}}`).services
 assert.equal(documented.service, readerFile.name, 'the documented line leads to another reader')
 const line = { ...documented, service: READER }
+// And the name the owner is told to declare on the reader, which no producer's settings can give.
+const said = /```jsonc\n("vars": \{ "ADMIN_SOURCE_NAME"[\s\S]*?)\n```/.exec(guide)
+assert.ok(said, 'SOURCE_BINDING.md does not show the name the reader declares')
+const expects = parseJsonc(`{${said[1]}}`).vars
+assert.equal(expects.ADMIN_SOURCE_NAME, documented.props.source, 'the guide declares one name and binds another')
 const LINES = {
   right: line,
   wrong: { ...line, props: { source: documented.props.source + '-old' } },
@@ -121,6 +126,10 @@ try {
   const reader = await settingsFile('reader', {
     ...readerFile, name: READER, main: './entry.mjs', entry: READER_ENTRY,
   })
+  const named = await settingsFile('reader-named', {
+    ...readerFile, name: READER, main: './entry.mjs', entry: READER_ENTRY, vars: { ...readerFile.vars, ...expects },
+  })
+  assert.equal(named.worker.bindings.ADMIN_SOURCE_NAME, documented.props.source)
   const { account_id: _, ...copy } = theirs
   const producers = {}
   for (const [label, binding] of Object.entries(LINES)) {
@@ -136,12 +145,12 @@ try {
   console.log(`PASS wrangler reads the documented line from a temporary copy of their settings and uploads it with its source "${documented.props.source}"`)
 
   /** A console, the reader and their Worker, each from its settings; `deploy` puts another line on their Worker. */
-  async function deployment(first, run) {
+  async function deployment(first, run, readerAs = reader) {
     const { owner, list: [site] } = stand.workers()
     const source = whatsapp({ theirs, script: '', events: READER, customers: ['966511111160', '966511111161'], name: PRODUCER })
     const workers = (label) => [
       site,
-      { name: READER, ...reader.worker },
+      { name: READER, ...readerAs.worker },
       {
         ...source.definition, ...producers[label].worker, outboundService: source.definition.outboundService,
         bindings: { ...producers[label].worker.bindings, ...source.definition.bindings },
@@ -232,13 +241,38 @@ try {
     await eventually(async () => (await d.log()).length >= 2, 'the right name being refused')
     refusedAs(await d.log(), 'other')
     assert.ok((await d.held()).length, 'the refused records are gone')
-    console.log('LIMIT a mistyped source on the very first deployment is accepted and kept; the right name is then refused as "other"')
+    console.log('LIMIT reader declaring no name: a mistyped source on the very first deployment is accepted and kept; the right name is then refused as "other"')
   })
 
-  const judged = (binding) => precheck([{ where: 'temporary', config: { name: theirs.name, account_id: theirs.account_id, services: [binding] } }])
-    .findings.filter((f) => f.level === 'reject').map((f) => f.code)
+  // The same slip, with the reader saying for itself which name it expects (TA-24).
+  await deployment('typo', async (d) => {
+    await d.join()
+    await d.say(d.a, NEED)
+    await d.say(d.a, 'أرسل لهم')
+    await eventually(async () => (await d.log()).length >= 2 && (await d.held()).length === 2, 'two refused tries')
+    refusedAs(await d.log(), 'misnamed')
+    assert.deepEqual(await d.rows(), [], 'something was shown from a misnamed source')
+    assert.equal(await d.stopped(), 'misnamed')
+    await d.say(d.a, 'امسح المحادثة') // A change made while refused.
+    const waiting = await d.held()
+    assert.equal(waiting.length, 2)
+    await d.deploy('right') // The correction, over the same storage, and no new message.
+    await eventually(async () => !(await d.held()).length, 'the held records after mending the first name')
+    await sleep(7000)
+    assert.deepEqual(takenOnce(await d.log(), 'after mending the first name'), waiting)
+    const after = await d.rows()
+    assert.deepEqual(keys(after), waiting, 'a record was lost, added or listed twice')
+    assert.equal(after.find((r) => r.key.startsWith('requests/')).status, 'cancelled', 'the change made while refused is missing')
+    console.log('PASS reader declaring the name: a mistyped first binding is refused as "misnamed" and pins nothing; mended, the held records arrive once')
+  }, named)
+
+  const judged = (binding, vars) => precheck([
+    { where: 'temporary', config: { name: theirs.name, account_id: theirs.account_id, services: [binding] } },
+    { where: 'temporary reader', config: { name: READER, vars } },
+  ]).findings.filter((f) => f.level === 'reject').map((f) => f.code)
   assert.deepEqual([judged(LINES.unnamed), judged(LINES.typo)], [['missing'], []])
-  console.log('PASS the pre-deployment check refuses the unnamed line before deploying; it cannot see a mistyped name')
+  assert.deepEqual([judged(LINES.right, expects), judged(LINES.typo, expects), judged(LINES.wrong, expects)], [[], ['misnamed'], ['misnamed']])
+  console.log('PASS the pre-deployment check refuses the unnamed line; a mistyped name only when the reader declares the expected one')
 
   assert.equal((await digest(checkout)).digest('hex'), untouched, 'a file of the checkout was changed')
   console.log('PASS no file of their checkout was changed')

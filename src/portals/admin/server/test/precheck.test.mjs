@@ -107,3 +107,70 @@ test('one Worker whose files declare different producers is said', () => {
   for (const other of [declaring('one', B), door('one')])
     assert.deepEqual(codes([worker('a:w', 'wa', NEW, declaring('one', A)), worker('b:w', 'wa', NEW, other)]), ['note two_producers'])
 })
+
+const SERVICE = 'tawallaha-admin-read'
+/** A settings file of the reader: its own word for who feeds it is what a producer's line is held to. */
+const reader = (where, vars) => ({ where, config: { name: SERVICE, main: 'server/directory-worker.ts', ...(vars && { vars }) } })
+const sender = (source, name = 'tawallaha-wa') => worker('wa:wrangler.jsonc', name, NEW, door(source))
+const named = (name, extra) => reader('r:wrangler.jsonc', { ADMIN_SOURCE_NAME: name, ...extra })
+
+test('a name other than the one the reader declares is refused before anything is deployed', () => {
+  const report = precheck([sender('tawallaha-w'), named('tawallaha-wa')])
+  const [finding, ...rest] = report.findings
+  assert.deepEqual([finding.level, finding.code, rest], ['reject', 'misnamed', []])
+  assert.match(explain(finding), /wa:wrangler\.jsonc.*r:wrangler\.jsonc.*"props": \{ "source": "tawallaha-wa" \}/s)
+  assert.deepEqual(precheck([sender('tawallaha-wa'), named('tawallaha-wa')]), { checked: 1, findings: [] })
+})
+
+test('the expected name may be stated to the check, apart from every settings file', () => {
+  const report = precheck([sender('tawallaha-w')], { expect: 'tawallaha-wa' })
+  assert.deepEqual(report.findings.map((f) => `${f.level} ${f.code}`), ['reject misnamed'])
+  assert.deepEqual(precheck([sender('tawallaha-wa')], { expect: 'tawallaha-wa' }).findings, [])
+})
+
+test('with no expected name a typo cannot be seen, and the report says how many names were not compared', () => {
+  assert.deepEqual(precheck([sender('tawallaha-w'), reader('r:w')]), { checked: 1, findings: [], uncompared: 1 })
+})
+
+test('strict, asked of the check or declared by the reader, refuses when no expected name is declared', () => {
+  for (const [files, options] of [
+    [[sender('tawallaha-wa'), reader('r:w')], { strict: true }],
+    [[sender('tawallaha-wa'), reader('r:w', { ADMIN_SOURCE_CHECK: 'strict' })], {}],
+    [[sender('tawallaha-wa'), reader('r:w', { ADMIN_SOURCE_CHECK: 'Strict ' })], {}],
+  ]) {
+    const [finding, ...rest] = precheck(files, options).findings
+    assert.deepEqual([finding.level, finding.code, rest], ['reject', 'unset', []])
+    assert.match(explain(finding), /ADMIN_SOURCE_NAME/)
+  }
+  assert.deepEqual(precheck([sender('tawallaha-wa'), reader('r:w', { ADMIN_SOURCE_CHECK: 'optional' })]).findings, [])
+})
+
+test('a strict reader needs the name in its own file: one stated to the check alone is not enforced by it', () => {
+  const files = [sender('tawallaha-wa'), reader('r:w', { ADMIN_SOURCE_CHECK: 'strict' })]
+  assert.deepEqual(precheck(files, { expect: 'tawallaha-wa' }).findings.map((f) => `${f.level} ${f.code}`), ['reject unset'])
+})
+
+test('two expected names for one reader, or one not in the agreed form, are refused', () => {
+  const two = [sender('one'), named('one'), reader('s:w', { ADMIN_SOURCE_NAME: 'two' })]
+  assert.ok(precheck(two).findings.some((f) => f.level === 'reject' && f.code === 'expected_conflict'))
+  assert.ok(precheck([sender('one'), named('one')], { expect: 'two' }).findings.some((f) => f.code === 'expected_conflict'))
+  for (const bad of ['', 'Has Space', 7])
+    assert.deepEqual(precheck([sender('one'), named(bad)]).findings.map((f) => f.code), ['expected_invalid'], String(bad))
+})
+
+test('a reader file without the name, beside one with it, is said: deploying that one drops the check', () => {
+  const report = precheck([sender('one'), named('one'), reader('partner:w')])
+  assert.deepEqual(report.findings.map((f) => `${f.level} ${f.code}`), ['note expected_partial'])
+  assert.match(explain(report.findings[0]), /partner:w/)
+})
+
+test('one index takes one source: a second Worker under its own name is held to the same expected one', () => {
+  const report = precheck([sender('tawallaha-wa'), sender('tawallaha-wa-stage', 'tawallaha-wa-stage'), named('tawallaha-wa')])
+  assert.deepEqual(report.findings.map((f) => [f.level, f.code, f.places.includes('wa:wrangler.jsonc')]), [['reject', 'misnamed', true]])
+})
+
+test('a name only stated to the check is said to be unenforced while the reader file does not carry it', () => {
+  const report = precheck([sender('tawallaha-wa'), reader('r:w')], { expect: 'tawallaha-wa' })
+  assert.deepEqual(report.findings.map((f) => `${f.level} ${f.code}`), ['note unenforced'])
+  assert.match(explain(report.findings[0]), /ADMIN_SOURCE_NAME/)
+})

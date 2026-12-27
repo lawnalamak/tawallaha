@@ -42,7 +42,7 @@ const response = await env.ADMIN_EVENTS.fetch('https://admin-events/v1/events', 
 | `conflict` | النسخة نفسها بمحتوى مختلف: **خطأ في المنتج** |
 | `rejected` | خارج العقد، ولم يُخزَّن منه شيء: **خطأ في المنتج** |
 
-### هوية المصدر (TA-ADMIN-20 و22)
+### هوية المصدر (TA-ADMIN-20 و22 و24)
 
 الفهرس يحمل سجلات **مصدر واحد**. مصدر آخر يسمي الأشخاص والطلبات أنفسهم بمعرّفات أخرى، أو يكتب فوق سجل بالمعرّف نفسه.
 
@@ -51,6 +51,7 @@ const response = await env.ADMIN_EVENTS.fetch('https://admin-events/v1/events', 
 | `props.source` على سطر `ADMIN_EVENTS` (حروف صغيرة وأرقام و`-`، حتى 64) | من ينشر العامل | **إلزامية**: ربط دونها لا يُستورد منه شيء |
 | `source` في جسم الدفعة | المنتج | **مقترحة، اختيارية**. المنتج الحالي لا يرسلها |
 | `props.producer` على السطر نفسه: الهوية المتوقعة من المنتج | من ينشر العامل | اختيارية، وإلزامية في الوضع الصارم |
+| `ADMIN_SOURCE_NAME` متغير **على القارئ**: الاسم المتوقع لـ`props.source` | من ينشر القارئ | اختيارية، وإلزامية في الوضع الصارم. دونها يُثبَّت أول اسم يصل، ولو كان خطأ |
 
 #### العقد المقترح على المنتج
 
@@ -68,6 +69,8 @@ body: JSON.stringify({ source: await adminId(env, 'sr_', String(relayId(env))), 
 | حال الدفعة | `refused` | `optional` | `strict` |
 |---|---|---|---|
 | ربط بلا `props.source` | `undeclared` | يُرفض | يُرفض |
+| `props.source` غير `ADMIN_SOURCE_NAME` المعلن (ولو على فهرس فارغ)، أو المعلن ليس بالصيغة | `misnamed` | يُرفض | يُرفض |
+| القارئ لا يعلن `ADMIN_SOURCE_NAME` | `unset` | يُقبل | يُرفض |
 | `source` ليس بالصيغة، أو مصدر غير المثبت | `other` | يُرفض | يُرفض |
 | `source` يخالف `props.producer`، أو `props.producer` ليس بالصيغة | `mismatch` | يُرفض | يُرفض |
 | بلا `source` (ولم تُثبَّت هوية منتج قبلها) | `missing` | يُقبل | يُرفض |

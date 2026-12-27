@@ -189,11 +189,17 @@ interface Claim { door: string | null; declared: string | null; said: unknown }
 const isProducer = (value: unknown): value is string => typeof value === 'string' && PRODUCER_SOURCE.test(value)
 
 /**
- * Why this batch's source may not write here, or nothing. `pin` makes it the source from now on. `strict`: nothing is
- * taken unless the producer says who it is and its binding declares the same.
+ * How the reader judges a source, from its own settings and no producer's. `expected`: the only name a door may carry.
+ * `strict`: nothing is taken unless that name is declared, the producer says who it is and its binding declares the same.
  */
-async function refusal(tx: IndexTx, { door, declared, said }: Claim, strict: boolean): Promise<Omit<Stopped, 'at'> | undefined> {
+export interface SourceRules { strict?: boolean; expected?: string }
+
+/** Why this batch's source may not write here, or nothing. `pin` makes it the source from now on. */
+async function refusal(tx: IndexTx, { door, declared, said }: Claim, { strict, expected }: SourceRules): Promise<Omit<Stopped, 'at'> | undefined> {
   if (!door) return { reason: 'undeclared' }
+  // Before anything can be pinned: a name mistyped on the first deployment would otherwise become the source.
+  if (expected !== undefined && door !== expected) return { reason: 'misnamed' }
+  if (strict && expected === undefined) return { reason: 'unset' }
   if (said !== undefined && !isProducer(said)) return { reason: 'other' }
   // What the binding declares is held to even by an empty index: settings copied to another Worker carry it along.
   if (declared !== null && (!isProducer(declared) || (said !== undefined && said !== declared))) return { reason: 'mismatch' }
@@ -236,7 +242,7 @@ function numbers(resource: IndexResource, body: unknown) {
   return async (tx: IndexTx, whole: Whole): Promise<object> => ({ ...whole, tally: await figures(tx, resource, windows) })
 }
 
-export function recordIndex(storage: IndexStorage, now: () => number = Date.now, { strict = false } = {}) {
+export function recordIndex(storage: IndexStorage, now: () => number = Date.now, rules: SourceRules = {}) {
   return {
     /** The producer's door. */
     async events(request: Request): Promise<Response> {
@@ -246,7 +252,7 @@ export function recordIndex(storage: IndexStorage, now: () => number = Date.now,
         if (!sent) return reply(400, {})
         return await storage.transaction(async (tx) => {
           const door = request.headers.get('x-admin-source')
-          const refused = await refusal(tx, { door, declared: request.headers.get('x-admin-producer'), said: sent.source }, strict)
+          const refused = await refusal(tx, { door, declared: request.headers.get('x-admin-producer'), said: sent.source }, rules)
           if (refused) {
             await tx.put<Stopped>('source/refused', { ...refused, at: now() })
             return reply(409, { refused: refused.reason })

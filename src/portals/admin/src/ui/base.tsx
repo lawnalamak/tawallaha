@@ -109,6 +109,16 @@ export function ImportStopped({ stopped }: { stopped: Stopped }) {
       remedy: L('إن أُضيف سطر ADMIN_EVENTS إلى عامل آخر فأزل السطر منه. وإن تغيّرت قيمة props.source في عاملك فأعد قيمته السابقة، وكذلك مفتاح المنتج ADMIN_ID_KEY ورقم واتساب إن تغيّرا. وإن أُعيد منتج أقدم لا يرسل هويته فأعد الأحدث. لا يُقبل مصدر جديد تلقائيًا.',
         "If the ADMIN_EVENTS line was added to another Worker, take it out there. If your own Worker's props.source was changed, put the old value back, and the same for the producer's ADMIN_ID_KEY or WhatsApp number. If an older producer that does not send its identity was put back, deploy the newer one. A new source is never accepted by itself."),
     },
+    misnamed: {
+      happened: L('وصلت أحداث من ربط اسمه غير الاسم المتوقع الذي يعلنه القارئ.', 'Events arrived over a binding whose name is not the one the reader expects.'),
+      remedy: L('طابق props.source في سطر ADMIN_EVENTS مع ADMIN_SOURCE_NAME في إعداد القارئ حرفًا بحرف، وافحصه بـ source-precheck، ثم انشر الملف الخاطئ منهما. إن كان العامل المرسل لا ينبغي أن يغذي اللوحة فأزل السطر منه. ما رُفض يحتفظ به المنتج ويعيد إرساله.',
+        "Make props.source on the ADMIN_EVENTS line and ADMIN_SOURCE_NAME in the reader's settings the same, letter for letter, check them with source-precheck, then deploy whichever was wrong. If the sending Worker should not feed the console, take the line out of it. The producer keeps what was refused and sends it again."),
+    },
+    unset: {
+      happened: L('القارئ في الوضع الصارم ولا يعلن الاسم المتوقع لمصدره.', 'The reader is strict and declares no expected name for its source.'),
+      remedy: L('أضف ADMIN_SOURCE_NAME إلى vars في إعداد القارئ باسم المصدر الذي تقصده، وافحصه بـ source-precheck، ثم انشر القارئ. ما رُفض يحتفظ به المنتج ويعيد إرساله.',
+        'Add ADMIN_SOURCE_NAME, the name of the source you mean, to vars in the reader\'s settings, check it with source-precheck, and deploy the reader. The producer keeps what was refused and sends it again.'),
+    },
     undeclared: {
       happened: L('وصلت أحداث من ربط لا يعلن هوية مصدره.', 'Events arrived over a binding that declares no source identity.'),
       remedy: L('أضف props.source باسم خاص إلى سطر ADMIN_EVENTS في إعداد العامل المرسل، وافحصه بـ source-precheck قبل النشر. ما رُفض يحتفظ به المنتج ويعيد إرساله.',

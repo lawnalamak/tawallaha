@@ -27,6 +27,8 @@ interface Env {
   PHONE_ID: string
   /** `strict`: take events only from a producer that says who it is, as its binding declares (SOURCE_BINDING.md). */
   ADMIN_SOURCE_CHECK?: string
+  /** The name the event source must be bound under (`props.source`), said here and not by the source. */
+  ADMIN_SOURCE_NAME?: string
 }
 
 /** As `directoryId` and `registry` in server/wa/network.ts, for the one object that holds the directory. */
@@ -46,10 +48,11 @@ const reader = directoryReader(read)
 /** One object holds the whole index, so a list is one consistent reading. */
 export class AdminIndex {
   private readonly index: ReturnType<typeof recordIndex>
-  constructor(state: { storage: IndexStorage }, env: Pick<Env, 'ADMIN_SOURCE_CHECK'>) {
+  constructor(state: { storage: IndexStorage }, env: Pick<Env, 'ADMIN_SOURCE_CHECK' | 'ADMIN_SOURCE_NAME'>) {
     // A word that is not understood must not loosen the check.
     const check = env.ADMIN_SOURCE_CHECK
-    this.index = recordIndex(state.storage, Date.now, { strict: check !== undefined && check !== 'optional' })
+    const strict = check !== undefined && check !== 'optional'
+    this.index = recordIndex(state.storage, Date.now, { strict, expected: env.ADMIN_SOURCE_NAME })
   }
   fetch(request: Request) {
     return new URL(request.url).pathname === EVENTS ? this.index.events(request) : this.index.read(request)

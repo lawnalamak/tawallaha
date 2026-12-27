@@ -7,6 +7,8 @@
 export const STAGING_ACCOUNT = '15df3367034fd88059caf04758714436'
 
 const READER = 'tawallaha-admin-read'
+/** As DOOR_SOURCE in shared/contracts/admin/events.ts. */
+const isName = (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value)
 /** What the event source feeds; anything else would need the chat storage, or does not exist. */
 const SERVED = ['requests', 'users']
 /** Everything an admin Worker's file may hold. A key not here may give it more than it should have. */
@@ -76,9 +78,10 @@ export function judge({ console: site, reader, source }, { account = STAGING_ACC
   const events = source.services?.find((s) => s.binding === 'ADMIN_EVENTS')
   if (events) {
     const name = events.props?.source
+    const expected = reader.vars?.ADMIN_SOURCE_NAME
     if (name === undefined) missing('source', 'props.source on the ADMIN_EVENTS binding: the index takes nothing from an unnamed source')
-    else if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(name))
-      reject('source', 'props.source is not a short name in small letters, digits and hyphens')
+    else if (!isName(name)) reject('source', 'props.source is not a short name in small letters, digits and hyphens')
+    else if (isName(expected) && name !== expected) reject('source', 'props.source is not the name the reader expects (ADMIN_SOURCE_NAME)')
     // Optional until the reader is strict: it then takes nothing from a producer the binding does not declare.
     const producer = events.props?.producer
     if (producer === undefined) {
@@ -90,8 +93,12 @@ export function judge({ console: site, reader, source }, { account = STAGING_ACC
 
   if (source.vars?.ADMIN_ID_KEY !== undefined) reject('source', 'ADMIN_ID_KEY belongs in the secret store, not in a file')
   for (const [key, value] of Object.entries(reader.vars ?? {}))
-    if (key !== 'ADMIN_SOURCE_CHECK') reject('reader', `vars.${key} is not one the reader takes from a file`)
+    if (key === 'ADMIN_SOURCE_NAME') {
+      if (!isName(value)) reject('reader', 'ADMIN_SOURCE_NAME is not a short name in small letters, digits and hyphens')
+    } else if (key !== 'ADMIN_SOURCE_CHECK') reject('reader', `vars.${key} is not one the reader takes from a file`)
     else if (value !== 'optional' && value !== 'strict') reject('reader', 'ADMIN_SOURCE_CHECK is neither optional nor strict')
+  if (reader.vars?.ADMIN_SOURCE_CHECK === 'strict' && reader.vars.ADMIN_SOURCE_NAME === undefined)
+    missing('reader', 'ADMIN_SOURCE_NAME: the strict reader takes nothing while it declares no expected name')
   for (const key of Object.keys(site.vars ?? {}))
     if (key !== 'ADMIN_SOURCE_SERVES') reject('console', `the variable ${key} belongs in the secret store, not in a file`)
   const serves = String(site.vars?.ADMIN_SOURCE_SERVES ?? '').split(',').map((s) => s.trim()).filter(Boolean)

@@ -136,7 +136,7 @@ const answer = (reply: { status: number; body: any }) => [reply.status, reply.bo
 
 test('a binding that declares the producer holds it to that from the first batch, in either mode', async () => {
   for (const strict of [false, true]) {
-    const index = setup({ strict })
+    const index = setup({ strict, expected: 'wa' })
     index.from('wa', FINGERPRINT)
     // The settings copied to another Worker: its producer says otherwise, even to an empty index.
     assert.deepEqual(answer(await sends(index, OTHER)), [409, 'mismatch'])
@@ -156,7 +156,7 @@ test('without the strict mode an older producer, which says nothing, is taken as
 })
 
 test('the strict mode refuses a producer that says nothing, and keeps nothing of it', async () => {
-  const index = setup({ strict: true })
+  const index = setup({ strict: true, expected: 'wa' })
   index.from('wa', FINGERPRINT)
   assert.deepEqual(answer(await sends(index)), [409, 'missing'])
   assert.deepEqual(await index.rows('users'), [])
@@ -165,7 +165,7 @@ test('the strict mode refuses a producer that says nothing, and keeps nothing of
 })
 
 test('the strict mode refuses until the binding declares the producer, and offers the owner what to declare', async () => {
-  const index = setup({ strict: true })
+  const index = setup({ strict: true, expected: 'wa' })
   index.from('wa')
   assert.deepEqual(answer(await sends(index, FINGERPRINT)), [409, 'unconfirmed'])
   const page = (await index.read('users')).body
@@ -181,7 +181,7 @@ test('turning the strict mode on keeps what is held and asks the same producer t
   index.from('wa')
   assert.equal((await sends(index)).status, 200)
   const held = await index.rows('users')
-  index.restart({ strict: true })
+  index.restart({ strict: true, expected: 'wa' })
   assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'missing'])
   assert.deepEqual(await index.rows('users'), held)
   index.from('wa', FINGERPRINT)
@@ -189,7 +189,7 @@ test('turning the strict mode on keeps what is held and asks the same producer t
 })
 
 test('only an unconfirmed producer is offered: a refused other one is never named', async () => {
-  const index = setup({ strict: true })
+  const index = setup({ strict: true, expected: 'wa' })
   index.from('wa', FINGERPRINT)
   await sends(index, FINGERPRINT)
   for (const [door, declared, source] of [['wa', FINGERPRINT, OTHER], ['copy', OTHER, OTHER], ['wa', undefined, OTHER]] as const) {
@@ -205,4 +205,63 @@ test('a declared producer that is not in the agreed form refuses everything', as
   index.from('wa', 'not-a-fingerprint')
   assert.deepEqual(answer(await sends(index, FINGERPRINT)), [409, 'mismatch'])
   assert.deepEqual(answer(await sends(index)), [409, 'mismatch'])
+})
+
+/** The door's name is what the producer's deployment says; the expected one is the reader's own, and is not. */
+test('a mistyped name on the very first binding is refused before anything is pinned, in either mode', async () => {
+  for (const strict of [false, true]) {
+    const index = setup({ strict, expected: 'tawallaha-wa' })
+    const identity = strict ? [FINGERPRINT, FINGERPRINT] as const : [undefined, undefined] as const
+    index.from('tawallaha-w', identity[0])
+    for (let i = 0; i < 3; i++) assert.deepEqual(answer(await sends(index, identity[1])), [409, 'misnamed'])
+    const page = (await index.read('users')).body
+    assert.deepEqual([page.rows, page.partial, page.stopped], [[], true, { reason: 'misnamed', at: NOW }], `strict ${strict}`)
+    assert.ok(!JSON.stringify(page).includes('tawallaha-w'), 'neither name is said')
+    // The producer kept the batch; the corrected line brings the same one, once.
+    index.from('tawallaha-wa', identity[0])
+    assert.deepEqual((await sends(index, identity[1])).body.results, ['applied'])
+    assert.deepEqual((await sends(index, identity[1])).body.results, ['duplicate'])
+    assert.equal((await index.rows('users')).length, 1)
+  }
+})
+
+test('the strict mode takes nothing while the reader declares no expected name, and pins nothing', async () => {
+  const index = setup({ strict: true })
+  index.from('wa', FINGERPRINT)
+  assert.deepEqual(answer(await sends(index, FINGERPRINT)), [409, 'unset'])
+  assert.deepEqual(await index.rows('users'), [])
+  // Another name is pinned by nothing above: the one expected is taken once the reader declares it.
+  index.restart({ strict: true, expected: 'other-wa' })
+  index.from('other-wa', FINGERPRINT)
+  assert.equal((await sends(index, FINGERPRINT)).status, 200)
+})
+
+test('a wrong expected name on a fed reader stops the import and removes nothing; put right, it goes on', async () => {
+  const index = setup({ expected: 'wa' })
+  index.from('wa')
+  assert.equal((await sends(index)).status, 200)
+  const held = await index.rows('users')
+  index.restart({ expected: 'wa-typo' })
+  assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'misnamed'])
+  assert.deepEqual(await index.rows('users'), held)
+  index.restart({ expected: 'wa' })
+  assert.equal((await sends(index, undefined, 'b')).status, 200)
+})
+
+test('an expected name that no door can have refuses everything, rather than being passed over', async () => {
+  for (const expected of ['', 'Has Space']) {
+    const index = setup({ expected })
+    index.from('wa')
+    assert.deepEqual(answer(await sends(index)), [409, 'misnamed'], JSON.stringify(expected))
+  }
+})
+
+test('a name already pinned wrongly is not mended by declaring the right one: no new source is taken by itself', async () => {
+  const index = setup()
+  index.from('wa-typo')
+  assert.equal((await sends(index)).status, 200)
+  index.restart({ expected: 'wa' })
+  assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'misnamed'])
+  index.from('wa')
+  assert.deepEqual(answer(await sends(index, undefined, 'b')), [409, 'other'])
 })
