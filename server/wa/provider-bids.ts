@@ -10,7 +10,9 @@ export function bidResponse(
   contact?: string,
 ) {
   const original = c.offers.find((o) => o.nonce === invite.id)
-  if (original && (!invite.requested || invite.revised)) return page(200)
+  // A quote this provider sent through the shared link is its offer too: keep that one only.
+  const shared = !original && c.offers.some((o) => o.guestId === invite.provider)
+  if (shared || (original && (!invite.requested || invite.revised))) return page(200)
   if (!form) return page(200, c, invite.name, !!original, invite.allowContact)
   form.set('name', invite.name)
   form.set('nonce', invite.id)

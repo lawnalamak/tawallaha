@@ -1103,6 +1103,7 @@ export class PilotChat {
     const c = thread.collection
     let alternatives = false
     let reason = ''
+    let unheard = '' // a change to the customer's offers that only this turn would tell them
     let reply = ''
     if (expiring && expiring.appointment?.stage !== 'complete') {
       const ar = expiring.language === 'ar'
@@ -1123,7 +1124,7 @@ export class PilotChat {
       reply = (c.update ? c.update + '\n' : '') + compare(c)
       if (c.update && c.offers.every((o) => o.withdrawn)) {
         alternatives = net.networkOn(this.env)
-        reason = c.update
+        reason = unheard = c.update
       }
       delete c.update
       delete c.notifyAt
@@ -1133,7 +1134,7 @@ export class PilotChat {
         if (c.offers.some((o) => !o.withdrawn)) reply += '\n' + compare(c)
         else {
           alternatives = net.networkOn(this.env)
-          reason = reply.split('اكتب')[0]
+          reason = unheard = reply.split('اكتب')[0]
         }
       }
     } else if (c?.call?.poll && c.call.poll <= now) {
@@ -1182,12 +1183,17 @@ export class PilotChat {
         !active ||
         active.token !== c.token ||
         active.expires <= Date.now() ||
-        active.appointment ||
-        active.offers.some((o) => !o.withdrawn)
+        active.appointment
       )
         return
-      if (latest.pending.length) {
-        active.checkAt = Date.now() + minute
+      const answered = active.offers.some((o) => !o.withdrawn)
+      if (answered || latest.pending.length) {
+        // Something arrived during the search. Tell them what changed next turn, not never.
+        if (unheard) {
+          active.update = [unheard.trim(), active.update].filter(Boolean).join('\n')
+          active.notifyAt ??= Date.now()
+        } else if (answered) return
+        else active.checkAt = Date.now() + minute
         await this.save(latest)
         return
       }

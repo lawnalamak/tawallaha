@@ -1,216 +1,32 @@
 // TA-13: the WhatsApp side of shared/contracts/partner/whatsapp.ts, inside workerd.
-// Rooms are seeded directly. Nothing leaves the machine: Graph is intercepted and counted.
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { build, type BuildOptions } from 'esbuild'
-import { Miniflare } from 'miniflare'
-import { waApplied, waList, waOne } from '../shared/contracts/partner/whatsapp'
-
-const A = '966500000001'
-const B = '966500000002'
-const OUTSIDE = '966500000009'
-const CUSTOMER = '966511111111'
-const hour = 3600000
-const hex = (c: string) => c.repeat(32)
-const settings = {
-  WABA_ID: '11',
-  PHONE_ID: '22',
-  META_APP_SECRET: 'fixture-sign',
-  WA_VERIFY_TOKEN: 'fixture-verify',
-  WA_ACCESS_TOKEN: 'fixture-wa',
-  OPENAI_API_KEY: 'fixture-openai',
-  OPENAI_MODEL: 'test',
-  GRAPH_VERSION: 'v24.0',
-  PILOT: 'on',
-  PILOT_SENDERS: A + ',' + B,
-  REPLY_MODE: 'assistant',
-  PARTNER_NETWORK: 'on',
-  TASKS_ORIGIN: 'https://pilot.example',
-}
-
-const bundle = async (options: BuildOptions) =>
-  (await build({ bundle: true, write: false, format: 'esm', target: 'es2022', ...options }))
-    .outputFiles![0].text
-
-/** The real worker, plus a test-only door to put and read a room's record. */
-const SEEDED = `
-import worker, { PilotChat, partnerRequests } from './server/wa/worker'
-export default worker
-export { partnerRequests }
-export class Seeded extends PilotChat {
-  constructor(state, env) { super(state, env); this.store = state.storage }
-  async fetch(req) {
-    const url = new URL(req.url)
-    if (url.hostname !== 'test.internal') return super.fetch(req)
-    if (url.pathname === '/put') { await this.store.put('thread', await req.json()); return new Response() }
-    return Response.json((await this.store.get('thread')) ?? null)
-  }
-}`
-// `/burst` sends the same call six times from inside one worker, so they truly overlap.
-const PROXY = `export default { async fetch(req, env) {
-  if (!req.url.endsWith('/burst')) return env.WHATSAPP.fetch(req)
-  const body = await req.text()
-  const call = async () => {
-    const r = await env.WHATSAPP.fetch('https://wa.internal/v1/apply', { method: 'POST', body })
-    return r.json()
-  }
-  return Response.json(await Promise.all(Array.from({ length: 6 }, call)))
-} }`
-
-type Reply = { status: number; body: any }
-type Port = { fetch(url: string, init?: RequestInit): Promise<Response> }
-type Rooms = { idFromName(name: string): { toString(): string }; get(id: unknown): Port }
-
-async function world(t: TestContext, over: Partial<typeof settings> = {}, portal = PROXY) {
-  const script = await bundle({ stdin: { contents: SEEDED, resolveDir: resolve('.'), loader: 'ts' } })
-  const sent: unknown[] = []
-  const mf = new Miniflare({
-    workers: [
-      {
-        name: 'wa',
-        script,
-        modules: true,
-        compatibilityDate: '2025-12-01',
-        durableObjects: { CHATS: { className: 'Seeded', useSQLite: true } },
-        bindings: { ...settings, ...over },
-        outboundService: async (req: { json(): Promise<unknown> }) => {
-          sent.push(await req.json())
-          return Response.json({ messages: [{ id: 'wamid.' + sent.length }] })
-        },
-      },
-      {
-        name: 'portal',
-        script: portal,
-        modules: true,
-        compatibilityDate: '2025-12-01',
-        serviceBindings: { WHATSAPP: { name: 'wa', entrypoint: 'partnerRequests' } },
-      },
-    ],
-  })
-  t.after(() => mf.dispose())
-  const rooms = (await mf.getDurableObjectNamespace('CHATS', 'wa')) as unknown as Rooms
-  const roomId = (number: string) => rooms.idFromName('11/22/' + number).toString()
-  const room = (number: string) => rooms.get(rooms.idFromName('11/22/' + number))
-  const put = async (number: string, thread: unknown) => {
-    await room(number).fetch('https://test.internal/put', {
-      method: 'POST',
-      body: JSON.stringify(thread),
-    })
-  }
-  const read = async (number: string) =>
-    (await (await room(number).fetch('https://test.internal/get')).json()) as any
-  const edit = async (number: string, change: (thread: any) => void) => {
-    const thread = await read(number)
-    change(thread)
-    await put(number, thread)
-  }
-  const gate = (await mf.getWorker('portal')) as unknown as Port
-  const call = async (route: string, body: unknown, method = 'POST'): Promise<Reply> => {
-    const r = await gate.fetch('https://wa.internal/v1/' + route, {
-      method,
-      body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
-    })
-    const text = await r.text()
-    return { status: r.status, body: text ? JSON.parse(text) : null }
-  }
-  return { mf, gate, sent, put, read, edit, call, roomId }
-}
-type World = Awaited<ReturnType<typeof world>>
-
-const ticket = { [A]: hex('a'), [B]: hex('b'), [OUTSIDE]: hex('e') } as Record<string, string>
-const shop = { [A]: 'ورشة أ', [B]: 'ورشة ب', [OUTSIDE]: 'ورشة ج' } as Record<string, string>
-
-/** One customer request with both partners invited. Returns the request's deadline. */
-async function seed(w: World, language = 'ar', partners = [A, B]) {
-  const now = Date.now()
-  const expires = now + 5 * hour
-  const base = () => ({
-    pending: [],
-    seen: [],
-    history: [],
-    expires: now + 24 * hour,
-    lastInbound: Math.floor(now / 1000),
-  })
-  for (const number of partners)
-    await w.put(number, {
-      ...base(),
-      profile: {
-        session: '',
-        until: 0,
-        number,
-        active: {
-          name: shop[number],
-          city: 'الرياض',
-          service: 'فني تكييف',
-          key: hex('c'),
-          expires,
-        },
-        invitations: [{ id: ticket[number], at: now - 60000, owner: w.roomId(CUSTOMER) }],
-      },
-    })
-  await w.put(CUSTOMER, {
-    ...base(),
-    history: [{ role: 'user', content: 'ميزانيتي ٩٠٠ وحي الياسمين' }],
-    collection: {
-      summary: 'صيانة مكيف في الرياض',
-      language,
-      token: hex('d'),
-      expires,
-      contacts: ['966522222222'],
-      offers: [],
-      invites: partners.map((number) => ({
-        id: ticket[number],
-        provider: w.roomId(number),
-        key: hex('c'),
-        name: shop[number],
-        state: 'accepted',
-      })),
-    },
-  })
-  return expires
-}
-
-const partner = (whatsapp: string) => ({ businessId: 'biz_' + whatsapp.slice(-4), whatsapp })
-const list = async (w: World, number: string) => {
-  const r = await w.call('list', { partner: partner(number) })
-  assert.equal(r.status, 200, JSON.stringify(r.body))
-  return waList.parse(r.body).requests
-}
-const only = async (w: World, number: string) => {
-  const requests = await list(w, number)
-  assert.equal(requests.length, 1)
-  return requests[0]
-}
-const slot = { ar: '5 يناير 2027 الساعة 17:00', en: '5 January 2027 at 17:00' }
-const offer = (
-  number: string,
-  id: string,
-  key: string,
-  expires: number,
-  over: Record<string, unknown> = {},
-  command = 'send_offer',
-) => ({
-  partner: partner(number),
-  id,
-  key,
-  command,
-  consent: true,
-  offer: { kind: 'total', price: 150, currency: 'SAR', slot, validUntil: expires + 1000, ...over },
-})
-const applied = async (w: World, body: unknown) => {
-  const r = await w.call('apply', body)
-  assert.equal(r.status, 200, JSON.stringify(r.body))
-  return waApplied.parse(r.body)
-}
-const refused = async (w: World, body: unknown, status: number, error: string) => {
-  const r = await w.call('apply', body)
-  assert.deepEqual([r.status, r.body], [status, { error }])
-}
-const offers = async (w: World) => (await w.read(CUSTOMER)).collection.offers as any[]
+import { waApplied, waOne } from '../shared/contracts/partner/whatsapp'
+import {
+  A,
+  B,
+  OUTSIDE,
+  CUSTOMER,
+  hour,
+  hex,
+  bundle,
+  world,
+  ticket,
+  shop,
+  seed,
+  partner,
+  list,
+  only,
+  slot,
+  offer,
+  applied,
+  refused,
+  offers,
+} from './wa-partner-harness'
 
 test('TA-13 lists only the partner’s own invitation, with no customer or rival data', async (t) => {
   const w = await world(t)
@@ -393,7 +209,7 @@ test('TA-13 simultaneous resends write once', async (t) => {
   const { id } = await only(w, A)
   const r = await w.gate.fetch('https://wa.internal/burst', {
     method: 'POST',
-    body: JSON.stringify(offer(A, id, 'k1', expires)),
+    body: JSON.stringify(Array(6).fill(offer(A, id, 'k1', expires))),
   })
   const results = ((await r.json()) as unknown[]).map((x) => waApplied.parse(x))
   assert.equal(results.filter((r) => r.outcome === 'applied').length, 1)
