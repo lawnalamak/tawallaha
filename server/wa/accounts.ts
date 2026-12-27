@@ -63,6 +63,7 @@ type Operation =
   | { accept: string; digest: string }
   | { check: string; digest: string; id?: string }
   | { drop: string; digest: string }
+  | { peek: string }
 /** Sends allowed: to one number, from one source, and in all, so that a script cannot run up cost. */
 const HOUR = 60 * minute
 const sends = (chat: string, source: string): [key: string, window: number, most: number][] => [
@@ -169,6 +170,9 @@ export async function accessBook(db: EntryPort, op?: Operation) {
     }
   } else if (op && 'drop' in op) {
     if (codes[op.drop]?.digest === op.digest) delete codes[op.drop]
+  } else if (op && 'peek' in op) {
+    const c = codes[op.peek]
+    result = c ? { id: c.id, phone: c.phone, form: c.form } : null
   }
   const times = [
     ...Object.values(codes).map((v) => v.expires),
@@ -198,6 +202,12 @@ export async function redeem(env: Environment, secret: string, state: string) {
     | (Pick<Proof, 'phone' | 'account'> & { proof: { id: string; state: string; expiresAt: number } })
     | { error: 'other_browser' }
     | null
+}
+/** What a browser's waiting code was asked for, so another can go to the same number. */
+export async function peek(env: Environment, state: string) {
+  const res = await exchange(env, { peek: state })
+  if (!res.ok) throw Error('No access')
+  return (await res.json()) as Pick<Pending, 'id' | 'phone' | 'form'> | null
 }
 export async function claim(env: Environment, id: string, chat: string) {
   const res = await exchange(env, { take: id, chat })
@@ -267,9 +277,12 @@ export async function start(env: Environment, form: URLSearchParams, origin: str
   const chat = chatOf(env, phone)
   const code = await stage(env, { email, details: data, chat, expires: Date.now() + 10 * minute }, ip)
   if (!code) return limited(origin)
+  // The box asked for a code and none goes while codes are closed: say so, so that nobody waits.
+  const noCode =
+    form.get('code_consent') === 'yes' ? '<p>ما أرسلنا لك رمزًا. أكّد رقمك برسالة منك.</p>' : ''
   return view(
     200,
-    `<h1>أكّد رقم واتساب النشاط</h1><p>افتح واتساب من الرقم المنتهي بـ <bdi>${phone.slice(-4)}</bdi> وأرسل الرسالة الجاهزة كما هي. راح يوصلك رابط خاص لإكمال ${data ? 'التسجيل' : 'الدخول'} في المحادثة نفسها.</p><a class="cta" rel="noreferrer" href="${chatLink((data ? 'تسجيل' : 'دخول') + ' شريك ' + code)}">متابعة في واتساب</a><small>الرمز صالح ١٠ دقائق لمرة واحدة. لا ترسله إذا ما بدأت العملية بنفسك. ما تم تفعيل استقبال الطلبات بعد.</small><p>${goBack(origin)}</p>`,
+    `<h1>أكّد رقم واتساب النشاط</h1><p>افتح واتساب من الرقم المنتهي بـ <bdi>${phone.slice(-4)}</bdi> وأرسل الرسالة الجاهزة كما هي. راح يوصلك رابط خاص لإكمال ${data ? 'التسجيل' : 'الدخول'} في المحادثة نفسها.</p>${noCode}<a class="cta" rel="noreferrer" href="${chatLink((data ? 'تسجيل' : 'دخول') + ' شريك ' + code)}">متابعة في واتساب</a><small>الرمز صالح ١٠ دقائق لمرة واحدة. لا ترسله إذا ما بدأت العملية بنفسك. ما تم تفعيل استقبال الطلبات بعد.</small><p>${goBack(origin)}</p>`,
   )
 }
 export function dashboard(data: Details, active: boolean, saved: boolean, outreach = true) {

@@ -48,7 +48,7 @@
         >
           <input type="hidden" name="mode" value="join" />
           <h2 id="heading">سجّل نشاطك مجانًا</h2>
-          <p id="help">نستخدم بريدك لتعريف الحساب ونتحقق من رقمك عبر واتساب.</p>
+          <p id="help">نتحقق من رقمك عبر واتساب. البريد اختياري.</p>
           <fieldset class="create">
             <label
               >اسم النشاط أو اسمك<input
@@ -73,12 +73,11 @@
             </div>
           </fieldset>
           <label
-            >البريد الإلكتروني<input
+            >البريد الإلكتروني (اختياري)<input
               name="email"
               type="email"
               dir="ltr"
               maxlength="120"
-              required
               autocomplete="email"
               placeholder="name@example.com"
           /></label>
@@ -97,6 +96,12 @@
               >أوافق على حفظ ملف نشاطي وفق
               <a href="/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a>. أقدر أحذفه من
               حسابي.</span
+            ></label
+          >
+          <label class="consent"
+            ><input type="checkbox" name="code_consent" value="yes" required /><span
+              >أوافق أن يرسل لي تولاها رمز تحقق على واتساب إلى هذا الرقم، إذا كان التحقق بالرمز
+              متاحًا.</span
             ></label
           >
           <p id="error" role="alert"></p>

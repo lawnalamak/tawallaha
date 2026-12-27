@@ -589,3 +589,124 @@ test('TA-24 nothing is sent unless the trusted sender is the number Graph is ask
     assert.match(w.logs.join(''), /wa_code_sender_untrusted/)
   }
 })
+
+// ---- TA-25: another code from the same page ----
+
+const resend = (w: World, cookie: string, origin = WORKER) =>
+  post(w, { mode: 'resend' }, { origin, ...(cookie ? { cookie } : {}) })
+/** Lets the web browser's minute before a new code pass. */
+async function due(w: World) {
+  const held = await access(w)
+  for (const code of Object.values<any>(held.codes)) code.resendAt = Date.now() - 1
+  await w.writeRaw(book(w), 'access', held)
+  await skipCooldown(w)
+}
+
+test('TA-25 the code page sends a new code to the same number, for the same browser', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, login(A))
+  assert.match(started.html, /name="mode" value="resend"/)
+  const first = codeSentTo(w, A)
+  await w.writeRaw(w.room(A), 'partner-account', { ...profile, expires: Date.now() + 3_600_000 })
+  await due(w)
+  const again = await resend(w, started.cookie)
+  const html = await again.text()
+  assert.equal(again.status, 200, html)
+  assert.match(html, /أرسلنا رمزًا جديدًا/)
+  assert.match(html, /name="code"/)
+  assert.doesNotMatch(html, new RegExp(A))
+  assert.equal(templates(w, A).length, 2)
+  assert.equal(templates(w).length, 2)
+  assert.equal(again.headers.get('set-cookie')!.split(';')[0], started.cookie)
+  const second = codeSentTo(w, A)
+  if (first !== second) assert.equal((await enter(w, started.cookie, first)).status, 400)
+  assert.equal((await enter(w, started.cookie, second)).status, 303)
+})
+
+test('TA-25 asked again too soon, nothing is sent and the code held still works', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, join(A))
+  const early = await resend(w, started.cookie)
+  const html = await early.text()
+  assert.equal(early.status, 429)
+  assert.match(html, /دقيقة/)
+  assert.doesNotMatch(html, /أرسلنا رمزًا جديدًا/)
+  assert.match(html, /name="code"/)
+  assert.equal(templates(w).length, 1)
+  assert.equal((await enter(w, started.cookie, codeSentTo(w, A))).status, 303)
+})
+
+test('TA-25 only the browser and the page that asked can have a new code sent', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, login(A))
+  await due(w)
+  assert.equal((await resend(w, started.cookie, SITE)).status, 403)
+  assert.equal((await resend(w, started.cookie, 'https://evil.example')).status, 403)
+  for (const cookie of ['', '__Host-tw_flow=' + 'b'.repeat(64)]) {
+    const r = await resend(w, cookie)
+    assert.equal(r.status, 400)
+    assert.match(await r.text(), /انتهى الرمز/)
+  }
+  assert.equal(templates(w).length, 1)
+})
+
+test('TA-25 after five wrong entries a new code is offered and works', async (t) => {
+  const w = await open(t)
+  await w.writeRaw(w.room(A), 'partner-account', { ...profile, expires: Date.now() + 3_600_000 })
+  const started = await begin(w, login(A))
+  const code = codeSentTo(w, A)
+  for (let i = 0; i < 5; i++) await enter(w, started.cookie, wrong(code))
+  const dead = await enter(w, started.cookie, code)
+  const html = await dead.text()
+  assert.equal(dead.status, 400)
+  assert.match(html, /name="mode" value="resend"/)
+  await due(w)
+  assert.equal((await resend(w, started.cookie)).status, 200)
+  assert.equal((await enter(w, started.cookie, codeSentTo(w, A))).status, 303)
+})
+
+test('TA-25 resending counts against the number and stops at its hourly limit', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, login(A))
+  for (let i = 0; i < 4; i++) {
+    await due(w)
+    assert.equal((await resend(w, started.cookie)).status, 200)
+  }
+  await due(w)
+  const full = await resend(w, started.cookie)
+  assert.equal(full.status, 429)
+  assert.match(await full.text(), /بلغت حد الإرسال/)
+  assert.equal(templates(w, A).length, 5)
+})
+
+test('TA-25 a new code Meta refuses or does not confirm is not called sent', async (t) => {
+  const w = await open(t)
+  const started = await begin(w, login(A))
+  await due(w)
+  w.refuse(A, 500)
+  const unsure = await resend(w, started.cookie)
+  const html = await unsure.text()
+  assert.equal(unsure.status, 200)
+  assert.match(html, /ما تأكدنا/)
+  assert.doesNotMatch(html, /أرسلنا رمزًا جديدًا/)
+  await due(w)
+  w.refuse(A, 400)
+  const refused = await resend(w, started.cookie)
+  assert.equal(refused.status, 503)
+  assert.doesNotMatch(await refused.text(), /أرسلنا/)
+})
+
+test('TA-25 closed, there is no resend step and the ready message says no code went', async (t) => {
+  const w = await world(t)
+  assert.equal((await resend(w, '__Host-tw_flow=' + 'a'.repeat(64))).status, 403)
+  for (const fields of [join(A), login(A)]) {
+    const asked = await begin(w, fields)
+    assert.match(asked.html, /https:\/\/wa\.me\/966530999475\?text=/)
+    assert.match(asked.html, /ما أرسلنا لك رمزًا/)
+    assert.doesNotMatch(asked.html, /أرسلنا رمزًا من/)
+  }
+  // A form that never asked for a code is answered exactly as before.
+  const { code_consent: _, ...earlier } = login(A)
+  assert.doesNotMatch((await begin(w, earlier)).html, /رمزًا/)
+  assert.equal(templates(w).length, 0)
+})

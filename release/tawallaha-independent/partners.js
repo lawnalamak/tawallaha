@@ -15,9 +15,13 @@ function refresh() {
     else link.removeAttribute('aria-current')
   }
   document.querySelector('#heading').textContent = login ? 'حياك مرة ثانية' : 'سجّل نشاطك مجانًا'
+  // An account saved with an address still asks for it, so sign-in must not call it optional.
+  field('email').labels[0].firstChild.textContent = login
+    ? 'البريد الإلكتروني (إذا سجّلت به)'
+    : 'البريد الإلكتروني (اختياري)'
   document.querySelector('#help').textContent = login
-    ? 'اكتب البريد ورقم واتساب النشاط المسجّلين. نتحقق من الرقم قبل فتح حسابك.'
-    : 'نستخدم بريدك لتعريف الحساب ونتحقق من رقمك عبر واتساب.'
+    ? 'اكتب رقم واتساب النشاط المسجّل، وبريدك إذا سجّلت به. نتحقق من الرقم قبل فتح حسابك.'
+    : 'نتحقق من رقمك عبر واتساب. البريد اختياري.'
   error.textContent = ''
 }
 window.addEventListener('hashchange', refresh)
@@ -50,6 +54,7 @@ form.addEventListener('submit', (e) => {
     .replace(/^05(\d{8})$/, '9665$1')
   if (!/^[1-9]\d{7,14}$/.test(phone) || phone === '966530999475')
     return invalid('phone', 'أدخل رقم واتساب النشاط بصيغة 05 أو مع مفتاح الدولة.')
-  if (!/^[-a-z0-9._+]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(field('email').value.trim()))
+  const email = field('email').value.trim()
+  if (email && !/^[-a-z0-9._+]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email))
     return invalid('email', 'تأكد من كتابة البريد الإلكتروني كاملًا.')
 })

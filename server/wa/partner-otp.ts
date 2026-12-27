@@ -122,13 +122,25 @@ const secretIn = (req: Request) =>
 const cookie = (secret: string, seconds: number) =>
   `${FLOW}=${secret}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Strict`
 
+const action = (mode: string, fields: string) =>
+  `<form method="post" action="/partners/access"><input type="hidden" name="mode" value="${mode}">${fields}</form>`
+/** Asking is the button itself: it names what it sends, and only to the number already asked for. */
+const another =
+  action('resend', '<button class="muted">أرسل رمزًا جديدًا على واتساب</button>') +
+  '<small>يمكن طلبه بعد دقيقة من آخر إرسال، ويلغي الرمز السابق.</small>'
+const codeBox = action(
+  'code',
+  '<label>الرمز<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button>تأكيد</button>',
+)
 // `same-origin`, because a page that sends no referrer posts its own form with `Origin: null`.
-const codePage = (status: number, message: string, back: string) =>
+const codePage = (status: number, message: string, back: string, forms = codeBox + another) =>
   accounts.view(
     status,
-    `<h1>أدخل رمز التحقق</h1><p>${message}</p><form method="post" action="/partners/access"><input type="hidden" name="mode" value="code"><label>الرمز<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button>تأكيد</button></form><small>لا تعطِ الرمز لأحد. تولاها ما يطلبه منك في مكالمة أو رسالة.</small><p>${back}</p>`,
+    `<h1>أدخل رمز التحقق</h1><p>${message}</p>${forms}<p><small>لا تعطِ الرمز لأحد. تولاها ما يطلبه منك في مكالمة أو رسالة.</small></p><p>${back}</p>`,
     'same-origin',
   )
+const over = (back: string) =>
+  accounts.view(400, '<h1>انتهى الرمز</h1><p>ابدأ من صفحة الشركاء من جديد.</p>' + back)
 const unavailable = (back: string) =>
   accounts.view(503, '<h1>تعذّر إرسال الرمز</h1><p>حاول بعد دقائق.</p>' + back)
 
@@ -161,25 +173,60 @@ export async function begin(env: Environment, form: URLSearchParams, origin: str
   return page
 }
 
+/** Another code from the code page: to the same number, for the same browser. */
+export async function resend(env: Environment, req: Request, ip: string) {
+  const back = accounts.goBack(accounts.entryOrigins[0])
+  const secret = secretIn(req)
+  if (!secret) return over(back)
+  const state = await accounts.sha256(secret)
+  const held = await accounts.peek(env, state)
+  if (!held) return over(back)
+  const { id, phone, form } = held
+  const sent = await send(env, { state, phone, source: 'web/' + ip, form, replace: id })
+  if ('refused' in sent) {
+    if (sent.refused === 'disabled') return unavailable(back)
+    return codePage(
+      429,
+      sent.refused === 'resend_wait'
+        ? 'ما أرسلنا شيئًا: انتظر دقيقة من آخر إرسال. الرمز السابق كما هو.'
+        : 'ما أرسلنا شيئًا: بلغت حد الإرسال. إذا وصلك رمز سابق وما انتهى اكتبه هنا.',
+      back,
+    )
+  }
+  const number = `<bdi>${phone.slice(-4)}</bdi>`
+  const page = codePage(
+    200,
+    'sent' in sent
+      ? `أرسلنا رمزًا جديدًا على واتساب إلى الرقم المنتهي بـ ${number}. صالح ١٠ دقائق، والرمز السابق ما عاد يعمل.`
+      : `ما تأكدنا أن الرمز الجديد وصل للرقم المنتهي بـ ${number}. إذا وصلك اكتبه هنا؛ الرمز السابق ما عاد يعمل.`,
+    back,
+  )
+  page.headers.set('Set-Cookie', cookie(secret, CODE_MINUTES * 60))
+  return page
+}
+
 export async function enter(env: Environment, req: Request, form: URLSearchParams) {
   const back = accounts.goBack(accounts.entryOrigins[0])
-  const over = () =>
-    accounts.view(400, '<h1>انتهى الرمز</h1><p>ابدأ من صفحة الشركاء من جديد.</p>' + back)
   const secret = secretIn(req)
-  if (!secret) return over()
+  if (!secret) return over(back)
   const entered = digits(form.get('code') ?? '').trim()
   // Not a code at all: ask again without counting it.
   if (!/^\d{6}$/.test(entered)) return codePage(400, 'الرمز ٦ أرقام.', back)
   const pending = await check(env, await accounts.sha256(secret), entered)
   if ('error' in pending)
-    return pending.error === 'wrong_code' ? codePage(400, 'الرمز غير صحيح.', back) : over()
+    return pending.error === 'wrong_code'
+      ? codePage(400, 'الرمز غير صحيح.', back)
+      : pending.error === 'too_many_attempts'
+        ? codePage(400, 'محاولات كثيرة، فهذا الرمز ما عاد يعمل. اطلب رمزًا جديدًا.', back, another)
+        : over(back)
   const opened = await verified(env, pending)
   if (!opened.ok)
     return accounts.view(
       403,
       (opened.status === 409
         ? '<h1>هذا الرقم مرتبط بحساب</h1><p>اختر «دخول الشركاء».</p>'
-        : '<h1>ما قدرت أفتح الحساب</h1><p>تأكد من البيانات وابدأ من صفحة الشركاء من جديد.</p>') + back,
+        : '<h1>ما قدرت أفتح الحساب</h1><p>تأكد من البيانات، وإذا سجّلت ببريد فاكتبه، ثم ابدأ من صفحة الشركاء من جديد.</p>') +
+        back,
     )
   const { path } = (await opened.json()) as { path: string }
   return new Response(null, {

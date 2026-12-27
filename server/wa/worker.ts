@@ -184,12 +184,13 @@ export default {
       if (!raw) return response(400)
       const form = new URLSearchParams(new TextDecoder().decode(raw))
       const sendsCode = otp.otpOn(env)
-      // The code is entered on our own page; the first step comes from the website's form.
-      const entering = sendsCode && form.get('mode') === 'code'
+      // The code is entered, and asked for again, on our own page; the first step is the website's.
+      const mode = form.get('mode')
+      const entering = sendsCode && (mode === 'code' || mode === 'resend')
       if (!(entering ? origin === env.TASKS_ORIGIN : accounts.entryOrigins.includes(origin)))
         return response(403)
-      if (entering) return otp.enter(env, req, form)
       const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
+      if (entering) return mode === 'resend' ? otp.resend(env, req, ip) : otp.enter(env, req, form)
       return sendsCode ? otp.begin(env, form, origin, ip) : accounts.start(env, form, origin, ip)
     }
     if (url.pathname === '/privacy' || url.pathname === '/privacy/') return privacy(req.method)
