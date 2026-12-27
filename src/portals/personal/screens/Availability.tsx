@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react'
+import { usePrefs } from '../ui/prefs'
+
+type Channels = { email: boolean; whatsapp: boolean }
+export function useChannels(active: boolean) {
+  const [channels, setChannels] = useState<Channels | null>(null)
+  useEffect(() => {
+    if (!active) return
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 5000)
+    let current = true
+    fetch('/api/personal/health', { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) return
+        const data = await response.json()
+        if (current && data?.ok === true && typeof data.email === 'boolean' && typeof data.whatsapp === 'boolean')
+          setChannels({ email: data.email, whatsapp: data.whatsapp })
+      })
+      .catch(() => { /* An offline check must not block an existing session. */ })
+      .finally(() => window.clearTimeout(timeout))
+    return () => { current = false; window.clearTimeout(timeout); controller.abort() }
+  }, [active])
+  return active ? channels : null
+}
+
+const message = {
+  ar: 'تسجيل الدخول غير متاح حاليًا. تقدر ترسل طلبك مباشرة على واتساب.',
+  en: 'Sign-in is currently unavailable. Send your request directly on WhatsApp.',
+  ur: 'فی الحال سائن ان دستیاب نہیں۔ اپنی درخواست واٹس ایپ پر بھیجیں۔',
+  hi: 'साइन इन अभी उपलब्ध नहीं है। अपना अनुरोध सीधे WhatsApp पर भेजें।',
+  bn: 'এই মুহূর্তে সাইন ইন করা যাচ্ছে না। সরাসরি WhatsApp-এ অনুরোধ পাঠান।',
+}
+
+export function DirectContact() {
+  const { lang, t } = usePrefs()
+  return (
+    <section className="panel stack" role="status">
+      <p>{message[lang]}</p>
+      <a className="button" href="https://wa.me/966530999475" target="_blank" rel="noreferrer noopener">
+        {t('openWhatsApp')}
+      </a>
+    </section>
+  )
+}

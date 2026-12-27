@@ -1,3 +1,4 @@
+import { DirectContact } from './Availability'
 import { useEffect, useState } from 'react'
 import type { Account, LinkStart } from '../../../../shared/contracts/personal'
 import type { DemoGateway } from '../data/demo'
@@ -40,7 +41,7 @@ export function LanguageSelect() {
   )
 }
 
-export function Welcome() {
+export function Welcome({ direct = false }: { direct?: boolean }) {
   const { t } = usePrefs()
   const enter = (path: string) => {
     markWelcomed()
@@ -56,6 +57,7 @@ export function Welcome() {
         <li>{t('intro2')}</li>
         <li>{t('intro3')}</li>
       </ul>
+      {direct ? <DirectContact /> : <>
       <button className="button" onClick={() => enter('/')}>
         {t('startNow')}
       </button>
@@ -65,6 +67,7 @@ export function Welcome() {
       <button className="button quiet" onClick={() => enter('/link')}>
         {t('linkWhatsApp')}
       </button>
+      </>}
       <LanguageSelect />
     </section>
   )
