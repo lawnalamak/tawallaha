@@ -69,6 +69,8 @@ export class TestPortal extends Portal {
         return reply(null)
       case 'keys':
         return reply([...(await this.state.storage.list({ prefix: '' })).keys()])
+      case 'dump':
+        return reply([...(await this.state.storage.list({ prefix: '' })).entries()])
       case 'alarm-at':
         return reply(await this.state.storage.getAlarm())
       case 'alarm':

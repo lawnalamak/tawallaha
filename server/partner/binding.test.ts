@@ -35,6 +35,8 @@ const nothing = () =>
     identities: {},
     receipts: {},
     holds: {},
+    asked: {},
+    sources: {},
   })
 const ref = (whatsapp: string) => ({ businessId: 'biz_test', whatsapp })
 

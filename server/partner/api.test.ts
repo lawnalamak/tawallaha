@@ -499,6 +499,8 @@ function emptyServer() {
     identities: {},
     receipts: {},
     holds: {},
+    asked: {},
+    sources: {},
   })
   const registry = fakeRegistry(Date.now)
   const mailer = fakeMailer()

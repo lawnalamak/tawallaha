@@ -9,6 +9,7 @@ import {
 } from '../../shared/contracts/partner'
 import { ApiError } from './errors'
 import { SEND_WINDOW_MS } from './expiry'
+import { countSource } from './limits'
 import { hmac, randomCode, randomToken, sameText } from './secrets'
 import type { Challenge, PartnerStore, Tx } from './store'
 
@@ -48,8 +49,17 @@ async function countSend(tx: Tx, email: string, now: number) {
   await tx.putSends(email, [...recent, now])
 }
 
-async function issue(ctx: CodeContext, tx: Tx, id: string, email: string, { owner, browser }: Asker) {
+/** `source` is the keyed hash of where the request came from; see limits.ts. */
+async function issue(
+  ctx: CodeContext,
+  tx: Tx,
+  id: string,
+  email: string,
+  { owner, browser }: Asker,
+  source: string,
+) {
   const now = ctx.now()
+  await countSource(tx, 'sends', source, now)
   await countSend(tx, email, now)
   const code = randomCode()
   const challenge: Challenge = {
@@ -127,25 +137,26 @@ async function deliver(
 }
 
 /** `begin` runs inside the transaction and names who is asking, after checking it. */
-export async function startCode(ctx: CodeContext, raw: unknown, begin: (tx: Tx) => Promise<Asker>) {
+export async function startCode(
+  ctx: CodeContext,
+  raw: unknown,
+  source: string,
+  begin: (tx: Tx) => Promise<Asker>,
+) {
   const sending = sendingOf(ctx.store)
   const made = await ctx.store.transaction(async (tx) => {
     const asker = await begin(tx)
     const email = cleanEmail(raw)
-    const mine = (await tx.challengesFor(email, asker.owner)).filter(
-      ([, c]) => c.browser === asker.browser,
-    )
-    // Asking again inside the wait returns the code already sent, or on its way.
-    const waiting = mine.find(
-      ([id, c]) => Date.parse(c.resendAt) > ctx.now() && (c.sent || sending.has(id)),
-    )
-    if (waiting) {
-      const [id, challenge] = waiting
-      return { id, challenge, code: null, outcome: sending.get(id) }
+    const mine = await tx.challengeOf(email, asker.owner, asker.browser)
+    if (mine) {
+      const [id, challenge] = mine
+      // Asking again inside the wait returns the code already sent, or on its way.
+      if (Date.parse(challenge.resendAt) > ctx.now() && (challenge.sent || sending.has(id)))
+        return { id, challenge, code: null, outcome: sending.get(id) }
+      await tx.deleteChallenge(id)
     }
-    for (const [id] of mine) await tx.deleteChallenge(id)
     const id = 'ch_' + randomToken()
-    const issued = await issue(ctx, tx, id, email, asker)
+    const issued = await issue(ctx, tx, id, email, asker, source)
     return { id, ...issued, settle: announce(ctx, id) }
   })
   if (made.code !== null) return deliver(ctx, made.id, made.challenge, made.code, made.settle!)
@@ -156,6 +167,7 @@ export async function startCode(ctx: CodeContext, raw: unknown, begin: (tx: Tx) 
 export async function resendCode(
   ctx: CodeContext,
   id: string,
+  source: string,
   /** Refuses a code asked for by anyone but the browser or session that started it. */
   mayUse: (tx: Tx, challenge: Challenge) => Promise<boolean>,
 ) {
@@ -163,7 +175,7 @@ export async function resendCode(
     const current = await tx.challenge(id)
     if (!current || !(await mayUse(tx, current))) throw expired()
     if (Date.parse(current.resendAt) > ctx.now()) throw new ApiError(429, 'resend_wait')
-    const issued = await issue(ctx, tx, id, current.email, current)
+    const issued = await issue(ctx, tx, id, current.email, current, source)
     return { ...issued, settle: announce(ctx, id) }
   })
   return deliver(ctx, id, made.challenge, made.code, made.settle)

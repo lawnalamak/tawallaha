@@ -4,7 +4,8 @@
  * checks both on a local runtime.
  */
 import { EXPIRING, expiry } from './expiry'
-import type { BusinessRecord, Member, PartnerStore, Tx } from './store'
+import { askedKey, type Asked, type BusinessRecord, type Challenge } from './store'
+import type { Member, PartnerStore, Tx } from './store'
 
 export type StorageOps = {
   get<T>(key: string): Promise<T | undefined>
@@ -26,6 +27,9 @@ function over(db: StorageOps): Tx {
   const put = async (key: string, value: unknown) => void (await db.put(key, value))
   const drop = async (key: string) => void (await db.delete(key))
   const business = (id: string) => db.get<BusinessRecord>(`business:${id}`)
+  const challenge = (id: string) => db.get<Challenge>(`challenges:${id}`)
+  const askedAt = (email: string, owner: string, browser: string) =>
+    `asked:${askedKey(email, owner, browser)}`
   return {
     business,
     async businessByWhatsapp(phone) {
@@ -48,17 +52,28 @@ function over(db: StorageOps): Tx {
     session: (hash) => db.get(`sessions:${hash}`),
     putSession: (hash, record) => put(`sessions:${hash}`, record),
     deleteSession: (hash) => drop(`sessions:${hash}`),
-    challenge: (id) => db.get(`challenges:${id}`),
-    async challengesFor(email, owner) {
-      const all = await db.list<Awaited<ReturnType<Tx['challenge']>>>({ prefix: 'challenges:' })
-      return [...all]
-        .map(([key, c]) => [key.slice('challenges:'.length), c!] as [string, NonNullable<typeof c>])
-        .filter(([, c]) => c.email === email && c.owner === owner)
+    challenge,
+    async challengeOf(email, owner, browser) {
+      const id = (await db.get<Asked>(askedAt(email, owner, browser)))?.id
+      const found = id ? await challenge(id) : undefined
+      return found && [id!, found]
     },
-    putChallenge: (id, challenge) => put(`challenges:${id}`, challenge),
-    deleteChallenge: (id) => drop(`challenges:${id}`),
+    async putChallenge(id, value) {
+      const { email, owner, browser, expiresAt } = value
+      await put(`challenges:${id}`, value)
+      await put(askedAt(email, owner, browser), { id, expiresAt })
+    },
+    async deleteChallenge(id) {
+      const old = await challenge(id)
+      if (!old) return
+      await drop(`challenges:${id}`)
+      const key = askedAt(old.email, old.owner, old.browser)
+      if ((await db.get<Asked>(key))?.id === id) await drop(key)
+    },
     sends: async (email) => (await db.get<number[]>(`sends:${email}`)) ?? [],
     putSends: (email, times) => put(`sends:${email}`, times),
+    sourceHits: async (key) => (await db.get<number[]>(`sources:${key}`)) ?? [],
+    putSourceHits: (key, times) => put(`sources:${key}`, times),
     identity: (hash) => db.get(`identities:${hash}`),
     putIdentity: (hash, identity) => put(`identities:${hash}`, identity),
     deleteIdentity: (hash) => drop(`identities:${hash}`),
