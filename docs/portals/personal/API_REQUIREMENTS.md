@@ -2,7 +2,7 @@
 
 المرجع الملزم للأشكال: `shared/contracts/personal/index.ts` (`PROTOCOL_VERSION = 1`).
 العميل: `src/portals/personal/data/http.ts`.
-التنفيذ: `server/personal/` (انظر «حالة التنفيذ» في آخر الملف). **لم يُنشر بعد.**
+التنفيذ: `server/personal/` (انظر «حالة التنفيذ» في آخر الملف). **منشور على `tawallaha.com` دون أسرار** (رصد ٢٧ ديسمبر).
 
 ## عام
 - نفس نطاق التطبيق، تحت `/api/personal`، وهو العنوان الافتراضي في بناء التطبيق.
