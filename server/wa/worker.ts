@@ -17,6 +17,7 @@ import * as voice from './voice.js'
 import * as market from './market.js'
 import * as net from './network.js'
 import { bidResponse } from './provider-bids.js'
+import * as portal from './partner-requests.js'
 import { digits, minute } from './tasks.js'
 import {
   copy,
@@ -47,6 +48,8 @@ import {
 } from './transport.js'
 
 // Only this worker is public. The demo, simulated offers and operator console stay local.
+// The partner portal's private door: a Service Binding to this export, never the public fetch.
+export { partnerRequests } from './partner-requests.js'
 interface StoragePort {
   get<T>(key: string): Promise<T | undefined>
   put<T>(key: string, value: T): Promise<void>
@@ -323,6 +326,24 @@ export class PilotChat {
       await this.save(thread)
     }
     return response(204)
+  }
+  private async portalRoute(req: Request, path: string) {
+    const body = (await req.json()) as portal.RoomAsk & { number: string }
+    // Nothing but storage is awaited from this read to the save, so no other write comes between.
+    const thread = await this.db.get<Thread>(key)
+    const now = Date.now()
+    if (path === '/portal/invitations')
+      return Response.json(portal.portalInvitations(thread, body.number, now))
+    const ask: portal.RoomAsk = body
+    const c = thread && thread.expires > now ? thread.collection : undefined
+    const invite = portal.invitationOf(c, ask, now)
+    if (!thread || !c || !invite) return Response.json({ result: 'expired' })
+    let result: portal.RoomAnswer['result'] = 'ok'
+    if (ask.apply) {
+      result = portal.roomApply(c, invite, ask.write!, ask.apply, now)
+      if (result === 'applied') await this.save(thread)
+    }
+    return Response.json({ result, request: portal.roomRequest(c, invite, ask) })
   }
   private async coordinate(req: Request) {
     const signal = (await req.json()) as Signal
@@ -936,6 +957,7 @@ export class PilotChat {
     )
       return this.providerEndpoint(req, url)
     if (net.networkOn(this.env) && url.hostname === 'chat.internal') {
+      if (url.pathname.startsWith('/portal/')) return this.portalRoute(req, url.pathname)
       if (url.pathname === '/dial') return this.dialProvider(req)
       if (url.pathname === '/market') return this.receiveMarket(req)
       if (url.pathname === '/coordinate') return this.coordinate(req)

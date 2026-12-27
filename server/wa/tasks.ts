@@ -24,6 +24,8 @@ export interface Offer {
   submittedAt?: number
   withdrawn?: boolean
   coordinate?: boolean
+  /** The partner portal's write key; absent for offers made in WhatsApp or on the web form. */
+  portalKey?: string
 }
 export interface Collection {
   call?: import('./voice.js').CallState

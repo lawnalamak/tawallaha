@@ -61,6 +61,8 @@ export type Invitation = {
   delivery?: import('./delivery.js').Receipt
   revised?: boolean
   requested?: boolean
+  /** Partner portal writes on this invitation, so a resend is never written twice. */
+  writes?: { key: string; print: string }[]
 }
 export type InviteMessage = { providerKey: string; ticket: string; owner: string; followup: boolean }
 type Port = {
