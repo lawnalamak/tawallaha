@@ -12,6 +12,7 @@ import type {
   Service,
   Offer,
 } from '../../../../../shared/contracts/partner'
+import { event, iso, nextId } from '../../domain/events'
 import type { SimBusiness, SimRequest, SimState } from './types'
 
 /** A made-up address already linked to the first demo business. */
@@ -20,10 +21,11 @@ export const DEMO_EMAIL = 'owner@demo.example'
 export const DEMO_INVITE = 'demo-invitation-000001'
 export const DEMO_INVITE_EXPIRED = 'demo-invitation-old-01'
 
+export { event, iso, nextId }
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-export const iso = (ms: number) => new Date(ms).toISOString()
 
 export const hoursAll = (from = '09:00', to = '21:00') =>
   Array.from({ length: 7 }, (_, day) => ({ day, open: day !== 5, from, to }))
@@ -71,19 +73,6 @@ const CITIES: [string, string[]][] = [
   ['الرياض', ['النرجس', 'الملقا', 'الياسمين', 'العليا', 'قرطبة']],
   ['جدة', ['الروضة', 'السلامة']],
 ]
-
-let counter = 0
-export const nextId = (prefix: string) =>
-  `${prefix}_${Date.now().toString(36)}_${(counter++).toString(36)}`
-
-export function event(
-  type: RequestEvent['type'],
-  at: number,
-  by: RequestEvent['by'] = 'partner',
-  text = '',
-): RequestEvent {
-  return { id: nextId('ev'), type, at: iso(at), by, text: text.slice(0, 600) }
-}
 
 export function makeOffer(price: number, now: number, over: Partial<Offer> = {}): Offer {
   return {

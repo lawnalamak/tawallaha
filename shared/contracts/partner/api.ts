@@ -103,6 +103,11 @@ export class PartnerError extends Error {
   }
 }
 
+/** Names the account and role a screen was drawn for. The server refuses a mismatch with 409. */
+export const IDENTITY_HEADER = 'X-Partner-Identity'
+export const identityKey = (session: Session | null) =>
+  session && `${session.businessId}:${session.employeeId}:${session.role}`
+
 /** Every write carries an idempotency key; repeating it must not repeat the effect. */
 
 export interface PartnerGateway {
@@ -127,6 +132,8 @@ export interface PartnerGateway {
   command(requestId: string, command: RequestCommand, key: string): Promise<PartnerRequest>
   /** Called after any change that may affect what is on screen. Returns an unsubscribe. */
   subscribe(listener: () => void): () => void
+  /** The same gateway, naming this identity to the server. Absent when there is no server. */
+  boundTo?(identity: string): PartnerGateway
 }
 
 export const ROUTES = {

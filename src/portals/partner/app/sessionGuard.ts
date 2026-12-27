@@ -3,10 +3,14 @@
  * else. Everything a signed-in screen reads or writes passes through here, bound to the identity the
  * screen was drawn for, so two accounts or two roles are never mixed.
  */
-import { PartnerError, type PartnerGateway, type Session } from '../../../../shared/contracts/partner'
+import {
+  PartnerError,
+  identityKey as identity,
+  type PartnerGateway,
+  type Session,
+} from '../../../../shared/contracts/partner'
 
-export const identity = (session: Session | null) =>
-  session && `${session.businessId}:${session.employeeId}:${session.role}`
+export { identity }
 
 /**
  * Every call gets an answer to a request made after it asked. Callers in the same turn share one
@@ -49,6 +53,8 @@ export function guard(
   /** The server refused data or a write with 401, whatever the session says. */
   refused: () => void,
 ): PartnerGateway {
+  // With a server, each request also names this identity, which closes the gap between check and send.
+  const target = gateway.boundTo?.(expected) ?? gateway
   async function confirm() {
     const now = await session()
     if (identity(now) !== expected)
@@ -74,6 +80,8 @@ export function guard(
       return await send()
     } catch (error) {
       if (isRefusal(error)) refused()
+      // The account changed after the check: read it again so the screen follows.
+      if (error instanceof PartnerError && error.message === 'account_changed') await session()
       throw error
     }
   }
@@ -85,15 +93,15 @@ export function guard(
     emailStart: (...args) => gateway.emailStart(...args),
     emailVerify: (...args) => gateway.emailVerify(...args),
     emailRegister: (...args) => gateway.emailRegister(...args),
-    workspace: () => read(() => gateway.workspace()),
-    dashboard: (...args) => read(() => gateway.dashboard(...args)),
-    list: (...args) => read(() => gateway.list(...args)),
-    get: (...args) => read(() => gateway.get(...args)),
-    openInvite: (...args) => read(() => gateway.openInvite(...args)),
-    act: (...args) => write(() => gateway.act(...args)),
-    command: (...args) => write(() => gateway.command(...args)),
-    emailResend: (...args) => write(() => gateway.emailResend(...args)),
-    linkEmailStart: (...args) => write(() => gateway.linkEmailStart(...args)),
-    linkEmailVerify: (...args) => write(() => gateway.linkEmailVerify(...args)),
+    workspace: () => read(() => target.workspace()),
+    dashboard: (...args) => read(() => target.dashboard(...args)),
+    list: (...args) => read(() => target.list(...args)),
+    get: (...args) => read(() => target.get(...args)),
+    openInvite: (...args) => read(() => target.openInvite(...args)),
+    act: (...args) => write(() => target.act(...args)),
+    command: (...args) => write(() => target.command(...args)),
+    emailResend: (...args) => write(() => target.emailResend(...args)),
+    linkEmailStart: (...args) => write(() => target.linkEmailStart(...args)),
+    linkEmailVerify: (...args) => write(() => target.linkEmailVerify(...args)),
   }
 }

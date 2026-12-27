@@ -5,9 +5,9 @@ import {
   type PartnerRequest,
   type RequestCommand,
   type RequestEvent,
-} from '../../../../../shared/contracts/partner'
-import { activeOffer } from '../../domain/machine'
-import { event, iso, nextId } from './seed'
+} from '../../../../shared/contracts/partner'
+import { event, iso, nextId } from './events'
+import { activeOffer } from './machine'
 
 function checkOffer(input: OfferInput, now: number) {
   const offer = offerInput.parse(input)

@@ -53,6 +53,7 @@ export const en: Dictionary = {
   },
   error: {
     account_changed: 'The account changed in this browser, so nothing was done.',
+    not_available: 'The server cannot do this yet. Nothing changed.',
     member_disabled: 'Your access to this business is suspended. Ask the account owner.',
     unavailable: 'The service is not available right now. Nothing was opened. Try again later.',
     rate_limited: 'Too many attempts. Wait a little and try again.',

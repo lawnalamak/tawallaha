@@ -1,6 +1,7 @@
 /** Client for the proposed partner API (docs/portals/partner/API_REQUIREMENTS.md). */
 import { z } from 'zod'
 import {
+  IDENTITY_HEADER,
   PartnerError,
   ROUTES,
   dashboard,
@@ -35,7 +36,18 @@ const NOT_JSON = Symbol()
 export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 15_000): PartnerGateway {
   const listeners = new Set<() => void>()
   const changed = () => listeners.forEach((listener) => listener())
+  return client(base, fetcher, pollMs, listeners, changed, null)
+}
 
+/** One view of the service: `screen` is the identity it was drawn for, or null before sign-in. */
+function client(
+  base: string,
+  fetcher: typeof fetch,
+  pollMs: number,
+  listeners: Set<() => void>,
+  changed: () => void,
+  screen: string | null,
+): PartnerGateway {
   /**
    * `entry` marks session and sign-in routes. There a 404 or an unexpected answer means the service
    * is not there, not that an item is missing.
@@ -73,6 +85,7 @@ export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 1
           Accept: 'application/json',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(key ? { 'Idempotency-Key': key } : {}),
+          ...(screen ? { [IDENTITY_HEADER]: screen } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(20_000),
@@ -107,6 +120,7 @@ export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 1
   }
   return {
     mode: 'live',
+    boundTo: (identity) => client(base, fetcher, pollMs, listeners, changed, identity),
     async session() {
       try {
         return await call(ROUTES.session, session.nullable(), auth)

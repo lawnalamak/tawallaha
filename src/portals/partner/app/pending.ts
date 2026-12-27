@@ -62,5 +62,6 @@ export function offerArrived(request: Pick<PartnerRequest, 'offers'>, command: O
 export function isUnsure(error: unknown) {
   if (!(error instanceof PartnerError)) return true
   const open: ErrorCode[] = ['network', 'unavailable', 'unauthorized', 'rate_limited']
-  return open.includes(error.code) || error.message === 'bad_response'
+  // A changed account says nothing about an earlier attempt with the same key.
+  return open.includes(error.code) || ['bad_response', 'account_changed'].includes(error.message)
 }

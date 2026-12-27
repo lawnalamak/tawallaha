@@ -24,16 +24,17 @@ import {
   type Workspace,
   type WorkspaceAction,
 } from '../../../../../shared/contracts/partner'
-import { countBuckets, matchesBucket, matchesSearch, sortRequests } from '../../domain/buckets'
+import { applyCommand } from '../../domain/commands'
+import { expire } from '../../domain/expiry'
 import { dashboardOf } from '../../domain/metrics'
-import { activeOffer, can } from '../../domain/machine'
+import { can } from '../../domain/machine'
 import { actionPermission, allows, commandPermission } from '../../domain/permissions'
+import { listOf, redact, seesBranch } from '../../domain/views'
 import { applyAction } from './actions'
 import { cleanEmail, identityFor, resendChallenge, startChallenge, takeCode } from './auth'
-import { applyCommand } from './commands'
 import { customerEvent, generate, type CustomerEvent } from './customer'
 import { createPartner } from './partner'
-import { DEMO_EMAIL, DEMO_INVITE, DEMO_INVITE_EXPIRED, event, iso, seed } from './seed'
+import { DEMO_EMAIL, DEMO_INVITE, DEMO_INVITE_EXPIRED, iso, seed } from './seed'
 import { browserStore, memoryStore, STORAGE_KEY, type Store } from './store'
 import type { SimRequest, SimState } from './types'
 
@@ -113,11 +114,7 @@ export class SimulatorGateway implements PartnerGateway {
   /** Requests of the signed-in business that this employee's branches may see. */
   private visible(): SimRequest[] {
     const { biz, me } = this.context()
-    return this.state.requests.filter(
-      (r) =>
-        r.businessId === biz.business.id &&
-        (!me.branchIds.length || !r.view.branchId || me.branchIds.includes(r.view.branchId)),
-    )
+    return this.state.requests.filter((r) => r.businessId === biz.business.id && seesBranch(me, r.view))
   }
 
   private find(requestId: string) {
@@ -129,25 +126,8 @@ export class SimulatorGateway implements PartnerGateway {
 
   /** Applies response deadlines and offer validity. Returns true if anything changed. */
   tick() {
-    const now = this.now()
     let changed = false
-    for (const { view } of this.state.requests) {
-      if (!['new', 'open', 'offered', 'negotiating'].includes(view.state)) continue
-      const offer = activeOffer(view)
-      if (offer && Date.parse(offer.validUntil) <= now) {
-        offer.state = 'expired'
-        view.events.push(event('offer_expired', now, 'system'))
-        view.state = 'open'
-        if (view.discountRequest) view.discountRequest.answered = true
-        changed = true
-      }
-      if (!activeOffer(view) && Date.parse(view.respondBy) <= now) {
-        view.state = 'expired'
-        view.events.push(event('expired', now, 'system'))
-        changed = true
-      }
-      if (changed) view.updatedAt = iso(now)
-    }
+    for (const { view } of this.state.requests) if (expire(view, this.now())) changed = true
     if (changed) this.commit()
     return changed
   }
@@ -360,14 +340,7 @@ export class SimulatorGateway implements PartnerGateway {
     await this.wait()
     const { biz, me } = this.context()
     const loginEmail = this.emailOf({ businessId: biz.business.id, employeeId: me.id })
-    const copy: Workspace = { ...structuredClone(biz), loginEmail }
-    if (!allows(me.role, 'team.manage'))
-      copy.employees = copy.employees.map((e) =>
-        e.id === me.id || !e.phone ? e : { ...e, phone: '••••' + e.phone.slice(-3) },
-      )
-    if (!allows(me.role, 'catalog.write'))
-      copy.services = copy.services.map((s) => ({ ...s, minPrice: 0 }))
-    return copy
+    return redact({ ...structuredClone(biz), loginEmail }, me)
   }
 
   async dashboard() {
@@ -384,24 +357,8 @@ export class SimulatorGateway implements PartnerGateway {
   async list(query: ListQuery): Promise<ListResult> {
     await this.wait()
     this.tick()
-    const now = this.now()
     const all = this.visible().map((r) => r.view)
-    const scoped = all.filter(
-      (r) =>
-        matchesSearch(r, query.search) &&
-        (!query.city || r.area.city === query.city) &&
-        (!query.branchId || r.branchId === query.branchId),
-    )
-    const matched = sortRequests(
-      scoped.filter((r) => matchesBucket(r, query.bucket, now)),
-      query.sort,
-    )
-    return structuredClone({
-      items: matched.slice(query.offset, query.offset + query.limit),
-      total: matched.length,
-      counts: countBuckets(scoped, now),
-      cities: [...new Set(all.map((r) => r.area.city))].sort(),
-    })
+    return structuredClone(listOf(all, query, this.now()))
   }
 
   async get(requestId: string): Promise<PartnerRequest> {
