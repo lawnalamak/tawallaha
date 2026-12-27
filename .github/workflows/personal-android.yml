@@ -1,0 +1,58 @@
+name: Verify Tawallaha Android chat
+on:
+  push:
+    branches: [integration/personal-android]
+    paths:
+      - src/portals/personal/android/**
+      - .github/workflows/personal-android.yml
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: src/portals/personal/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: src/portals/personal/android
+      - name: Require installed Android platform
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar" || { echo "::error::Missing Android 36"; exit 1; }
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Build and lint without signing or uploading to Play
+        run: gradle --no-daemon -Pandroid.builder.sdkDownload=false :app:bundleRelease :app:lintRelease
+      - name: Check merged Android permissions and application identity
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          manifests = list(Path("app/build/intermediates/merged_manifest").glob("release/**/AndroidManifest.xml"))
+          if len(manifests) != 1:
+              raise SystemExit("Expected one merged release manifest")
+          root = ET.parse(manifests[0]).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          if root.get("package") != "com.tawallaha.personal":
+              raise SystemExit("Package mismatch")
+          forbidden = {"CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_CALL_LOG", "WRITE_CALL_LOG",
+                       "MANAGE_OWN_CALLS", "PROCESS_OUTGOING_CALLS", "READ_PHONE_STATE", "USE_SIP"}
+          for item in root:
+              if item.tag.startswith("uses-permission") and item.get(ns+"name", "").split(".")[-1] in forbidden:
+                  raise SystemExit("Unexpected phone permission in chat app")
+          print("Chat manifest", root.get("package"), root.get(ns+"versionCode"), root.get(ns+"versionName"))
+          PY
+          test -s app/build/outputs/bundle/release/app-release.aab
+          sha256sum app/build/outputs/bundle/release/app-release.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: personal-android-unsigned-${{ github.sha }}
+          path: src/portals/personal/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 3
