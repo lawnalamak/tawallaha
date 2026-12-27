@@ -186,9 +186,14 @@ export function whatsapp({ theirs, script, events, customers, name = theirs.name
     const worker = () => mf.getWorker(name)
     const thread = async (number) => (await (await worker()).fetch('https://pilot.example/__thread?number=' + number)).json()
     let messages = 0
+    let second = 0
     /** A signed WhatsApp text, as Meta delivers it, and the wait for its answer. */
     const say = async (number, text) => {
-      const message = { from: number, id: `in.${name}.${++messages}`, type: 'text', timestamp: String(Math.floor(Date.now() / 1000)), text: { body: text } }
+      // Meta stamps whole seconds, and their code takes no reply stamped in the second of what it answers: nobody reads
+      // a preview and approves it that fast. So each message here comes in a later second than the one before.
+      while (Math.floor(Date.now() / 1000) <= second) await new Promise((resolve) => setTimeout(resolve, 50))
+      second = Math.floor(Date.now() / 1000)
+      const message = { from: number, id: `in.${name}.${++messages}`, type: 'text', timestamp: String(second), text: { body: text } }
       const body = JSON.stringify({
         object: 'whatsapp_business_account',
         entry: [{ id: theirs.vars.WABA_ID, changes: [{ field: 'messages', value: { metadata: { phone_number_id: theirs.vars.PHONE_ID }, messages: [message] } }] }],
