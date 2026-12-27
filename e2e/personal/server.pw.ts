@@ -1,5 +1,5 @@
 /** نسخة الربط الحقيقي أمام خادم وهمي يلتزم بالعقود. لا يختبر خادم تولاها الفعلي. */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { commandSchema, PROTOCOL_VERSION, type Snapshot } from '../../shared/contracts/personal'
 
 test.use({ baseURL: 'http://127.0.0.1:4322' })
@@ -48,6 +48,8 @@ async function server(
     codeStatus: 200,
     starts: 0,
     received: [] as { account: string; id: string; text: string }[],
+    /** الشبكة مقطوعة: لا يصل الخادم شيء. */
+    down: false,
     switchTo(id: string) {
       account(id, { emailMasked: id + '•••@example.com' })
       this.session = id
@@ -60,6 +62,7 @@ async function server(
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/api/personal', '')
     expect(request.headers()['x-tawallaha-client']).toBe('personal')
+    if (state.down) return route.abort('internetdisconnected')
     if (path === '/link' && state.linkStatus)
       return route.fulfill({ status: state.linkStatus, json: { error: 'whatsapp_unavailable' } })
     if (path === '/link')
@@ -519,3 +522,125 @@ test('توفرت المساحة: تُحفظ المنتظرة من نفسها و�
   await expect(page.locator('.unsaved-warning')).toHaveCount(0)
   expect(await warnsBeforeLeaving(page)).toBe(false)
 })
+
+/** يقطع الشبكة أو يعيدها كما يراها المتصفح والخادم الوهمي معًا. */
+async function network(context: BrowserContext, api: { down: boolean }, up: boolean) {
+  api.down = !up
+  await context.setOffline(!up)
+}
+/** يفتح المحادثة بعد أن تعرف الصفحة صاحب الجلسة؛ ما يُكتب قبل ذلك لا يُنسب لأحد. */
+async function openSignedIn(page: Page, id: string) {
+  await page.goto('/#/account')
+  await expect(page.getByText(id + '•••@example.com')).toBeVisible()
+  await page.goto('/#/chat')
+}
+const offlineBanner = (page: Page) => page.locator('.offline[role="status"]')
+/** أي عبارة تعد بأن الرسائل على الجهاز، بكل لغة. */
+const CLAIMS_SAVED = {
+  ar: /محفوظ|نحفظ|على جهازك/,
+  en: /saved|stay|kept|on this device/i,
+  ur: /محفوظ|آلے پر|ڈیوائس/,
+  hi: /सुरक्षित|सहेज|डिवाइस/,
+  bn: /সংরক্ষ|ডিভাইস/,
+}
+
+test('محظور ثم انقطاع: تنبيه الانقطاع لا يقول «محفوظة» مع تحذير «لم يُحفظ»', async ({
+  page,
+  context,
+}) => {
+  await blockedStorage(page)
+  const api = await server(page, { session: 'a' })
+  await openSignedIn(page, 'a')
+  await network(context, api, false)
+  await write(page, 'أبي كهربائي')
+  await expect(mine(page, 'أبي كهربائي')).toContainText(NOT_SAVED)
+  await expect(page.locator('.unsaved-warning')).toBeVisible()
+  await expect(offlineBanner(page)).toContainText('أنت غير متصل')
+  await expect(offlineBanner(page)).not.toContainText(CLAIMS_SAVED.ar)
+  expect(api.received).toHaveLength(0)
+  await network(context, api, true)
+  await expect.poll(() => api.received.length).toBe(1)
+  await expect(offlineBanner(page)).toHaveCount(0)
+  await expect(page.locator('.unsaved-warning')).toHaveCount(0)
+})
+
+test('انقطاع مع محفوظة ومؤقتة: كل واحدة بحالتها، وتُرسل كل منهما مرة واحدة', async ({
+  page,
+  context,
+}) => {
+  await quota(page)
+  const api = await server(page, { session: 'a' })
+  await openSignedIn(page, 'a')
+  await network(context, api, false)
+  await write(page, 'الأولى')
+  await expect(mine(page, 'الأولى')).toContainText(SAVED)
+  await fill(page)
+  await write(page, 'الثانية')
+  await expect(mine(page, 'الثانية')).toContainText(NOT_SAVED)
+  await expect(mine(page, 'الأولى')).toContainText(SAVED)
+  await expect(offlineBanner(page)).not.toContainText(CLAIMS_SAVED.ar)
+  await network(context, api, true)
+  await expect.poll(() => api.received.map((m) => m.text)).toEqual(['الأولى', 'الثانية'])
+  // عودات متتالية للاتصال لا تعيد الإرسال.
+  await network(context, api, false)
+  await network(context, api, true)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await page.waitForTimeout(500)
+  expect(api.received).toHaveLength(2)
+  await expect(page.locator('.message.mine')).toHaveCount(2)
+  await expect(page.locator('.unsaved-warning')).toHaveCount(0)
+})
+
+test('انقطاع وحسابان: الثاني لا يرى أثر رسائل الأول، ولكل رسالة إرسال واحد لصاحبها', async ({
+  page,
+  context,
+}) => {
+  await quota(page)
+  const api = await server(page, { session: 'a' })
+  await openSignedIn(page, 'a')
+  await network(context, api, false)
+  await write(page, 'للأول محفوظة')
+  await expect(mine(page, 'للأول محفوظة')).toContainText(SAVED)
+  await fill(page)
+  await write(page, 'للأول مؤقتة')
+  await expect(mine(page, 'للأول مؤقتة')).toContainText(NOT_SAVED)
+  await fill(page, null)
+  // يعود الاتصال والخادم متعثر، فيبقى ما للأول منتظرًا، ثم يدخل الثاني.
+  api.fail = 503
+  await network(context, api, true)
+  api.session = null
+  await signIn(page, 'b@example.com')
+  await expect(page.getByRole('heading', { name: 'تم الدخول' })).toBeVisible()
+  api.fail = undefined
+  await openSignedIn(page, 'b')
+  await network(context, api, false)
+  await expect(page.getByText(/للأول/)).toHaveCount(0)
+  await expect(page.locator('.unsaved-warning')).toHaveCount(0)
+  await write(page, 'للثاني')
+  await expect(mine(page, 'للثاني')).toContainText(SAVED)
+  await network(context, api, true)
+  await expect.poll(() => api.received.map((m) => m.account + ':' + m.text)).toEqual(['b:للثاني'])
+  api.session = null
+  await signIn(page, 'a@example.com')
+  await expect
+    .poll(() => api.received.map((m) => m.account + ':' + m.text))
+    .toEqual(['b:للثاني', 'a:للأول محفوظة', 'a:للأول مؤقتة'])
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await page.waitForTimeout(500)
+  expect(api.received).toHaveLength(3)
+})
+
+for (const [lang, claim] of Object.entries(CLAIMS_SAVED))
+  test(`تنبيها الانقطاع والدخول لا يعدان بالحفظ (${lang})`, async ({ page, context }) => {
+    await page.addInitScript((value) => localStorage.setItem('tw.lang', value), lang)
+    await blockedStorage(page)
+    const api = await server(page, { session: null })
+    await page.goto('/#/chat')
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    const signInBanner = page.locator('div.offline[role="alert"]')
+    await expect(signInBanner).toBeVisible()
+    await expect(signInBanner).not.toContainText(claim)
+    await network(context, api, false)
+    await expect(offlineBanner(page)).toBeVisible()
+    await expect(offlineBanner(page)).not.toContainText(claim)
+  })
