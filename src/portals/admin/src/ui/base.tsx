@@ -173,18 +173,33 @@ export function ImportStopped({ stopped }: { stopped: Stopped }) {
 /**
  * Stays at the top of every page while the records are not known to come from the first index: the reader's settings put
  * them in a separate one, so its part of them is not taken for all of them, or nothing could say which index is read.
- * The server tells it to the owner alone, and there is nothing to close it with.
+ * The server tells it to the owner alone, and there is nothing to close it with. It is also what notices that the
+ * source changed, and has every other screen drop what the previous one gave.
  */
 export function SourceNotice() {
   const { L } = useI18n()
-  const { api } = useApp()
-  const { data, error } = useLoad(() => api.indexInUse(), [api], 10_000)
+  const { api, sourceChanged } = useApp()
+  const { data, error, late } = useLoad(() => api.indexInUse(), [api], 10_000, { acrossSources: true })
   // Not being answered verifies nothing either. A name from an earlier answer is dropped with that answer.
-  if (error || data?.unverified)
+  const said = error || data?.unverified ? 'unverified' : data && (data.separate ? `index:${data.separate}` : 'first')
+  const last = useRef<string>(undefined)
+  useEffect(() => {
+    if (!said) return
+    if (last.current && last.current !== said) sourceChanged()
+    last.current = said
+  }, [said, sourceChanged])
+  // While an answer is being waited for, no earlier name stands; an earlier "could not be verified" does.
+  if (said === 'unverified' || (late && !data && last.current === 'unverified'))
     return (
       <div className="index-banner" role="status" data-testid="unverified-source">
         <b>{L('تعذّر التحقق من مصدر السجلات.', 'The source of the records could not be verified.')}</b>{' '}
         {L('لا يُعرف الآن من أي فهرس تُقرأ، فلا تعتبر المعروض كل السجلات. تأكد أن القارئ يعمل وأنه منشور بإصدار اللوحة نفسه.', "It is not known now which index they are read from, so do not take what is shown for all of them. Check that the reader is running and deployed at the console's own version.")}
+      </div>
+    )
+  if (late && !data)
+    return (
+      <div className="index-banner" role="status" data-testid="checking-source">
+        {L('يجري التحقق من مصدر السجلات…', 'Checking the source of the records…')}
       </div>
     )
   if (!data?.separate) return null
