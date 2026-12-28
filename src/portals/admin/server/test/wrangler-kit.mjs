@@ -46,6 +46,8 @@ export async function upload({ bin }, config, out) {
       worker.durableObjects[name] = { className: binding.class_name, useSQLite: true, ...(binding.script_name && { scriptName: binding.script_name }) }
     else if (type === 'plain_text') worker.bindings[name] = binding.text
     else if (type === 'json') worker.bindings[name] = binding.json
+    // The console's static files: nothing of them is in the upload form, so a check serves its own.
+    else if (type === 'assets') continue
     else assert.fail(`the upload holds a ${type} binding, which this check does not run`)
   }
   return { worker, bindings: metadata.bindings }

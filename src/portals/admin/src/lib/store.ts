@@ -8,18 +8,34 @@ export interface App {
   /** Changes after every mutation or reconnect so mounted screens reload. */
   revision: number
   refresh: () => void
+  /** Changes when the records come to be read from somewhere else: what was loaded before is dropped. */
+  source: number
+  sourceChanged: () => void
 }
 export const AppContext = createContext<App | null>(null)
 export const useApp = () => useContext(AppContext)!
 
-export interface Loaded<T> { data?: T; error?: ApiError; loading: boolean; at?: number }
+export interface Loaded<T> {
+  data?: T; error?: ApiError; loading: boolean; at?: number
+  /** No answer within RENEW_MS. */
+  late?: boolean
+}
 
-/** Loads data, drops it when a reload fails, and ignores out-of-order responses. */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[], pollMs?: number): Loaded<T> {
-  const { revision } = useApp()
-  const [state, setState] = useState<Loaded<T>>({ loading: true })
+/** How long an answer that is being read again stays on screen. A quick re-read replaces it without a blink. */
+const RENEW_MS = 1_000
+
+/**
+ * Loads data and ignores out-of-order responses. What it holds is dropped when a reload fails, when a reload is
+ * late, and at once when the source changes (unless it is what tells which source that is: `acrossSources`).
+ */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[], pollMs?: number, { acrossSources = false } = {}): Loaded<T> {
+  const { revision, source } = useApp()
+  const from = acrossSources ? 0 : source
+  const [state, setState] = useState<Loaded<T> & { from: number }>({ loading: true, from })
   const [tick, setTick] = useState(0)
   const waiting = useRef(false)
+  /** Since when there has been no answer. A newer question does not give the old answer more time. */
+  const unanswered = useRef(0)
   useEffect(() => {
     if (!pollMs) return
     // Asking again while unanswered would drop the older question before it could time out, and leave old figures up.
@@ -31,26 +47,35 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], pollMs?: num
   useEffect(() => {
     let stale = false
     waiting.current = true
-    setState((s) => ({ ...s, loading: true }))
+    unanswered.current ||= Date.now()
+    setState((s) => (s.from === from ? { ...s, loading: true } : { loading: true, from }))
+    const late = setTimeout(() => setState((s) => ({ ...s, data: undefined, late: true })), unanswered.current + RENEW_MS - Date.now())
+    const settled = () => {
+      clearTimeout(late)
+      waiting.current = false
+      unanswered.current = 0
+    }
     run().then(
       (data) => {
         if (stale) return
-        waiting.current = false
-        setState({ data, loading: false, at: Date.now() })
+        settled()
+        setState({ data, loading: false, at: Date.now(), from })
       },
       (error: unknown) => {
         const failure = error instanceof ApiError ? error : new ApiError('server', String(error))
         if (stale) return
-        waiting.current = false
+        settled()
         // Data that could not be re-confirmed is never left on screen.
-        setState({ loading: false, error: failure })
+        setState({ loading: false, error: failure, from })
       },
     )
     return () => {
       stale = true
+      clearTimeout(late)
     }
-  }, [run, revision, tick])
-  return state
+  }, [run, revision, tick, from])
+  // Not even the render that first hears of another source paints what the previous one gave.
+  return state.from === from ? state : { loading: true }
 }
 
 /** Storage can be unavailable or blocked; preferences are a convenience only. */

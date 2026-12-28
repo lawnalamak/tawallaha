@@ -8,7 +8,7 @@
 |---|---|---|
 | **حسابان مختلفان.** اللوحة المنشورة (`wrangler.admin.routes.jsonc` على `release/admin-web`) في الحساب `15df…4436`، وواتساب الإنتاجي `tawallaha-wa-pilot` في `66e0…0f73`. ربط الخدمة الخاص لا يعبر الحسابات ([وثائق Cloudflare](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)). | ملفا النشر، وفحص `staging-check.mjs` | المالك: إتمام نقل واتساب إلى حساب اللوحة (`docs/partner-portal-launch.md` على `intelligence-engine`)، ثم ينشر القارئ فيه. |
 | **المنتج مبني ولم يُركّب** (`intelligence-engine` من `71fc8f5`، انظر `docs/whatsapp-admin-events.md` هناك). مطفأ حتى يُضاف سطر `ADMIN_EVENTS` والسر `ADMIN_ID_KEY`. **لا يرسل وعد اكتمال**، فلا تظهر أعداد. | `parity.workerd.mjs` | المالك: السر والسطر. الوكيل الرئيسي: `coverage` (`EVENTS.md`، القسم ٦). |
-| **المنشور أقدم.** `release/admin-web` عند TA-14، وعقد القراءة تغير في TA-15. | الفرعان | تُرقّى اللوحة والقارئ **معًا**. |
+| **لا سطر ربط في ملف النشر.** كود `release/admin-web` عند `e862218` يقرأ الربط، و`wrangler.admin.routes.jsonc` لا يصرّح به. | الملف | المالك: يولّده بـ`bind-source.mjs` (`LIVE_SOURCE.md`) وينشر القارئ قبله أو معه. |
 
 `tawallaha-wa-stage` في حساب اللوحة، لكنه معزول ولا يحمل محادثات؛ لا يُربط به لبيانات حقيقية. الربط بغير ربط الخدمة (عنوان عام ومفتاح) غير مبني، ويحتاج مفاتيح ومدخلًا عامًا.
 

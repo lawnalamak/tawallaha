@@ -68,12 +68,14 @@ function Shell({ api, session, revalidate, signOut, demo, tools }: ShellProps) {
   const [menu, setMenu] = useState(false)
   const [search, setSearch] = useState('')
   const refresh = useCallback(() => setRevision((r) => r + 1), [])
+  const [source, setSource] = useState(0)
+  const sourceChanged = useCallback(() => setSource((s) => s + 1), [])
 
   // Permissions can change at runtime (role editor), so re-read the session after every mutation.
   useEffect(() => revalidate(), [revalidate, revision])
   useEffect(() => setMenu(false), [parts.join('/')])
 
-  const app = useMemo(() => ({ api, session, can: (p: Permission) => session.permissions.includes(p), revision, refresh }), [api, session, revision, refresh])
+  const app = useMemo(() => ({ api, session, can: (p: Permission) => session.permissions.includes(p), revision, refresh, source, sourceChanged }), [api, session, revision, refresh, source, sourceChanged])
 
   const current = NAV.find(([path]) => path === (parts[0] ?? '')) ?? (parts[0] === 'coverage' ? NAV[4] : undefined)
   const shortReason = useShortReason()
