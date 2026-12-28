@@ -84,7 +84,7 @@ test('what a source does not provide stays absent: no zero, no blank', async () 
 test('each resource opens only to its own permission, and hidden parts are not read or sent', async () => {
   let reads = 0
   const counted = full()
-  const usersSource = counted.users!
+  const usersSource = counted.users as () => ReturnType<Extract<Sources['users'], Function>>
   counted.users = () => (reads++, usersSource())
   const h = await setup(counted)
 

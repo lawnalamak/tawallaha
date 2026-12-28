@@ -74,13 +74,14 @@
 | الطريقة والمسار | الإرجاع | ملاحظات |
 |---|---|---|
 | `GET /roles` | مصفوفة الأدوار | |
-| `POST /list/:resource` | `Page<T>` | الجسم `Query`؛ الحد 200 للصفحة؛ الموارد في `RESOURCE_PERMISSION` |
+| `POST /list/:resource` | `Page<T>` | الجسم `Query` (ومنه `cursor`)؛ الحد 200 للصفحة؛ `total` قد يغيب مع `cursors`؛ الموارد في `RESOURCE_PERMISSION` |
 | مصادر القراءة | `Sources` | الحقول ومصدر كل حقل في `READ_BINDING.md` (TA-ADMIN-09) |
 | `GET /snapshot?preset&from&to` | `Overview` | أعداد مجمعة على الخادم، دون صفوف أو معرّفات أو نص (`SERVER.md`) |
 | `GET /requests/:id` | `RequestDetail` | مقنّع |
 | `POST /actions` | `{replayed}` | الجسم `ActionInput` |
 | `POST /users/:id/reveal` | `{name,phone}` | `pii.reveal` + عامل ثانٍ + سبب |
 | `GET /alerts` | `Alert[]` | مفلترة بالصلاحية |
+| `GET /index` | `IndexInUse` | للمالك: `{}` للأول المؤكد أو حيث لا مصدر، `{separate}` لفهرس منفصل، `{unverified:true}` إن تعذّر التحقق (`200` لا خطأ)؛ لغيره `{}` دائمًا (`SOURCE_BINDING.md`) |
 | `GET /system` | `SystemStatus` | |
 | `POST /ai/playground` | `PlaygroundResult[]` | `dryRun` دائمًا: لا رسائل ولا أثر على العملاء |
 

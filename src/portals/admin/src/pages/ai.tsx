@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, type AiOutcome, type ApiErrorCode, type PlaygroundResult } from '../../../../../shared/contracts/admin/index.js'
+import { ApiError, languageLabel, type AiOutcome, type ApiErrorCode, type PlaygroundResult } from '../../../../../shared/contracts/admin/index.js'
 import { useI18n } from '../lib/i18n.js'
 import { aiStats, type AiStats, rowsOf } from '../lib/metrics.js'
 import { useRoute } from '../lib/router.js'
@@ -79,7 +79,7 @@ export function AiPage() {
               <>
                 <Card title={L('مقارنة إصدارات التعليمات', 'Prompt version comparison')}><StatsTable title={L('الإصدار', 'Version')} rows={aiStats(calls, (c) => c.promptVersion)} /></Card>
                 <Card title={L('النماذج المستخدمة', 'Models')}><StatsTable title={L('النموذج', 'Model')} rows={aiStats(calls, (c) => c.model)} /></Card>
-                <Card title={L('أداء اللغات واللهجات', 'Languages and dialects')}><StatsTable title={L('اللغة / اللهجة', 'Language / dialect')} rows={aiStats(calls, (c) => (c.dialect === '-' ? c.language : `${c.language} — ${c.dialect}`))} /></Card>
+                <Card title={L('أداء اللغات واللهجات', 'Languages and dialects')}><StatsTable title={L('اللغة / اللهجة', 'Language / dialect')} rows={aiStats(calls, (c) => (c.dialect === '-' ? languageLabel(c.language) : `${languageLabel(c.language)} — ${c.dialect}`))} /></Card>
               </>
             )}
           </Gate>

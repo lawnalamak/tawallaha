@@ -1,4 +1,4 @@
-import type { Page, Query } from '../../../../../shared/contracts/admin/index.js'
+import { matchesLanguage, type Page, type Query } from '../../../../../shared/contracts/admin/index.js'
 
 const TIME_KEYS = ['createdAt', 'at', 'startedAt'] as const
 const timeOf = (row: object, field?: string) => {
@@ -16,7 +16,9 @@ export function runQuery<T extends object>(rows: readonly T[], query: Query, sea
     const r = row as Record<string, unknown>
     for (const [key, values] of wanted) {
       const value = r[key]
-      if (!(Array.isArray(value) ? value.some((x) => values.has(String(x))) : values.has(String(value ?? '')))) return false
+      if (key === 'language') {
+        if (![...values].some((wanted) => matchesLanguage(value, wanted))) return false
+      } else if (!(Array.isArray(value) ? value.some((x) => values.has(String(x))) : values.has(String(value ?? '')))) return false
     }
     const ranged = query.from !== undefined || query.to !== undefined
     const at = ranged ? timeOf(row, query.timeField) : undefined

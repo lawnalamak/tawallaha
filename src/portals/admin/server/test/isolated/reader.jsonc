@@ -1,0 +1,14 @@
+// Test settings only: the reader with the events door and its own index, and nothing of the WhatsApp Worker (no
+// CHATS). The same code and storage classes as ../../../wrangler.admin-read.events.jsonc, under a name no deployment
+// uses. No account, no route and no public address.
+{
+  "name": "tawallaha-admin-read-isolated",
+  "main": "../../directory-worker.ts",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "ADMIN_INDEX", "class_name": "AdminIndex" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AdminIndex"] }]
+}

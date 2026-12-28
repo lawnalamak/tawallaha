@@ -325,6 +325,11 @@ export class DemoAdminApi implements AdminApi {
     }
   }
 
+  /** The demo has one set of invented records and no index. */
+  async indexInUse() {
+    return {}
+  }
+
   async request(id: string): Promise<RequestDetail> {
     this.require('requests.view')
     const req = this.db.requests.find((r) => r.id === id)

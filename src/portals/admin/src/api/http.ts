@@ -42,6 +42,7 @@ export function httpApi(base = '/api/admin', fetcher: typeof fetch = (input, ini
     // No request is made: the server has no contract for rows yet, and the screen should say so.
     records: () => Promise.reject(new ApiError('not_built')),
     request: (id) => call(`/requests/${encodeURIComponent(id)}`),
+    indexInUse: () => call('/index'),
     act: (input: ActionInput) => call('/actions', input),
     revealContact: (userId, reason) => call(`/users/${encodeURIComponent(userId)}/reveal`, { reason }),
     alerts: () => call('/alerts'),

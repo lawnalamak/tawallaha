@@ -53,6 +53,7 @@ td .clip{display:block;max-width:280px;overflow:hidden;text-overflow:ellipsis;wh
 .badge.ok{color:var(--ok)}.badge.warn{color:var(--warn)}.badge.bad{color:var(--bad)}.badge.info{color:var(--brand-ink)}.badge.mute{color:var(--muted)}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 .callout{background:var(--soft);border-radius:12px;padding:10px 14px}
+.index-banner{background:var(--soft);border-bottom:2px solid var(--warn);padding:8px 16px;overflow-wrap:anywhere}
 .facts{margin:0 0 8px}.facts>div{display:flex;gap:10px;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}
 dt{color:var(--muted)}dd{margin:0;text-align:end;min-width:0;overflow-wrap:anywhere}
 ul.plain,ul.alerts,ul.bars{list-style:none;margin:0;padding:0}ul.plain li{padding:5px 0;border-bottom:1px solid var(--line)}

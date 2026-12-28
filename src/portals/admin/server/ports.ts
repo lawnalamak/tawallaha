@@ -2,7 +2,7 @@
  * What the admin server needs from the host. Bind these to real storage, a verification provider and a mail
  * sender; nothing here opens a database, a network connection or a secret store by itself.
  */
-import type { AiCall, AuditEntry, Cost, DataBasis, LoginEvent, PartnerRow, Permission, RequestExtras, RequestRow, Role, UserRow } from '../../../../shared/contracts/admin/index.js'
+import type { AiCall, AuditEntry, Cost, DataBasis, LoginEvent, PageAsk, PartnerRow, Permission, RequestExtras, RequestRow, Role, SourcePage, UserRow, Windows } from '../../../../shared/contracts/admin/index.js'
 
 export interface StaffRecord {
   id: string; name: string; email: string; role: Role; active: boolean; invited: boolean
@@ -83,16 +83,28 @@ export interface InviteDelivery {
 export interface SourceData<T> { rows: T[]; asOf: number; since: number; partial?: boolean }
 
 /**
+ * A source too large to hand over whole. It gives one page at a time, and counts its own records for the overview:
+ * the numbers in `tally`, which snapshot.ts checks one by one.
+ */
+export interface PagedSource<T> {
+  page(ask: PageAsk): Promise<SourcePage<T>>
+  figures(windows: Windows): Promise<{ asOf: number; since: number; partial?: boolean; stopped?: unknown; tally: unknown }>
+}
+export type RecordSource<T> = (() => Promise<SourceData<T>>) | PagedSource<T>
+
+/**
  * Where records come from: the overview counts them, and the record screens list them. Each source is optional and
  * read only, and is only asked for a caller allowed to see what it holds. It may hand over more than the contract
  * names: the extra is dropped. docs/portals/admin/READ_BINDING.md lists every field and where it comes from.
  */
 export interface Sources {
-  requests?: () => Promise<SourceData<RequestRow>>
-  users?: () => Promise<SourceData<UserRow>>
+  requests?: RecordSource<RequestRow>
+  users?: RecordSource<UserRow>
   partners?: () => Promise<SourceData<PartnerRow>>
   /** The extra sections of one request's screen. `{}` when there is nothing to add. */
   requestDetail?: (id: string) => Promise<RequestExtras>
+  /** `{ separate, name }`: whether the records above come from an index opened beside the first, and which. */
+  index?: () => Promise<unknown>
   /** Only `at` and `userRating` are used, for the satisfaction figure. */
   aiCalls?: () => Promise<SourceData<AiCall>>
   costs?: () => Promise<SourceData<Cost>>

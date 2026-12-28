@@ -1,53 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { COVERAGE_LASTS_MS, type IndexEvent } from '../../../../../shared/contracts/admin/index.js'
-import { MAX_ROWS, recordIndex, type IndexStorage } from '../record-index.js'
-
-const NOW = Date.UTC(2026, 11, 27, 12)
-const T = NOW - 60_000
-const rq = (c = 'a') => `rq_${c.repeat(24)}`
-const us = (c = 'a') => `us_${c.repeat(24)}`
-
-/** All or nothing, like the Durable Object storage it stands for. */
-function memory() {
-  let data = new Map<string, unknown>()
-  let broken = false
-  const storage: IndexStorage = {
-    async transaction(run) {
-      if (broken) throw new Error('storage down')
-      const copy = new Map(data)
-      const result = await run({
-        get: async <T>(key: string) => structuredClone(copy.get(key)) as T | undefined,
-        put: async (key, value) => void copy.set(key, structuredClone(value)),
-        list: async <T>({ prefix }: { prefix: string }) =>
-          new Map([...copy].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, structuredClone(v) as T])),
-      })
-      data = copy
-      return result
-    },
-  }
-  return { storage, stored: () => JSON.stringify([...data]), break: () => { broken = true } }
-}
-
-function setup() {
-  const store = memory()
-  let now = NOW
-  const index = recordIndex(store.storage, () => now)
-  const post = async (body: unknown, path = '/v1/events', method = 'POST') => {
-    const response = await index.events(new Request(`https://index${path}`, {
-      method, headers: { 'content-type': 'application/json' },
-      body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
-    }))
-    return { status: response.status, body: (await response.json()) as { results?: string[] } }
-  }
-  const send = async (...events: unknown[]) => (await post({ events })).body.results!
-  const read = async (resource: string) => {
-    const response = await index.read(new Request(`https://index/v1/${resource}`))
-    return { status: response.status, body: (await response.json()) as { rows: any[]; asOf: number; since: number; partial?: boolean } }
-  }
-  const rows = async (resource: string) => (await read(resource)).body.rows
-  return { ...store, post, send, read, rows, at: (time: number) => { now = time } }
-}
+import { NOW, rq, setup, T, us } from './index-harness.js'
 
 const request = (version: number, record: object = {}): IndexEvent =>
   ({ type: 'upsert', resource: 'requests', version, record: { id: rq(), status: 'new', ...record } })
@@ -194,7 +148,8 @@ test('a late promise does not undo a later withdrawal', async () => {
 test('a promise alone connects an empty resource', async () => {
   const { send, read } = setup()
   await send(coverage(T, true, 0, 'users'))
-  assert.deepEqual((await read('users')).body, { rows: [], asOf: T, since: 0 })
+  const { rows, asOf, since, partial, total } = (await read('users')).body
+  assert.deepEqual([rows, asOf, since, partial, total], [[], T, 0, undefined, 0])
 })
 
 test('each door answers only its own requests', async () => {
@@ -202,7 +157,9 @@ test('each door answers only its own requests', async () => {
   for (const [path, method] of [['/v1/requests', 'POST'], ['/v1/events', 'GET'], ['/v1/events', 'PUT'], ['/', 'POST']] as const)
     assert.equal((await post({ events: [request(T)] }, path, method)).status, 404, `${method} ${path}`)
   const h = setup()
-  for (const path of ['events', `requests/${rq()}`, 'partners']) assert.equal((await h.read(path)).status, 404, path)
+  for (const path of ['events', 'requests', `requests/${rq()}`, 'partners/query', 'events/query'])
+    assert.equal((await h.call(path, {})).status, 404, path)
+  assert.equal((await h.call('requests/query', undefined, 'GET')).status, 404, 'nothing is read by a bare GET')
   assert.equal(stored(), '[]')
 })
 
@@ -221,18 +178,3 @@ test('a storage failure is an error to try again, never a success', async () => 
   assert.equal((await h.read('requests')).status, 503)
 })
 
-test('a list too large to carry gives the newest records and says it is partial', async () => {
-  const { send, read } = setup()
-  const letters = (n: number) => [...n.toString(16).padStart(24, '0')].map((c) => 'abcdefghijklmnop'[Number.parseInt(c, 16)]).join('')
-  const one = (n: number) => request(T, { id: `rq_${letters(n)}`, createdAt: T - 100_000 + n })
-  for (let from = 0; from < MAX_ROWS; from += 100)
-    await send(...Array.from({ length: Math.min(100, MAX_ROWS - from) }, (_, i) => one(from + i)))
-  await send(coverage(T))
-  const full = (await read('requests')).body
-  assert.deepEqual([full.rows.length, full.partial], [MAX_ROWS, undefined])
-  await send(one(MAX_ROWS), one(MAX_ROWS + 1))
-  const cut = (await read('requests')).body
-  assert.deepEqual([cut.rows.length, cut.partial], [MAX_ROWS, true])
-  const ids = new Set(cut.rows.map((row) => row.id))
-  assert.ok(ids.has(`rq_${letters(MAX_ROWS + 1)}`) && !ids.has(`rq_${letters(0)}`) && !ids.has(`rq_${letters(1)}`), 'the oldest are left out')
-})

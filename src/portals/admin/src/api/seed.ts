@@ -20,7 +20,8 @@ export function rng(seed: number) {
   return { next, int, pick, chance: (p: number) => next() < p }
 }
 
-const LANGS = ['العربية', 'العربية', 'العربية', 'English', 'اردو', 'हिन्दी', 'Tagalog'] as const
+// Seven entries, Arabic the most common: the codes of shared/contracts/admin/languages.ts.
+const LANGS = ['ar', 'ar', 'ar', 'en', 'ur', 'hi', 'bn'] as const
 const DIALECTS = ['نجدي', 'حجازي', 'جنوبي', 'شرقاوي', 'فصحى'] as const
 const NEEDS: Record<(typeof CATEGORIES)[number], string> = {
   'صيانة منزلية': 'أبي سباك يصلح تسريب في المطبخ', 'سيارات': 'أدور قطعة غيار لمكينة السيارة', 'نقل أثاث': 'أبي شركة تنقل عفش بين حيين',
@@ -122,7 +123,7 @@ export function seed(now: number, size: SeedSize = { users: 1200, partners: 180,
     const promptVersion = age > 20 * DAY ? 'v1' : r.chance(0.8) ? 'v2' : 'v1'
     aiCalls.push({
       id: `A-${i}`, requestId: id, userId: user.id, at: createdAt + 1_000, model: 'gpt-4.1-mini', promptVersion, language: user.language,
-      dialect: user.language === 'العربية' ? r.pick(DIALECTS) : '-', tokensIn: r.int(1200, 3800), tokensOut: r.int(150, 700),
+      dialect: user.language === 'ar' ? r.pick(DIALECTS) : '-', tokensIn: r.int(1200, 3800), tokensOut: r.int(150, 700),
       costUsd: r.int(4, 30) / 10_000, latencyMs: r.int(600, 7000), outcome, userRating: r.chance(0.25) ? (outcome === 'ok' ? r.int(3, 5) : r.int(1, 3)) : undefined,
     })
     userById.get(user.id)!.costUsd = Math.round(user.costUsd * 1000) / 1000

@@ -5,7 +5,7 @@ import { login, logout, verify, type Context } from './auth.js'
 import { BASE, failure, fromConsole, json, readBody, readSessionCookie } from './http.js'
 import { accept, cancel, confirm } from './invites.js'
 import { list, LISTABLE, type Listable } from './lists.js'
-import { listRecords, RECORD_LISTS, requestView, unavailable, type RecordList } from './records.js'
+import { indexInUse, listRecords, RECORD_LISTS, requestView, unavailable, type RecordList } from './records.js'
 import { overview } from './snapshot.js'
 import type { AdminServerOptions, StoreTx } from './ports.js'
 
@@ -31,6 +31,11 @@ interface Route {
   run?: (tx: StoreTx, actor: Actor) => Promise<Response | (() => Promise<Response>)>
 }
 
+/** Why a source is being refused is the owner's to know and to act on; others see only that the reading is a part. */
+function ownersOnly<T extends { stopped?: unknown }>(actor: Actor, { stopped, ...reply }: T) {
+  return actor.staff.role === 'owner' && stopped ? { ...reply, stopped } : reply
+}
+
 function route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown>, options: AdminServerOptions, now: () => number): Route | undefined {
   const get = method === 'GET'
   if (get && path === '/session') return { run: async (_tx, actor) => json(view(actor, options)) }
@@ -38,10 +43,12 @@ function route(method: string, path: string, query: URLSearchParams, body: Recor
   // Each action checks its own permission, so that refusals are audited.
   if (!get && path === '/actions') return { run: (tx, actor) => act(tx, options, actor, body, now) }
   // Sources are read after the transaction, so a slow one never holds the store.
-  if (get && path === '/snapshot') return { needs: 'dashboard.view', run: async (_tx, actor) => async () => json(await overview(options, actor.permissions, query, linkStates(actor.permissions, linkFor(options)), now)) }
+  if (get && path === '/snapshot') return { needs: 'dashboard.view', run: async (_tx, actor) => async () => json(ownersOnly(actor, await overview(options, actor.permissions, query, linkStates(actor.permissions, linkFor(options)), now))) }
   // Known to the contract but not connected to any data source: permission first, then `not_found`.
   if (get && path === '/alerts') return { needs: 'dashboard.view' }
   if (get && path === '/system') return { needs: 'system.view' }
+  // Which index is read is the owner's own setting: anyone else gets the same answer whatever it is, and unasked.
+  if (get && path === '/index') return { run: async (_tx, actor) => actor.staff.role === 'owner' ? async () => json(await indexInUse(options)) : json({}) }
   const request = get ? /^\/requests\/([^/]+)$/.exec(path) : null
   if (request) return { needs: 'requests.view', run: async (_tx, actor) => async () => json(await requestView(options, actor.permissions, decoded(request[1]!))) }
   if (!get && /^\/users\/[^/]+\/reveal$/.test(path)) return { needs: 'pii.reveal' }
@@ -49,7 +56,7 @@ function route(method: string, path: string, query: URLSearchParams, body: Recor
   const resource = !get && path.startsWith('/list/') ? path.slice('/list/'.length) : ''
   if (RECORD_LISTS.includes(resource as RecordList)) return {
     needs: RESOURCE_PERMISSION[resource as Resource],
-    run: async (_tx, actor) => async () => json(await listRecords(options, actor.permissions, resource as RecordList, body)),
+    run: async (_tx, actor) => async () => json(ownersOnly(actor, await listRecords(options, actor.permissions, resource as RecordList, body))),
   }
   if (Object.hasOwn(RESOURCE_PERMISSION, resource)) return {
     needs: RESOURCE_PERMISSION[resource as Resource],

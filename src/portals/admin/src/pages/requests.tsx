@@ -1,10 +1,10 @@
-import { ATTENTION, STATUS_INFO, TERMINAL, type Priority, type RequestRow, type RequestView } from '../../../../../shared/contracts/admin/index.js'
+import { ATTENTION, languageLabel, STATUS_INFO, TERMINAL, type Priority, type RequestRow, type RequestView } from '../../../../../shared/contracts/admin/index.js'
 import { urgentOrder } from '../api/query.js'
 import { useI18n } from '../lib/i18n.js'
 import { categoryOptions, cityOptions, statusOptions } from '../lib/options.js'
 import { href, useRoute } from '../lib/router.js'
 import { useApp, useLoad } from '../lib/store.js'
-import { ActionButton, Badge, Card, Facts, Gate, Missing, StatusBadge, useMessageNames } from '../ui/base.js'
+import { ActionButton, Badge, Card, Facts, Gate, Missing, ImportStopped, NothingRead, Partial, StatusBadge, useMessageNames } from '../ui/base.js'
 import { ListView, type Column } from '../ui/list.js'
 
 export function PriorityBadge({ value }: { value?: Priority }) {
@@ -31,7 +31,8 @@ export function Operations() {
   const { L, lang, num } = useI18n()
   const { params } = useRoute()
   const columns = useRequestColumns()
-  const counts = useLoad(async () => (await api.list('requests', { pageSize: 1 })).counts ?? {}, [api], 10_000)
+  // No counts (a partial reading) is unknown, not zero.
+  const counts = useLoad(async () => (await api.list('requests', { pageSize: 1 })).counts ?? null, [api], 10_000)
   const { status: _status, page: _page, ...rest } = params
   return (
     <>
@@ -67,15 +68,21 @@ export function Urgent() {
   const { params } = useRoute()
   const state = useLoad(async () => {
     const pages = await api.list('requests', { filters: { status: ATTENTION.join(','), priority: params.priority ?? '' }, pageSize: 200, sort: 'attentionSince', dir: 'asc' })
-    return { rows: urgentOrder(pages.rows), total: pages.total, fields: pages.fields }
+    return { rows: urgentOrder(pages.rows), total: pages.total, more: !!pages.cursors?.next, fields: pages.fields, partial: pages.partial, stopped: pages.stopped }
   }, [api, params.priority], 10_000)
   return (
     <Gate state={state}>
-      {({ rows, total, fields }) => (
+      {({ rows, total, more, fields, partial, stopped }) => (
         <>
+          {stopped && <ImportStopped stopped={stopped} />}
+          {partial && <Partial />}
           <p className="muted" data-testid="total">
-            {num(total)} {L('طلب يحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'need action — by priority, then age')}
-            {total > rows.length && ` (${L('يظهر أقدم', 'oldest shown:')} ${num(rows.length)})`}
+            {num(total ?? rows.length)} {partial
+              ? L('معروضة من قراءة جزئية لطلبات تحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'shown needing action, from a partial reading — by priority, then age')
+              : total === undefined
+                ? L('معروضة من طلبات تحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'shown needing action — by priority, then age')
+                : L('طلب يحتاج تدخلًا — مرتبة بالأولوية ثم بعمر المشكلة', 'need action — by priority, then age')}
+            {total === undefined ? more && L('؛ وهناك غيرها لم تُعدّ', '; more were not counted') : total > rows.length && ` (${L('يظهر أقدم', 'oldest shown:')} ${num(rows.length)})`}
           </p>
           <div className="scroll">
             <table>
@@ -100,7 +107,7 @@ export function Urgent() {
               </tbody>
             </table>
           </div>
-          {rows.length === 0 && <div className="empty">{L('لا يوجد ما يحتاج تدخلًا', 'Nothing needs action')}</div>}
+          {rows.length === 0 && <div className="empty">{partial ? <NothingRead /> : L('لا يوجد ما يحتاج تدخلًا', 'Nothing needs action')}</div>}
         </>
       )}
     </Gate>
@@ -180,7 +187,7 @@ export function RequestPage({ id }: { id: string }) {
                   [L('الهاتف', 'Phone'), <bdi dir="ltr">{r.customer?.phone ?? '—'}</bdi>],
                   [L('الاحتياج الأصلي', 'Original need'), r.need ?? '—'],
                   [L('المدينة', 'City'), r.city ?? '—'],
-                  [L('اللغة', 'Language'), r.language ?? '—'],
+                  [L('اللغة', 'Language'), r.language ? languageLabel(r.language) : '—'],
                   [L('المسند إليه', 'Assignee'), r.assigneeId ?? '—'],
                   [L('محاولات الإعادة', 'Retries'), r.retries ?? '—'],
                   [L('أُنشئ', 'Created'), when(r.createdAt)],

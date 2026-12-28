@@ -3,6 +3,7 @@
  * The reply holds numbers, dates and known words only: no records, identifiers or free text.
  */
 import { ApiError } from './api.js'
+import type { Stopped } from './paging.js'
 import type { Permission } from './permissions.js'
 import { ATTENTION, REQUEST_STATUSES, TERMINAL, type RequestStatus } from './statuses.js'
 import type { PartnerRow, RequestRow, Unavailable, UserRow } from './records.js'
@@ -34,10 +35,15 @@ export type OverviewSource = (typeof OVERVIEW_SOURCES)[number]
  * `since`: records are complete from this time (0 = all); still-open ones are included however old. `partial`: only
  * some of the records could be read, so nothing is counted from them.
  */
-export type SourceState<T> =
-  | { state: 'ok'; rows: readonly T[]; asOf: number; since: number; partial?: boolean }
-  | { state: 'forbidden' | 'not_connected' | 'failed' }
-export type OverviewInput = { [K in OverviewSource]: SourceState<SourceRows[K]> }
+type Read = { state: 'ok'; asOf: number; since: number; partial?: boolean }
+type Unread = { state: 'forbidden' | 'not_connected' | 'failed' }
+export type SourceState<T> = (Read & { rows: readonly T[] }) | Unread
+/** A source that counted its records itself and sends only the numbers. */
+export type TallyState<T> = (Read & { tally: T }) | Unread
+export type OverviewInput = Omit<{ [K in OverviewSource]: SourceState<SourceRows[K]> }, 'requests' | 'users'> & {
+  requests: SourceState<SourceRows['requests']> | TallyState<RequestTally>
+  users: SourceState<SourceRows['users']> | TallyState<UserTally>
+}
 
 /** Why there is no figure. None of these is a zero. `not_provided`: the source lacks a field the figure needs. */
 export type Gap = 'forbidden' | 'not_connected' | 'failed' | 'partial' | 'uncovered' | 'empty' | 'not_provided'
@@ -72,6 +78,8 @@ export interface Overview {
   links: Record<LinkTarget, LinkState>
   /** Age of the oldest source shown; `null` when none answered. */
   asOf: number | null
+  /** A source's events are being refused. Given to the owner alone. */
+  stopped?: Stopped
 }
 
 const startOfDay = (t: number, offset: number) => Math.floor((t + offset) / DAY) * DAY - offset
@@ -113,88 +121,208 @@ export function periods(query: OverviewQuery, now: number, offsetMinutes = RIYAD
 const inside = (t: number | undefined, r: Range) => t !== undefined && t !== null && t >= r.from && t < r.to
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 const mean = (values: number[]) => (values.length ? sum(values) / values.length : null)
+const per = (total: number, count: number) => (count ? total / count : null)
+const has = <T,>(value: T | undefined | null): value is T => value !== undefined && value !== null
 
-function gap(source: SourceState<unknown>, from = Infinity): Gap | undefined {
+/** What the overview counts over: the period, the one before it, and the days of the chart. */
+export interface Windows { current: Range; previous: Range; days: Range; offsetMinutes: number }
+
+export function overviewWindows(query: OverviewQuery, now: number, offsetMinutes = RIYADH_OFFSET_MINUTES): Windows {
+  const offset = offsetMinutes * 60_000
+  const { current, previous } = periods(query, now, offsetMinutes)
+  // Short periods are drawn over the last 14 days.
+  const wanted = current.to - current.from < 14 * DAY ? { from: startOfDay(now, offset) - 13 * DAY, to: now + 1 } : current
+  // The last day is counted whole.
+  return { current, previous, days: { from: wanted.from, to: startOfDay(wanted.to - 1, offset) + DAY }, offsetMinutes }
+}
+
+/** Numbers about one period: `created` and what follows it by creation, `completed` and after by completion. */
+export interface PeriodTally {
+  created: number; cancelled: number; closed: number; succeeded: number
+  responseMs: number; responses: number; offers: number; users: number; conversations: number
+  completed: number; completionMs: number; completions: number
+}
+export interface RequestTally {
+  /** Over all records, whatever their age. */
+  total: number; open: number; stuck: number
+  /** Records lacking a field some figure needs. `answered` counts those that do have a first response time. */
+  undated: number; anonymous: number; unfinished: number; offerless: number; answered: number
+  current: PeriodTally; previous: PeriodTally
+  /** Start of a chart day and the requests created in it; days with none are left out. */
+  days: [number, number][]
+  mix: Partial<Record<RequestStatus, number>>
+}
+export interface UserTally { total: number; undated: number; current: number; previous: number }
+
+type Counted = SourceRows['requests']
+
+/** Counts records one at a time, so that a source can count without ever holding them all. */
+export function requestCounter(windows: Windows) {
+  const offset = windows.offsetMinutes * 60_000
+  const facts = { total: 0, open: 0, stuck: 0, undated: 0, anonymous: 0, unfinished: 0, offerless: 0, answered: 0 }
+  const half = () => ({
+    created: 0, cancelled: 0, closed: 0, succeeded: 0, responseMs: 0, responses: 0, offers: 0,
+    completed: 0, completionMs: 0, completions: 0, people: new Set<string | undefined>(), talks: new Set<string>(),
+  })
+  const periodsOf = [[windows.current, half()], [windows.previous, half()]] as const
+  const days = new Map<number, number>()
+  const mix: RequestTally['mix'] = {}
+  return {
+    /** What is true of the record whatever its age. */
+    facts(row: Counted) {
+      facts.total++
+      if (!TERMINAL.includes(row.status)) facts.open++
+      if (ATTENTION.includes(row.status)) facts.stuck++
+      if (!has(row.createdAt)) facts.undated++
+      if (!has(row.userId)) facts.anonymous++
+      if (row.status === 'completed' && !has(row.completedAt)) facts.unfinished++
+      if (!has(row.offersCount)) facts.offerless++
+      if (has(row.firstResponseMs)) facts.answered++
+    },
+    created(row: Counted) {
+      const at = row.createdAt
+      if (!has(at)) return
+      if (inside(at, windows.current)) mix[row.status] = (mix[row.status] ?? 0) + 1
+      if (inside(at, windows.days)) {
+        const day = windows.days.from + Math.floor((at - windows.days.from) / DAY) * DAY
+        days.set(day, (days.get(day) ?? 0) + 1)
+      }
+      for (const [range, part] of periodsOf) {
+        if (!inside(at, range)) continue
+        part.created++
+        if (row.status === 'cancelled') part.cancelled++
+        if (TERMINAL.includes(row.status) || row.status === 'stuck') part.closed++
+        if (row.status === 'completed') part.succeeded++
+        if (has(row.firstResponseMs)) { part.responseMs += row.firstResponseMs; part.responses++ }
+        part.offers += row.offersCount ?? 0
+        part.people.add(row.userId)
+        part.talks.add(`${row.userId}:${startOfDay(at, offset)}`)
+      }
+    },
+    completed(row: Counted) {
+      for (const [range, part] of periodsOf) {
+        if (!inside(row.completedAt, range)) continue
+        part.completed++
+        if (has(row.createdAt)) { part.completionMs += row.completedAt! - row.createdAt; part.completions++ }
+      }
+    },
+    /** `known` replaces what was counted about all records, when the source keeps those numbers itself. */
+    tally(known?: Partial<typeof facts>): RequestTally {
+      const [current, previous] = periodsOf.map(([, { people, talks, ...numbers }]) => ({ ...numbers, users: people.size, conversations: talks.size }))
+      return { ...facts, ...known, current: current!, previous: previous!, days: [...days].sort((a, b) => a[0] - b[0]), mix }
+    },
+  }
+}
+
+export function userCounter(windows: Windows) {
+  const tally: UserTally = { total: 0, undated: 0, current: 0, previous: 0 }
+  return {
+    facts(row: SourceRows['users']) {
+      tally.total++
+      if (!has(row.createdAt)) tally.undated++
+    },
+    created(row: SourceRows['users']) {
+      if (inside(row.createdAt, windows.current)) tally.current++
+      if (inside(row.createdAt, windows.previous)) tally.previous++
+    },
+    tally: (known?: Partial<UserTally>): UserTally => ({ ...tally, ...known }),
+  }
+}
+
+/** Both kinds of source, as numbers. */
+function tallied<R, T extends { total: number }>(source: SourceState<R> | TallyState<T>, count: (rows: readonly R[]) => T): TallyState<T> {
+  if (source.state !== 'ok' || 'tally' in source) return source
+  const { rows, ...read } = source
+  return { ...read, tally: count(rows) }
+}
+
+type Sized = (Read & { size: number }) | Unread
+function gap(source: Sized, from = Infinity): Gap | undefined {
   if (source.state !== 'ok') return source.state
   if (source.partial) return 'partial'
   if (source.since > from) return 'uncovered'
-  return source.rows.length ? undefined : 'empty'
+  return source.size ? undefined : 'empty'
 }
+const sized = <T,>(source: SourceState<T>): Sized => (source.state === 'ok' ? { ...source, size: source.rows.length } : source)
+const sizedTally = (source: TallyState<{ total: number }>): Sized => (source.state === 'ok' ? { ...source, size: source.tally.total } : source)
 const rowsOf = <T,>(source: SourceState<T>): readonly T[] => (source.state === 'ok' ? source.rows : [])
-const has = <T,>(value: T | undefined | null): value is T => value !== undefined && value !== null
 /** Why the records cannot give a figure that needs these fields. A count over records lacking one would be short. */
-function lacking<T>(source: SourceState<T>, needs: readonly ((rows: readonly T[]) => boolean)[]): Gap | undefined {
-  const rows = rowsOf(source)
-  return needs.every((provided) => provided(rows)) ? undefined : 'not_provided'
-}
+const lacking = <T,>(numbers: T | undefined, needs: readonly ((n: T) => boolean)[]): Gap | undefined =>
+  needs.every((provided) => provided(numbers!)) ? undefined : 'not_provided'
 /** Every record has it. */
 const each = <T,>(key: keyof T) => (rows: readonly T[]) => rows.every((row) => has(row[key]))
-/** Some record has it: enough to average over those that do. */
-const some = <T,>(key: keyof T) => (rows: readonly T[]) => rows.some((row) => has(row[key]))
 
 export function buildOverview(
   input: OverviewInput, query: OverviewQuery, now: number, links: Overview['links'], offsetMinutes = RIYADH_OFFSET_MINUTES,
 ): Overview {
   const offset = offsetMinutes * 60_000
-  const { current, previous } = periods(query, now, offsetMinutes)
+  const windows = overviewWindows(query, now, offsetMinutes)
+  const { current, previous } = windows
   const today = startOfDay(now, offset)
-  const requests = rowsOf(input.requests)
   const partners = rowsOf(input.partners)
+  const requests = tallied<SourceRows['requests'], RequestTally>(input.requests, (rows) => {
+    const counter = requestCounter(windows)
+    for (const row of rows) { counter.facts(row); counter.created(row); counter.completed(row) }
+    return counter.tally()
+  })
+  const users = tallied<SourceRows['users'], UserTally>(input.users, (rows) => {
+    const counter = userCounter(windows)
+    for (const row of rows) { counter.facts(row); counter.created(row) }
+    return counter.tally()
+  })
+  const all = requests.state === 'ok' ? requests.tally : undefined
 
-  type Requests = SourceRows['requests']
-  const dated = each<Requests>('createdAt')
-  const byUser = each<Requests>('userId')
+  const dated = (t: RequestTally) => !t.undated
+  const byUser = (t: RequestTally) => !t.anonymous
   // A completion time is missing only if something was completed without one.
-  const finished = (rows: readonly Requests[]) => rows.every((r) => r.status !== 'completed' || has(r.completedAt))
+  const finished = (t: RequestTally) => !t.unfinished
 
   /** A figure for the present moment: no period, so nothing to compare with. */
-  const nowFigure = <T,>(source: SourceState<T>, value: number, needs: ((rows: readonly T[]) => boolean)[] = []): Figure => {
-    const missing = gap(source) ?? lacking(source, needs)
-    return missing ? { state: missing } : { state: 'ok', value, previous: null }
+  const nowFigure = (source: Sized, value: number, missing?: Gap): Figure => {
+    const why = gap(source) ?? missing
+    return why ? { state: why } : { state: 'ok', value, previous: null }
   }
-  const periodFigure = <T,>(source: SourceState<T>, count: (range: Range) => number | null, needs: ((rows: readonly T[]) => boolean)[], range = current, before: Range | null = previous): Figure => {
-    const missing = gap(source, range.from) ?? lacking(source, needs)
-    if (missing) return { state: missing }
+  const figure = (source: Sized, count: (range: Range) => number | null, missing: () => Gap | undefined, range = current, before: Range | null = previous): Figure => {
+    const why = gap(source, range.from) ?? missing()
+    if (why) return { state: why }
     return { state: 'ok', value: count(range), previous: before && !gap(source, before.from) ? count(before) : null }
   }
-
-  const created = (r: Range) => requests.filter((x) => inside(x.createdAt, r))
-  const completed = (r: Range) => requests.filter((x) => inside(x.completedAt, r))
-  const ofRequests = (count: (range: Range) => number | null, ...needs: ((rows: readonly Requests[]) => boolean)[]) =>
-    periodFigure(input.requests, count, needs)
+  const half = (range: Range) => (range === current ? all!.current : all!.previous)
+  const ofRequests = (count: (part: PeriodTally) => number | null, ...needs: ((t: RequestTally) => boolean)[]) =>
+    figure(sizedTally(requests), (range) => count(half(range)), () => lacking(all, needs))
   const cost = (r: Range) => sum(rowsOf(input.costs).filter((c) => inside(c.at, r)).map((c) => c.amountUsd))
-  const offers = each<Requests>('offersCount')
+  const rated = (r: Range) => mean(rowsOf(input.ratings).filter((c) => c.userRating && inside(c.at, r)).map((c) => c.userRating!))
+  const none = () => undefined
 
   const figures: Overview['figures'] = {
-    open: nowFigure(input.requests, requests.filter((r) => !TERMINAL.includes(r.status)).length),
-    stuck: nowFigure(input.requests, requests.filter((r) => ATTENTION.includes(r.status)).length),
-    partners: nowFigure(input.partners, partners.length),
-    availablePartners: nowFigure(input.partners, partners.filter((p) => p.available && p.status === 'verified').length, [each('available'), each('status')]),
-    requests: ofRequests((r) => created(r).length, dated),
-    completed: ofRequests((r) => completed(r).length, finished),
-    cancelled: ofRequests((r) => created(r).filter((x) => x.status === 'cancelled').length, dated),
-    successRate: ofRequests((r) => {
-      const closed = created(r).filter((x) => TERMINAL.includes(x.status) || x.status === 'stuck')
-      return closed.length ? closed.filter((x) => x.status === 'completed').length / closed.length : null
-    }, dated),
-    responseMs: ofRequests((r) => mean(created(r).map((x) => x.firstResponseMs).filter(has)), dated, some('firstResponseMs')),
-    completionMs: ofRequests((r) => mean(completed(r).filter((x) => has(x.createdAt)).map((x) => x.completedAt! - x.createdAt!)), dated, finished),
-    offers: ofRequests((r) => sum(created(r).map((x) => x.offersCount!)), dated, offers),
-    activeUsers: ofRequests((r) => new Set(created(r).map((x) => x.userId)).size, dated, byUser),
-    conversations: ofRequests((r) => new Set(created(r).map((x) => `${x.userId}:${startOfDay(x.createdAt!, offset)}`)).size, dated, byUser),
-    newUsers: periodFigure(input.users, (r) => rowsOf(input.users).filter((u) => inside(u.createdAt, r)).length, [each('createdAt')]),
-    satisfaction: periodFigure(input.ratings, (r) => mean(rowsOf(input.ratings).filter((c) => c.userRating && inside(c.at, r)).map((c) => c.userRating!)), []),
-    costToday: periodFigure(input.costs, cost, [], { from: today, to: now + 1 }, null),
-    costMonth: periodFigure(input.costs, cost, [], { from: today - 29 * DAY, to: now + 1 }, null),
-    cost: periodFigure(input.costs, cost, []),
+    open: nowFigure(sizedTally(requests), all?.open ?? 0),
+    stuck: nowFigure(sizedTally(requests), all?.stuck ?? 0),
+    partners: nowFigure(sized(input.partners), partners.length),
+    availablePartners: nowFigure(sized(input.partners), partners.filter((p) => p.available && p.status === 'verified').length,
+      each<SourceRows['partners']>('available')(partners) && each<SourceRows['partners']>('status')(partners) ? undefined : 'not_provided'),
+    requests: ofRequests((p) => p.created, dated),
+    completed: ofRequests((p) => p.completed, finished),
+    cancelled: ofRequests((p) => p.cancelled, dated),
+    successRate: ofRequests((p) => per(p.succeeded, p.closed), dated),
+    responseMs: ofRequests((p) => per(p.responseMs, p.responses), dated, (t) => t.answered > 0),
+    completionMs: ofRequests((p) => per(p.completionMs, p.completions), dated, finished),
+    offers: ofRequests((p) => p.offers, dated, (t) => !t.offerless),
+    activeUsers: ofRequests((p) => p.users, dated, byUser),
+    conversations: ofRequests((p) => p.conversations, dated, byUser),
+    newUsers: figure(sizedTally(users), (r) => (users.state !== 'ok' ? 0 : r === current ? users.tally.current : users.tally.previous),
+      () => (users.state === 'ok' && users.tally.undated ? 'not_provided' : undefined)),
+    satisfaction: figure(sized(input.ratings), rated, none),
+    costToday: figure(sized(input.costs), cost, none, { from: today, to: now + 1 }, null),
+    costMonth: figure(sized(input.costs), cost, none, { from: today - 29 * DAY, to: now + 1 }, null),
+    cost: figure(sized(input.costs), cost, none),
   }
 
   return {
     period: current,
     previous,
     figures,
-    daily: daily(input.requests, current, now, offset),
-    statusMix: statusMix(input.requests, current),
+    daily: daily(requests, windows),
+    statusMix: statusMix(requests, current),
     down: OVERVIEW_SOURCES.flatMap((source) => {
       const { state } = input[source]
       return state === 'not_connected' || state === 'failed' ? [{ source, reason: state }] : []
@@ -207,22 +335,23 @@ export function buildOverview(
   }
 }
 
-/** Short periods are drawn over the last 14 days. Days before the source starts are left out, not drawn as empty. */
-function daily(source: SourceState<SourceRows['requests']>, period: Range, now: number, offset: number): Overview['daily'] {
-  if (source.state !== 'ok' || source.partial || !source.rows.length) return { state: gap(source)! }
-  if (!source.rows.every((r) => has(r.createdAt))) return { state: 'not_provided' }
-  const wanted = period.to - period.from < 14 * DAY ? { from: startOfDay(now, offset) - 13 * DAY, to: now + 1 } : period
+/** Days before the source starts are left out, not drawn as empty. */
+function daily(source: TallyState<RequestTally>, { days: wanted, offsetMinutes }: Windows): Overview['daily'] {
+  if (source.state !== 'ok' || source.partial || !source.tally.total) return { state: gap(sizedTally(source))! }
+  if (source.tally.undated) return { state: 'not_provided' }
+  const offset = offsetMinutes * 60_000
   // The first day the source holds from its very beginning.
   const covered = startOfDay(source.since + DAY - 1, offset)
+  const counts = new Map(source.tally.days)
   const days: { day: string; from: number; to: number; count: number }[] = []
   for (let from = Math.max(wanted.from, source.since > wanted.from ? covered : wanted.from); from < wanted.to; from += DAY)
-    days.push({ day: dayName(from, offset), from, to: from + DAY, count: source.rows.filter((r) => inside(r.createdAt, { from, to: from + DAY })).length })
+    days.push({ day: dayName(from, offset), from, to: from + DAY, count: counts.get(from) ?? 0 })
   return days.length ? { state: 'ok', days } : { state: 'uncovered' }
 }
 
-function statusMix(source: SourceState<SourceRows['requests']>, period: Range): Overview['statusMix'] {
-  const missing = gap(source, period.from) ?? lacking(source, [each<SourceRows['requests']>('createdAt')])
-  if (missing) return { state: missing }
-  const inPeriod = rowsOf(source).filter((r) => inside(r.createdAt, period))
-  return { state: 'ok', counts: REQUEST_STATUSES.map((status) => ({ status, count: inPeriod.filter((r) => r.status === status).length })).filter((c) => c.count > 0) }
+function statusMix(source: TallyState<RequestTally>, period: Range): Overview['statusMix'] {
+  const missing = gap(sizedTally(source), period.from) ?? (source.state === 'ok' && source.tally.undated ? 'not_provided' : undefined)
+  if (missing || source.state !== 'ok') return { state: missing! }
+  const { mix } = source.tally
+  return { state: 'ok', counts: REQUEST_STATUSES.flatMap((status) => (mix[status] ? [{ status, count: mix[status] }] : [])) }
 }

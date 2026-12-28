@@ -3,11 +3,11 @@
  * Source records are checked, counted here and dropped; none of them is ever part of a reply.
  */
 import {
-  buildOverview, periods, OVERVIEW_SOURCES, REQUEST_STATUSES,
-  type Overview, type OverviewInput, type OverviewQuery, type OverviewSource, type Permission, type SourceState,
+  buildOverview, overviewWindows, OVERVIEW_SOURCES, REQUEST_STATUSES,
+  type Overview, type OverviewInput, type OverviewQuery, type OverviewSource, type Permission, type PeriodTally, type RequestTally, type UserTally,
 } from '../../../../shared/contracts/admin/index.js'
 import type { AdminServerOptions, OverviewSources, SourceData } from './ports.js'
-import { isPartial, publishRows, RECORD_LISTS, type RecordList } from './records.js'
+import { isPartial, publishRows, RECORD_LISTS, stoppedBy, type RecordList } from './records.js'
 import { isNotConnected, within } from './source.js'
 
 /** Absent is allowed, and reported by the figure that needed it. Present and of the wrong type is a failure. */
@@ -48,19 +48,70 @@ function checked(data: SourceData<unknown>, plan: Plan, basis: AdminServerOption
   return data
 }
 
+const object = (value: unknown): Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('malformed tally')
+  return value as Record<string, unknown>
+}
+const whole = (value: unknown) => {
+  if (!Number.isInteger(value) || (value as number) < 0) throw new Error('malformed tally')
+  return value as number
+}
+const amount = (value: unknown) => {
+  if (!Number.isFinite(value)) throw new Error('malformed tally')
+  return value as number
+}
+const numbers = <K extends string>(value: unknown, keys: readonly K[], check = whole) => {
+  const from = object(value)
+  return Object.fromEntries(keys.map((key) => [key, check(from[key])])) as Record<K, number>
+}
+
+const COUNTS = ['created', 'cancelled', 'closed', 'succeeded', 'responses', 'offers', 'users', 'conversations', 'completed', 'completions'] as const
+const periodTally = (value: unknown): PeriodTally => ({ ...numbers(value, COUNTS), ...numbers(value, ['responseMs', 'completionMs'], amount) })
+
+/** A source that counted for itself: every number is checked and copied, and nothing else of its answer is kept. */
+const TALLY = {
+  requests(value: unknown): RequestTally {
+    const from = object(value)
+    if (!Array.isArray(from.days)) throw new Error('malformed tally')
+    const mix = object(from.mix)
+    if (!Object.keys(mix).every((status) => (REQUEST_STATUSES as readonly string[]).includes(status))) throw new Error('malformed tally')
+    return {
+      ...numbers(value, ['total', 'open', 'stuck', 'undated', 'anonymous', 'unfinished', 'offerless', 'answered']),
+      current: periodTally(from.current), previous: periodTally(from.previous),
+      days: from.days.map((day): [number, number] => {
+        if (!Array.isArray(day) || day.length !== 2) throw new Error('malformed tally')
+        return [whole(day[0]), whole(day[1])]
+      }),
+      mix: numbers(mix, Object.keys(mix)),
+    }
+  },
+  users: (value: unknown): UserTally => numbers(value, ['total', 'undated', 'current', 'previous']),
+}
+
 export async function overview(
   options: AdminServerOptions, permissions: readonly Permission[], params: URLSearchParams, links: Overview['links'], now: () => number,
 ): Promise<Overview> {
   const query = Object.fromEntries(['preset', 'from', 'to'].flatMap((key) => (params.has(key) ? [[key, params.get(key)]] : []))) as OverviewQuery
-  // A period that cannot be read is refused before anything else is.
-  periods(query, now(), options.utcOffsetMinutes)
+  // One moment for the whole reply, so that what a source counts is what is shown. A period that cannot be read is
+  // refused before anything else is.
+  const at = now()
+  const windows = overviewWindows(query, at, options.utcOffsetMinutes)
 
-  async function read(plan: Plan): Promise<SourceState<any>> {
+  let stopped: Overview['stopped']
+  async function read(name: OverviewSource, plan: Plan) {
     if (plan.needs && !permissions.includes(plan.needs)) return { state: 'forbidden' }
-    const source = options.sources?.[plan.source] as (() => Promise<SourceData<unknown>>) | undefined
+    const source = options.sources?.[plan.source]
     if (!source) return { state: 'not_connected' }
     try {
-      const data = await within(source, options.sourceTimeoutMs)
+      if (typeof source === 'object') {
+        const data = await within(() => source.figures(windows), options.sourceTimeoutMs)
+        const { asOf, since, tally } = data ?? {}
+        if (!Number.isFinite(asOf) || !Number.isFinite(since)) throw new Error(`malformed ${plan.source} source`)
+        const refusing = stoppedBy(data.stopped)
+        stopped ??= refusing
+        return { state: 'ok', asOf, since, partial: isPartial(data as unknown as SourceData<unknown>), tally: TALLY[name as 'requests' | 'users'](tally) }
+      }
+      const data = await within(source as () => Promise<SourceData<unknown>>, options.sourceTimeoutMs)
       const { rows, asOf, since } = checked(data, plan, options.basis)
       return { state: 'ok', rows, asOf, since, partial: isPartial(data) }
     } catch (error) {
@@ -70,6 +121,7 @@ export async function overview(
     }
   }
 
-  const entries = await Promise.all(OVERVIEW_SOURCES.map(async (name) => [name, await read(PLAN[name])] as const))
-  return buildOverview(Object.fromEntries(entries) as unknown as OverviewInput, query, now(), links, options.utcOffsetMinutes)
+  const entries = await Promise.all(OVERVIEW_SOURCES.map(async (name) => [name, await read(name, PLAN[name])] as const))
+  const built = buildOverview(Object.fromEntries(entries) as unknown as OverviewInput, query, at, links, options.utcOffsetMinutes)
+  return { ...built, ...(stopped && { stopped }) }
 }

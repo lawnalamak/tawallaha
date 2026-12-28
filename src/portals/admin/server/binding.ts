@@ -1,11 +1,12 @@
 /**
  * The admin side of docs/portals/admin/READ_BINDING.md over a private service binding.
  *
- * Read only: a bare GET of four fixed paths, carrying nothing of the person who asked. This file only checks that
- * the answer is a JSON document of a bearable size; records.ts and snapshot.ts check every record in it.
+ * Read only, on fixed paths, carrying nothing of the person who asked. Requests and people are asked for one page,
+ * or for the overview's numbers, by a POST whose body is the question; the rest are bare GETs. This file only checks
+ * that the answer is a JSON document of a bearable size; records.ts and snapshot.ts check what is in it.
  */
 import { ApiError } from '../../../../shared/contracts/admin/index.js'
-import type { Sources } from './ports.js'
+import type { PagedSource, Sources } from './ports.js'
 
 export const SERVED = ['requests', 'users', 'partners', 'requestDetail'] as const
 /** The binding decides which Worker answers; the host name is never resolved. */
@@ -46,9 +47,11 @@ export function bindingSources(
   binding: ReadBinding | undefined, served = '', { maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS } = {},
 ): Sources {
   if (!binding) return {}
-  async function get<T>(path: string): Promise<T> {
+  async function get<T>(path: string, question?: object): Promise<T> {
     const response = await binding!.fetch(new Request(BASE + path, {
-      headers: { accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
+      ...(question && { method: 'POST', body: JSON.stringify(question) }),
+      headers: { accept: 'application/json', ...(question && { 'content-type': 'application/json' }) },
+      redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
     }))
     // The reader answers this while nothing has ever fed what was asked for.
     if (response.status === 501) {
@@ -62,11 +65,18 @@ export function bindingSources(
     return JSON.parse(await bounded(response, maxBytes)) as T
   }
   const names = served.split(',').map((name) => name.trim())
+  const paged = <T>(resource: string): PagedSource<T> => ({
+    page: (ask) => get(`${resource}/query`, ask),
+    figures: (windows) => get(`${resource}/figures`, windows),
+  })
   const all: Required<Pick<Sources, (typeof SERVED)[number]>> = {
-    requests: () => get('requests'),
-    users: () => get('users'),
+    requests: paged('requests'),
+    users: paged('users'),
     partners: () => get('partners'),
     requestDetail: (id) => get(`requests/${encodeURIComponent(id)}`),
   }
-  return Object.fromEntries(SERVED.filter((name) => names.includes(name)).map((name) => [name, all[name]])) as Sources
+  const sources = Object.fromEntries(SERVED.filter((name) => names.includes(name)).map((name) => [name, all[name]])) as Sources
+  // Which index the records come from is asked only where records do.
+  if (sources.requests || sources.users) sources.index = () => get('index')
+  return sources
 }

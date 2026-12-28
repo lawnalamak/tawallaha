@@ -1,3 +1,4 @@
+import type { Stopped } from './paging.js'
 import type { AiCall, Alert, AuditEntry, Budget, Cost, LoginEvent, Message, Partner, ServiceRequest, Session, Staff, StaffSession, SystemStatus, Ticket, User } from './types.js'
 import type { PartnerRow, RequestRow, RequestView, UserRow } from './records.js'
 import type { Permission, Role } from './permissions.js'
@@ -28,9 +29,16 @@ export interface Query {
   dir?: 'asc' | 'desc'
   page?: number
   pageSize?: number
+  /** From `Page.cursors`; where given, it takes the place of `page`. */
+  cursor?: string
 }
 export interface Page<T> {
-  rows: T[]; total: number; page: number; pageSize: number
+  rows: T[]; page: number; pageSize: number
+  /** Left out when a source read a page at a time cannot tell without reading everything. */
+  total?: number
+  /** Set for a source read a page at a time: the way to the neighbouring pages, and the columns it can sort by. */
+  cursors?: { next?: string; prev?: string }
+  sortable?: string[]
   /** Set for records read from a source: when it was right, and from when it is complete (0: all history). */
   asOf?: number; since?: number
   /** The source can see only some of its records: `total` counts what it saw, not what there is. */
@@ -39,6 +47,8 @@ export interface Page<T> {
   fields?: string[]
   /** Requests only: records in each status, whatever is filtered or paged. */
   counts?: Record<string, number>
+  /** The source's events are being refused. Given to the owner alone. */
+  stopped?: Stopped
 }
 
 export const ACTIONS = {
@@ -83,6 +93,13 @@ export class ApiError extends Error {
   constructor(public code: ApiErrorCode, message: string = code) { super(message) }
 }
 
+/**
+ * What the owner is told of the index the records are read from: the name of a separate one (a part of the records,
+ * without what the first holds), or that it could not be verified. Empty means the first index as the reader confirmed
+ * it, or a deployment that reads no records; it is also all that anyone but the owner is ever given.
+ */
+export interface IndexInUse { separate?: string; unverified?: true }
+
 export interface PlaygroundResult { version: string; simulated: boolean; intent: string; reply: string; flags: string[] }
 
 /**
@@ -115,6 +132,7 @@ export interface AdminApi {
    */
   records(): Promise<Records>
   request(id: string): Promise<RequestView>
+  indexInUse(): Promise<IndexInUse>
   act(input: ActionInput): Promise<{ replayed: boolean }>
   revealContact(userId: string, reason: string): Promise<{ name: string; phone: string }>
   alerts(): Promise<Alert[]>

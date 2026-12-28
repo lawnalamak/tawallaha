@@ -9,12 +9,17 @@ import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
+import { page as pageOf, requestFigures, userFigures } from './stand-in.mjs'
 
 const require = createRequire(new URL('../../src/portals/admin/package.json', import.meta.url))
 const { chromium, devices, expect } = require('@playwright/test')
 
 const base = resolve(process.argv[2] ?? '.')
 const origin = 'https://tawallaha.com'
+/** Derived ids, as the contract has them. */
+const RQ = 'rq_' + 'abcd'.repeat(6)
+const US = 'us_' + 'abcd'.repeat(6)
+const DETAIL = '/v1/requests/' + RQ
 const here = fileURLToPath(new URL('.', import.meta.url))
 const bundle = async (options) =>
   (await build({ bundle: true, write: false, format: 'esm', external: ['node:*'], ...options })).outputFiles[0].text
@@ -256,10 +261,12 @@ async function connected(browser, label, device) {
   const at = Date.now() - 1000
   const answer = (rows) => ({ rows, asOf: Date.now(), since: 0 })
   const data = {
-    '/v1/requests': () => answer([{ id: 'rq_abcd', status: 'new', userId: 'us_abcd', createdAt: at, updatedAt: at, category: 'plumbing', city: 'الرياض', need: 'سباك 0501234567', message: 'SECRET-CHAT' }]),
-    '/v1/users': () => answer([{ id: 'us_abcd', phone: '966501234567', name: 'SECRET-NAME', createdAt: at }]),
+    '/v1/requests/query': () => pageOf([{ id: RQ, status: 'new', userId: US, createdAt: at, updatedAt: at, category: 'plumbing', city: 'الرياض', need: 'سباك 0501234567', message: 'SECRET-CHAT' }]),
+    '/v1/requests/figures': requestFigures,
+    '/v1/users/query': () => pageOf([{ id: US, phone: '966501234567', name: 'SECRET-NAME', createdAt: at }]),
+    '/v1/users/figures': userFigures,
     '/v1/partners': () => answer([{ id: 'pt_aaaa', name: 'شركة وهمية', kind: 'company', status: 'verified', available: true }, { id: 'pt_bbbb', name: 'SECRET-PERSON', kind: 'individual' }]),
-    '/v1/requests/rq_abcd': () => ({ contacts: [{ partnerName: 'شركة وهمية', partnerKind: 'company', status: 'delivered', at }], offers: [{ price: 150, currency: 'SAR', partnerName: 'SECRET-PERSON', partnerKind: 'individual' }] }),
+    [DETAIL]: () => ({ contacts: [{ partnerName: 'شركة وهمية', partnerKind: 'company', status: 'delivered', at }], offers: [{ price: 150, currency: 'SAR', partnerName: 'SECRET-PERSON', partnerKind: 'individual' }] }),
   }
   let down = false
   const records = async (request) => {
@@ -283,12 +290,12 @@ async function connected(browser, label, device) {
     await clean()
     await card('الطلبات الحالية').click()
     await expect(rows).toHaveCount(1)
-    await expect(content).toContainText('rq_abcd')
+    await expect(content).toContainText(RQ)
     // The card opens the list filtered to every open stage: say how many, never the raw codes.
     const chosen = await page.getByRole('combobox', { name: 'الحالة' }).locator('option:checked').innerText()
     assert.ok(!chosen.includes(','), 'the status filter shows ' + chosen)
     await clean()
-    await page.goto(origin + '/admin/#/requests/rq_abcd')
+    await page.goto(origin + '/admin/#/requests/' + RQ)
     await expect(content).toContainText('شركة وهمية')
     await expect(content).toContainText('150 SAR')
     await clean()
