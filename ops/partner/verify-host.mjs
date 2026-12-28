@@ -21,6 +21,13 @@ try {
   assert.equal((await get('/partner/v1/session')).status,200)
   const status = await get('/partner/v1/availability')
   assert.deepEqual(await status.json(), {email:false})
+  assert.deepEqual(await (await get('/partner/v1/phone/availability')).json(), {enabled:false})
+  for (const suffix of ['start','code','code/verify']) {
+    const phone=origin+'/partner/v1/phone/'+suffix
+    for (const untrusted of ['null','https://untrusted.invalid'])
+      assert.equal((await mf.dispatchFetch(phone,{method:'POST',headers:{origin:untrusted}})).status,403)
+    assert.equal((await mf.dispatchFetch(phone,{method:'POST',headers:{origin}})).status,503)
+  }
   const start=origin+'/partner/v1/auth/email/start'
   assert.equal((await mf.dispatchFetch(start,{method:'POST'})).status,403)
   for (const untrusted of ['null', 'https://untrusted.invalid'])

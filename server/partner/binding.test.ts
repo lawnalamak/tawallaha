@@ -33,6 +33,7 @@ const nothing = () =>
     challenges: {},
     sends: {},
     identities: {},
+    proofs: {},
     receipts: {},
     holds: {},
     asked: {},

@@ -12,6 +12,7 @@ import {
   CODE_MINUTES,
   IDENTITY_HEADER,
   IDENTITY_MINUTES,
+  MAX_SENDS_PER_HOUR,
   NAME_WORDS,
   PartnerError,
   SERVICE_WORDS,
@@ -28,9 +29,17 @@ import {
   workspace,
   workspaceAction,
   type Employee,
+  type Intake,
   type PartnerRequest,
   type RequestCommand,
   type Session,
+  changesOffer,
+  countLost,
+  leftBy,
+  offerMark,
+  OFFER_REVISION_PARAM,
+  OFFER_SEEN_PARAM,
+  readSeen,
 } from '../../shared/contracts/partner'
 import { registryFound, registryPartner } from '../../shared/contracts/partner/registry'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
@@ -41,22 +50,46 @@ import { allows, commandPermission } from '../../src/portals/partner/domain/perm
 import { listOf, redact, seesBranch } from '../../src/portals/partner/domain/views'
 import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from './email'
 import { ApiError, fromRule } from './errors'
-import { RECEIPT_MS } from './expiry'
+import { RECEIPT_MS, SEND_WINDOW_MS } from './expiry'
 import { connectingIp, countSource, sourceKey } from './limits'
-import { randomToken, sha256 } from './secrets'
+import { hmac, randomToken, sameText, sha256 } from './secrets'
+import {
+  phoneHandoff,
+  phoneStarted,
+  PHONE_RETURNS,
+  type PhoneReturn,
+} from '../../shared/contracts/partner/phone'
 import { newBusiness, registeredBusiness, registeredIdOf, type VerifiedPartner } from './partner-record'
+import type { PhoneCodes, PhoneProofs } from './phone'
+import {
+  phoneCodeProof,
+  phoneCodeSent,
+  type PhoneCodeSent,
+  type PhoneCodeVerify,
+} from '../../shared/contracts/partner/phone-code'
 import type { PartnerRegistry } from './registry'
-import type { PartnerRef, RequestSource } from './source'
+import type { RequestSource } from './source'
+import type { SwitchboardPartner } from '../../shared/contracts/partner/switchboard'
 import type { BusinessRecord, Member, PartnerStore, Tx } from './store'
 
 export type PartnerApiOptions = {
   store: PartnerStore
   /** The WhatsApp record of requests and offers. */
   requests: RequestSource
+  /**
+   * Requests linked to a partner by its registry id. There is no switchboard yet: without this a
+   * partner who has no number receives nothing, and nobody is asked.
+   */
+  switchboard?: RequestSource<SwitchboardPartner>
   portalOffers?: boolean
   /** Optional external registry. Portal-only registration requires a proven email. */
   registry?: PartnerRegistry
   mailer: Mailer
+  /**
+   * Signing in by a number WhatsApp proves. Closed unless the host gives this. `home` is the path
+   * of the portal's page, where the browser is sent back to.
+   */
+  phone?: { proofs: PhoneProofs; home: string }
   /** Origins the portal is served from. Writes from anywhere else are refused. */
   origins: string[]
   /** Keys the stored code hashes. Comes from the host's secret storage, never from the repository. */
@@ -75,10 +108,35 @@ const COOKIE = 'tw_partner'
 const FLOW_COOKIE = 'tw_partner_flow'
 const SESSION_MS = 12 * 3_600_000
 const BODY_LIMIT = 64 * 1024
+/** How long a browser has to come back from WhatsApp. */
+const PHONE_MINUTES = 30
+/** The longest life a phone proof may claim for itself. */
+const PROOF_MS = 10 * 60_000
+
+/** Safe to send through WhatsApp: it says which browser asked and opens nothing. */
+const stateOf = (flowToken: string) => sha256('phone:' + flowToken)
 /** Longer than a write to the record can take; a hold left by a crash frees itself after it. */
 const HOLD_MS = 60_000
+/** What a registration form says about the partner; the same limits for email and phone. */
+function checkShortFields({ name, city, service }: { name: string; city: string; service: string }) {
+  if (
+    !validShortField(name, NAME_WORDS) ||
+    !validShortField(city, CITY_WORDS) ||
+    !validShortField(service, SERVICE_WORDS)
+  )
+    throw new ApiError(422, 'short_field')
+}
+const phoneRegistration = emailSignup.pick({
+  type: true,
+  name: true,
+  city: true,
+  service: true,
+  consent: true,
+})
 /** Offers, and marking a request as seen. */
-const COMMANDS = new Set(['view', 'send_offer', 'revise_offer'])
+const COMMANDS = ['view', 'send_offer', 'revise_offer']
+/** The switchboard also takes an offer back. */
+const SWITCHBOARD_COMMANDS = [...COMMANDS, 'withdraw_offer']
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const unauthorized = () => new ApiError(401, 'unauthorized')
@@ -93,6 +151,7 @@ async function ask<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call()
   } catch (error) {
+    if (error instanceof ApiError) throw error
     if (error instanceof PartnerError && REFUSALS.has(error.code)) throw error
     throw unreachable()
   }
@@ -106,10 +165,11 @@ function checked(value: unknown, now: number): PartnerRequest {
   return parsed.data
 }
 
-const refOf = (who: Who): PartnerRef => ({
-  businessId: who.member.businessId,
-  whatsapp: who.business.business.contacts.whatsapp,
-})
+/**
+ * Without the record's count of offer changes. Only the read that asks for it is given it: a screen
+ * from before refuses a field it does not know.
+ */
+const uncounted = ({ offerRevision, ...view }: PartnerRequest): PartnerRequest => view
 
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Path=${PREFIX}; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
@@ -164,8 +224,8 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
 }
 
 export function createPartnerApi(options: PartnerApiOptions) {
-  const { store, requests, registry, mailer, origins, secret, now = Date.now } = options
-  const { source = connectingIp } = options
+  const { store, requests, switchboard, registry, mailer, origins, secret, now = Date.now } = options
+  const { phone, source = connectingIp } = options
   const codes: CodeContext = { store, mailer, now, secret }
   const sourceOf = (request: Request) => sourceKey(secret, source(request))
 
@@ -249,6 +309,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const held = await tx.emailOf(member)
     if (held && held !== email) return null
     if (!known) await tx.putBusiness(made)
+    else if (!known.registryId) await tx.putBusiness({ ...known, registryId: made.registryId })
     await tx.linkEmail(email, member)
     return member
   }
@@ -269,19 +330,74 @@ export function createPartnerApi(options: PartnerApiOptions) {
     return value
   }
 
-  /** Invitations travel by WhatsApp: a partner with no number has none, and nobody is asked. */
-  const reachable = (who: Who) => options.portalOffers || who.business.business.contacts.whatsapp !== ''
+  function bound<Ref>(from: RequestSource<Ref>, partner: Ref, commands: string[]) {
+    return {
+      commands,
+      list: () => from.list(partner),
+      get: (id: string) => from.get(partner, id),
+      apply: (id: string, sent: RequestCommand, key: string, counted?: number) =>
+        from.apply(partner, id, sent, key, counted),
+    }
+  }
 
-  async function mine(who: Who) {
-    if (!reachable(who)) return []
-    const all = await ask(() => requests.list(refOf(who)))
+  /** The switchboard's refusals stand; anything else is named as not reaching it. */
+  const reached = <T>(call: Promise<T>) =>
+    call.catch((error) => {
+      if (error instanceof PartnerError && REFUSALS.has(error.code)) throw error
+      throw new ApiError(503, 'switchboard_unavailable')
+    })
+
+  function viaSwitchboard(from: RequestSource<SwitchboardPartner>, partner: SwitchboardPartner) {
+    const plain = bound(from, partner, SWITCHBOARD_COMMANDS)
+    return {
+      commands: plain.commands,
+      list: () => reached(plain.list()),
+      get: (id: string) => reached(plain.get(id)),
+      apply: (id: string, sent: RequestCommand, key: string, counted?: number) =>
+        reached(plain.apply(id, sent, key, counted)),
+    }
+  }
+
+  /**
+   * Where this partner's requests come from, decided by what is proven about it: the registry's id
+   * goes to the switchboard, a number to the WhatsApp record. Null when from nowhere, and then
+   * nobody is asked.
+   */
+  function channel(who: Who) {
+    const { registryId, business } = who.business
+    if (options.portalOffers)
+      return bound(
+        requests,
+        { businessId: who.member.businessId, whatsapp: business.contacts.whatsapp },
+        [...COMMANDS, 'withdraw_offer', 'decline'],
+      )
+    if (registryId) return switchboard ? viaSwitchboard(switchboard, { partnerId: registryId }) : null
+    const { whatsapp } = business.contacts
+    return whatsapp ? bound(requests, { businessId: who.member.businessId, whatsapp }, COMMANDS) : null
+  }
+
+  /** This member's requests, and why there can be none when that is the case. */
+  async function mine(who: Who): Promise<{ views: PartnerRequest[]; intake?: Intake }> {
+    const from = channel(who)
+    if (!from) return { views: [], intake: 'off' }
+    let all: PartnerRequest[]
+    try {
+      all = await ask(() => from.list())
+    } catch (error) {
+      // Only the switchboard says this about a list: the partner is not turned on there.
+      if (who.business.registryId && error instanceof PartnerError && error.code === 'forbidden')
+        return { views: [], intake: 'inactive' }
+      throw error
+    }
     if (!Array.isArray(all)) throw unreachable()
-    return all.map((r) => checked(r, now())).filter((view) => seesBranch(who.me, view))
+    const views = all.map((r) => uncounted(checked(r, now()))).filter((view) => seesBranch(who.me, view))
+    return { views }
   }
 
   async function one(who: Who, id: string) {
-    if (!reachable(who)) throw notFound()
-    const found = await ask(() => requests.get(refOf(who), id))
+    const from = channel(who)
+    if (!from) throw notFound()
+    const found = await ask(() => from.get(id))
     const view = found && checked(found, now())
     // Same answer for "does not exist", "another partner's" and "another branch's".
     if (!view || view.id !== id || !seesBranch(who.me, view)) throw notFound()
@@ -308,11 +424,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       const parsed = requestCommand.safeParse(body)
       if (!parsed.success) return new ApiError(422, 'invalid')
       const sent = parsed.data
-      if (
-        !COMMANDS.has(sent.type) &&
-        !(options.portalOffers && ['decline', 'withdraw_offer'].includes(sent.type))
-      )
-        return notAvailable()
+      if (!(channel(who)?.commands ?? COMMANDS).includes(sent.type)) return notAvailable()
       if (!allows(who.me.role, commandPermission(sent.type))) return new ApiError(403, 'forbidden')
       receipt = `${who.member.businessId}:${key}`
       print = JSON.stringify([id, sent])
@@ -334,6 +446,15 @@ export function createPartnerApi(options: PartnerApiOptions) {
     let passed = false
     try {
       const view = await one(who, id)
+      // The offer on the sender's screen must still be the one on the record. A resend may find its
+      // own work there instead; anything else is not written over, and nothing reaches the source.
+      const given = new URL(request.url).searchParams.get(OFFER_SEEN_PARAM)
+      const seen = given !== null && changesOffer(sent.type) ? readSeen(given) : null
+      if (seen && !(known && leftBy(view.offers, sent))) {
+        if (seen.mark !== offerMark(view.offers)) throw new ApiError(409, 'offer_changed')
+        // TA-21: the record gave the sender a count and gives none now. Nothing is written blind.
+        if (countLost(given!, view)) throw new ApiError(409, 'offer_unverified')
+      }
       // A write that may already have landed goes to the record again under the same key.
       if (!known) {
         if (sent.type === 'view' && view.state !== 'new') {
@@ -349,7 +470,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
         return null
       })
       passed = true
-      const written = await ask(() => requests.apply(refOf(who), id, sent, key))
+      // `one` above answered, so there is a source.
+      // The record compares the sender's count as it writes, so nothing slips in after the read.
+      const written = await ask(() => channel(who)!.apply(id, sent, key, seen?.revision))
       await store.transaction(async (tx) => {
         await tx.putReceipt(receipt, { print, done: true, expiresAt: iso(now() + RECEIPT_MS) })
         await release(tx)
@@ -378,9 +501,18 @@ export function createPartnerApi(options: PartnerApiOptions) {
       await countSource(tx, 'tries', from, now())
       const email = await takeCode(codes, tx, id, code, by, { keep: true })
       if (email instanceof ApiError) return email
-      return { email, known: !!(await linked(tx, email)) }
+      const at = await linked(tx, email)
+      const record = at && (await tx.business(at.member.businessId))
+      // An account made by email before ids were kept is asked about once more.
+      const unnamed = !!record && !record.business.contacts.whatsapp && !record.registryId
+      return { email, known: !!at, unnamed }
     })
-    const found = proven.known ? null : await findPartner(proven.email)
+    // Someone already known signs in whether or not the registry answers this extra question.
+    const found = !proven.known
+      ? await findPartner(proven.email)
+      : proven.unnamed
+        ? await findPartner(proven.email).catch(() => null)
+        : null
     const made = found?.partner ? await registeredBusiness(found.partner) : null
     const token = randomToken()
     const fresh = await sha256(token)
@@ -390,6 +522,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       if (email instanceof ApiError) return email
       const at = await linked(tx, email)
       if (at?.person.state === 'disabled') return new ApiError(403, 'member_disabled')
+      if (at && made?.business.id === at.member.businessId) await adopt(tx, made, email)
       const member = at?.member ?? (made && (await adopt(tx, made, email)))
       if (member instanceof ApiError) return member
       if (member) {
@@ -402,8 +535,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
         challengeId: id,
         expiresAt: iso(now() + IDENTITY_MINUTES * 60_000),
       })
-      const result = { outcome: 'no_partner', possibleDuplicate: !!found?.listed }
-      return reply(200, result, flowCookie(token, IDENTITY_MINUTES))
+      return reply(200, { outcome: 'no_partner' }, flowCookie(token, IDENTITY_MINUTES))
     })
   }
 
@@ -427,12 +559,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const parsed = emailSignup.safeParse(body)
     if (!parsed.success) throw new ApiError(422, 'invalid')
     const { type, name, city, service, consent } = parsed.data
-    if (
-      !validShortField(name, NAME_WORDS) ||
-      !validShortField(city, CITY_WORDS) ||
-      !validShortField(service, SERVICE_WORDS)
-    )
-      throw new ApiError(422, 'short_field')
+    checkShortFields(parsed.data)
     const print = JSON.stringify([key, type, name, city, service])
     const { email } = identity
 
@@ -501,6 +628,148 @@ export function createPartnerApi(options: PartnerApiOptions) {
     })
   }
 
+  /** The browser asks WhatsApp for a way to prove `phone` to itself. */
+  async function phoneStart(request: Request, proofs: PhoneProofs) {
+    const body = await bodyOf(request)
+    const number = normalizePhone(String(body.phone ?? ''))
+    if (!number) throw new ApiError(422, 'phone')
+    const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
+    const state = await stateOf(token)
+    const from = await sourceOf(request)
+    const started = phoneStarted.safeParse(
+      await ask(() => proofs.start({ state, phone: number, source: from })),
+    )
+    if (!started.success) throw unreachable()
+    return reply(200, started.data, flowCookie(token, PHONE_MINUTES))
+  }
+
+  /**
+   * Where the link WhatsApp sent lands. It is a navigation, so every outcome is a redirect to the
+   * portal. The state comes from this browser's own cookie, never from the address.
+   */
+  async function phoneReturn(request: Request, { proofs, home }: NonNullable<typeof phone>) {
+    const back = (reason?: PhoneReturn, session?: string) => {
+      const headers = new Headers({
+        Location: reason ? `${home}#/login?phone=${reason}` : home,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      })
+      if (session) headers.set('Set-Cookie', session)
+      return new Response(null, { status: 303, headers })
+    }
+    const proof = new URL(request.url).searchParams.get('proof') ?? ''
+    if (!/^[0-9a-f]{64}$/.test(proof)) return back('invalid')
+    // A link preview has no cookie: WhatsApp is not asked, so nothing is spent.
+    const flow = tokenIn(request, FLOW_COOKIE)
+    if (!flow) return back('other_browser')
+    try {
+      const state = await stateOf(flow)
+      const handoff = await ask(() => proofs.claim({ state, proof }))
+      return back(undefined, await sessionForPhoneProof(request, handoff))
+    } catch (error) {
+      const said =
+        error instanceof ApiError ? error.error : error instanceof PartnerError ? error.message : ''
+      return back(PHONE_RETURNS.find((reason) => reason === said) ?? 'unavailable')
+    }
+  }
+
+  /**
+   * Asks the WhatsApp side to send a code to `phone`, because the person asked for it. The answer
+   * says it went only when that side says so: a refusal means nothing was sent, and anything else
+   * is told as unknown.
+   */
+  async function codeSend(request: Request, codes: PhoneCodes) {
+    const body = await bodyOf(request)
+    const number = normalizePhone(String(body.phone ?? ''))
+    if (!number) throw new ApiError(422, 'phone')
+    if (body.consent !== true) throw new ApiError(422, 'consent_required')
+    const challengeId = typeof body.challengeId === 'string' ? body.challengeId : undefined
+    const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
+    const state = await stateOf(token)
+    const from = await sourceOf(request)
+    // The number's own hourly allowance, whoever asks, kept under a keyed hash of it.
+    const allowance = 'whatsapp:' + (await hmac(secret, 'whatsapp:' + number))
+    const at = now()
+    await store.transaction(async (tx) => {
+      await countSource(tx, 'sends', from, at)
+      const recent = (await tx.sends(allowance)).filter((t) => t > at - SEND_WINDOW_MS)
+      if (recent.length >= MAX_SENDS_PER_HOUR) throw new ApiError(429, 'send_limit')
+      await tx.putSends(allowance, [...recent, at])
+    })
+    const kept = flowCookie(token, PHONE_MINUTES)
+
+    let sent: PhoneCodeSent
+    try {
+      sent = phoneCodeSent.parse(
+        await codes.send({
+          state,
+          phone: number,
+          source: from,
+          consent: true,
+          ...(challengeId ? { challengeId } : {}),
+        }),
+      )
+    } catch (error) {
+      if (!(error instanceof PartnerError)) return reply(503, { error: 'send_unconfirmed' }, kept)
+      // Nothing went, so it does not count against the number.
+      await store.transaction(async (tx) => {
+        const times = await tx.sends(allowance)
+        const mine = times.indexOf(at)
+        if (mine >= 0) await tx.putSends(allowance, [...times.slice(0, mine), ...times.slice(mine + 1)])
+      })
+      throw error
+    }
+    const { expiresAt, resendAt } = sent
+    const secondsUntil = (moment: number) => Math.max(0, Math.ceil((moment - now()) / 1000))
+    return reply(
+      200,
+      {
+        challengeId: sent.challengeId,
+        // Seconds from now, so a wrong device clock cannot make a fresh code look dead.
+        expiresIn: secondsUntil(expiresAt),
+        resendIn: secondsUntil(resendAt),
+        from: sent.from,
+      },
+      kept,
+    )
+  }
+
+  /**
+   * The code typed on the same page. A right one is a proof of the number like a claimed link, and
+   * passes through the same checks: this browser, once, and no account merged into another.
+   */
+  async function codeVerify(request: Request, codes: PhoneCodes) {
+    const body = await bodyOf(request)
+    const flow = tokenIn(request, FLOW_COOKIE)
+    if (!flow) throw new ApiError(403, 'other_browser')
+    const { challengeId, code } = body
+    if (typeof challengeId !== 'string' || !/^[\w-]{16,128}$/.test(challengeId))
+      throw new ApiError(410, 'code_expired')
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new ApiError(422, 'code_format')
+    // Checked before the code is spent, so a form to correct costs no new message.
+    let register: PhoneCodeVerify['register']
+    if (body.register !== undefined) {
+      const form = phoneRegistration.safeParse(body.register)
+      if (!form.success) throw new ApiError(422, 'invalid')
+      checkShortFields(form.data)
+      const { type, name, city, service } = form.data
+      register = { type, name, city, service }
+    }
+    const from = await sourceOf(request)
+    await store.transaction((tx) => countSource(tx, 'tries', from, now()))
+
+    const state = await stateOf(flow)
+    const answered = phoneCodeProof.safeParse(
+      await ask(() => codes.verify({ state, challengeId, code, ...(register ? { register } : {}) })),
+    )
+    if (!answered.success || (register && !answered.data.account)) throw unreachable()
+    const { existing, ...handoff } = answered.data
+    // The account is named with its cookie: by the time the page asks, another tab may have
+    // signed in as someone else.
+    const { cookie, member } = await openByProof(request, handoff)
+    return reply(200, { existing, account: member }, cookie)
+  }
+
   async function route(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (!url.pathname.startsWith(PREFIX + '/')) throw new ApiError(404, 'no_route')
@@ -525,6 +794,21 @@ export function createPartnerApi(options: PartnerApiOptions) {
         })
         return reply(204, undefined, clearSession)
       }
+      // Outside auth/: the host limits those by the readiness of mail, which this does not use.
+      case 'GET /phone/availability':
+        return reply(200, { enabled: !!phone, ...(phone?.proofs.code ? { code: true } : {}) })
+      case 'POST /phone/start':
+        if (!phone) throw new ApiError(404, 'no_route')
+        return phoneStart(request, phone.proofs)
+      case 'POST /phone/code':
+        if (!phone?.proofs.code) throw new ApiError(404, 'no_route')
+        return codeSend(request, phone.proofs.code)
+      case 'POST /phone/code/verify':
+        if (!phone?.proofs.code) throw new ApiError(404, 'no_route')
+        return codeVerify(request, phone.proofs.code)
+      case 'GET /phone/return':
+        if (!phone) throw new ApiError(404, 'no_route')
+        return phoneReturn(request, phone)
       case 'POST /auth/email/start': {
         const { email } = await bodyOf(request)
         const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
@@ -575,7 +859,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
           200,
           await signedIn(request, false, async (tx, who) => {
             const loginEmail = await tx.emailOf(who.member)
-            return workspace.parse(redact({ ...who.business, loginEmail }, who.me))
+            const { registryId, ...shown } = who.business
+            const direct = registryId && switchboard && !options.portalOffers ? { directRequests: true } : {}
+            return workspace.parse(redact({ ...shown, ...direct, loginEmail }, who.me))
           }),
         )
       case 'POST /workspace/actions': {
@@ -596,16 +882,19 @@ export function createPartnerApi(options: PartnerApiOptions) {
             b.pausedReason = action.receiving ? '' : action.reason
           } else return notAvailable()
           await tx.putBusiness(who.business)
+          const { registryId: _registryId, ...shown } = who.business
           return reply(
             200,
             workspace.parse(
-              redact({ ...who.business, loginEmail: await tx.emailOf(who.member) }, who.me),
+              redact({ ...shown, loginEmail: await tx.emailOf(who.member) }, who.me),
             ),
           )
         })
       }
-      case 'GET /dashboard':
-        return reply(200, dashboard.parse(dashboardOf(await read(request, mine), now())))
+      case 'GET /dashboard': {
+        const { views, intake } = await read(request, mine)
+        return reply(200, dashboard.parse({ ...dashboardOf(views, now()), intake }))
+      }
       case 'GET /requests': {
         const given = Object.fromEntries(url.searchParams)
         const query = listQuery.safeParse({
@@ -613,20 +902,70 @@ export function createPartnerApi(options: PartnerApiOptions) {
           limit: Number(given.limit),
           offset: Number(given.offset),
         })
-        const views = await read(request, async (who) => {
+        const { views, intake } = await read(request, async (who) => {
           if (!query.success) throw new ApiError(422, 'query')
           return mine(who)
         })
-        return reply(200, listResult.parse(listOf(views, query.data!, now())))
+        return reply(200, listResult.parse({ ...listOf(views, query.data!, now()), intake }))
       }
-      case 'GET /requests/:id':
-        return reply(200, await read(request, (who) => one(who, matched![1])))
+      case 'GET /requests/:id': {
+        const view = await read(request, (who) => one(who, matched![1]))
+        return reply(200, url.searchParams.has(OFFER_REVISION_PARAM) ? view : uncounted(view))
+      }
       case 'POST /requests/:id/commands':
-        return reply(200, await command(request, matched![1]))
+        return reply(200, uncounted(await command(request, matched![1])))
       default:
         // Not "not_found": the portal reads that as "this item is not yours".
         throw new ApiError(404, 'no_route')
     }
+  }
+
+  /** The session cookie for the partner holding `number`, making its record from `account`. */
+  async function openByPhone(
+    tx: Tx,
+    number: string,
+    account: VerifiedPartner | undefined,
+    request: Request | undefined,
+  ) {
+    let business = await tx.businessByWhatsapp(number)
+    if (!business && account) {
+      business = await newBusiness(number, account)
+      await tx.putBusiness(business)
+    }
+    const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
+    if (!business || !owner) return null
+    const member = { businessId: business.business.id, employeeId: owner.id }
+    return { cookie: (await openSession(tx, member, request)).cookie, member }
+  }
+
+  /**
+   * After WhatsApp has proven a number. `request` is the signing-in browser's own, with its
+   * cookies: a proof opens one session, once, in the browser that `phone/start` answered. Returns
+   * the Set-Cookie value. Reached by phone/return and by the internal door of durable-object.ts.
+   */
+  async function sessionForPhoneProof(request: Request, handoff: unknown) {
+    return (await openByProof(request, handoff)).cookie
+  }
+
+  /** The same, with the member it signed in. */
+  async function openByProof(request: Request, handoff: unknown) {
+    const parsed = phoneHandoff.safeParse(handoff)
+    const number = parsed.success ? normalizePhone(parsed.data.phone) : null
+    if (!parsed.success || !number) throw new ApiError(422, 'invalid')
+    const { account, proof } = parsed.data
+    if (proof.expiresAt <= now() || proof.expiresAt > now() + PROOF_MS)
+      throw new ApiError(410, 'proof_expired')
+    const flow = tokenIn(request, FLOW_COOKIE)
+    if (!flow || !sameText(await stateOf(flow), proof.state)) throw new ApiError(403, 'other_browser')
+    const used = await sha256('proof:' + proof.id)
+
+    return commit(async (tx) => {
+      if (await tx.proof(used)) return new ApiError(409, 'proof_used')
+      const session = await openByPhone(tx, number, account, request)
+      if (!session) return new ApiError(404, 'no_partner')
+      await tx.putProof(used, { expiresAt: iso(proof.expiresAt) })
+      return session
+    })
   }
 
   return {
@@ -642,25 +981,18 @@ export function createPartnerApi(options: PartnerApiOptions) {
       }
     },
 
+    sessionForPhoneProof,
+
     /**
-     * For the host's existing WhatsApp verification, after it has proven `phone`. `account` is what
-     * that verification holds about the partner; with it, a first visit creates the partner's own
-     * record. Without it, and with no record, nothing is created. Returns the Set-Cookie value for
-     * that browser, or null. No public route calls it.
+     * The same session with no proof to check: for local tests, which have no WhatsApp to prove a
+     * number. A host uses the door in durable-object.ts, which requires the proof.
      */
     async sessionForVerifiedPhone(phone: string, request?: Request, account?: VerifiedPartner) {
       const number = normalizePhone(phone)
       if (!number) return null
       return store.transaction(async (tx) => {
-        let business = await tx.businessByWhatsapp(number)
-        if (!business && account) {
-          business = await newBusiness(number, account)
-          await tx.putBusiness(business)
-        }
-        const owner = business?.employees.find((e) => e.role === 'owner' && e.state === 'active')
-        if (!business || !owner) return null
-        const member = { businessId: business.business.id, employeeId: owner.id }
-        return (await openSession(tx, member, request)).cookie
+        const opened = await openByPhone(tx, number, account, request)
+        return opened?.cookie ?? null
       })
     },
   }

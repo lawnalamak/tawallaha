@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
 import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contracts/partner'
-import { keep } from './testing'
+import { keep, phoneHandoff } from './testing'
 
 const ORIGIN = 'https://portal.test'
 const HOUR = 3_600_000
@@ -102,9 +102,9 @@ function browser(address?: string) {
 
 /** What the host does after WhatsApp verification. */
 async function verified(phone: string, withAccount = true) {
-  const res = await runtime.dispatchFetch('https://portal.internal/verified-phone', {
-    method: 'POST',
-    body: JSON.stringify({ phone, account: withAccount ? account : undefined }),
+  const res = await phoneHandoff((url, init) => runtime.dispatchFetch(url, init), {
+    phone,
+    account: withAccount ? account : undefined,
   })
   if (res.status !== 200) return { status: res.status, tab: null }
   const tab = browser()
@@ -210,7 +210,8 @@ test('the alarm removes what has expired and keeps accounts and mail links', asy
 
 test('a new short-lived record is not left waiting for a much later cleaning', async () => {
   await verified(PHONE_A)
-  await control('alarm')
+  // Past the life of the phone proof that sign-in spent, so only the session is left.
+  await control('alarm', { ahead: HOUR })
   const later = (await control<number>('alarm-at'))!
   assert.ok(later > Date.now() + 2 * HOUR, 'only a long session is left to expire')
   await browser().call('/auth/email/start', { email: 'short@demo.example' })

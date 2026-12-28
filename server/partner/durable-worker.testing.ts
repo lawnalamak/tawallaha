@@ -1,6 +1,7 @@
 /** The worker durable.test.ts bundles: the real object with fake mail, record and clock. Tests only. */
 import { bindingSource, type Binding } from './binding'
 import { partnerPortalObject, type ObjectState, type PortalDeps } from './durable-object'
+import { phoneStandIn } from './phone-standin.testing'
 import { bindingRegistry } from './registry'
 import { fakeMailer, fakeRegistry, ORIGIN } from './testing'
 
@@ -26,6 +27,7 @@ const Portal = partnerPortalObject((env: { WHATSAPP?: Binding }): PortalDeps => 
   mailer: slowMailer,
   requests: env?.WHATSAPP ? bindingSource(env.WHATSAPP, { timeoutMs: 2000 }) : registry,
   registry: env?.WHATSAPP ? bindingRegistry(env.WHATSAPP, { timeoutMs: 2000 }) : undefined,
+  phone: { proofs: phoneStandIn(), home: '/partners/portal/' },
   secret: settings.unconfigured ? '' : 'test-only-secret',
   origins: [ORIGIN],
   now,

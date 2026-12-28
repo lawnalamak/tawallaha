@@ -3,7 +3,9 @@ import { Pause, Play } from 'lucide-react'
 import type { Bucket, Dashboard } from '../../../../shared/contracts/partner'
 import { useApp, useData, useWorkspace } from '../app/context'
 import { href } from '../app/router'
-import { Badge, Button, Empty, Field, Loaded, PageHead, Sheet } from '../ui/core'
+import { IntakePanel } from './Intake'
+import { WelcomeAfterCode } from './PhoneCode'
+import { Badge, Button, Empty, Field, Loaded, Notice, PageHead, Sheet } from '../ui/core'
 
 const reasonKey = {
   new: 'reasonNew',
@@ -20,10 +22,11 @@ export function Home() {
   return (
     <div className="page">
       <PageHead title={t.home.title} />
-      <Receiving />
+      <WelcomeAfterCode />
+      <Receiving off={!data || data.intake !== undefined} />
       <Setup />
       <Loaded data={data} error={error} retry={retry}>
-        {(d) => <Overview d={d} />}
+        {(d) => (d.intake ? <IntakePanel state={d.intake} retry={retry} /> : <Overview d={d} />)}
       </Loaded>
     </div>
   )
@@ -125,12 +128,16 @@ function Overview({ d }: { d: Dashboard }) {
   )
 }
 
-function Receiving() {
+/** `off`: nothing can arrive for this account now, so nothing here says that it will. */
+function Receiving({ off }: { off: boolean }) {
   const { t } = useApp()
   const { ws, act, can, busy } = useWorkspace()
   const [pausing, setPausing] = useState(false)
   const [reason, setReason] = useState('')
   const { business } = ws
+  // The portal accepts its own invitations by email too. Switchboard intake is managed separately.
+  if (!business.contacts.whatsapp && (off || ws.directRequests))
+    return ws.directRequests && !off ? <Notice>{t.requests.direct}</Notice> : null
   if (!business.consentAt)
     return (
       <section className="panel next stack tight">

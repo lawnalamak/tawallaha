@@ -25,7 +25,11 @@ const test = base.extend<{ guard: void }>({
 test.use({ baseURL: SERVER })
 
 const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'الرئيسية' })
-const signedOut = (page: Page) => page.route('**/partner/v1/session', (r) => r.fulfill({ json: null }))
+/** Nobody is signed in, and the host says a code can be sent. */
+async function signedOut(page: Page) {
+  await page.route('**/partner/v1/session', (r) => r.fulfill({ json: null }))
+  await page.route('**/partner/v1/availability', (r) => r.fulfill({ json: { email: true } }))
+}
 const later = (ms: number) => new Date(Date.now() + ms).toISOString()
 const challenge = () => ({ challengeId: 'c1', expiresAt: later(600_000), resendAt: later(60_000) })
 

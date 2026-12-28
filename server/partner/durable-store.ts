@@ -77,6 +77,8 @@ function over(db: StorageOps): Tx {
     identity: (hash) => db.get(`identities:${hash}`),
     putIdentity: (hash, identity) => put(`identities:${hash}`, identity),
     deleteIdentity: (hash) => drop(`identities:${hash}`),
+    proof: (hash) => db.get(`proofs:${hash}`),
+    putProof: (hash, used) => put(`proofs:${hash}`, used),
     receipt: (key) => db.get(`receipts:${key}`),
     putReceipt: (key, receipt) => put(`receipts:${key}`, receipt),
     deleteReceipt: (key) => drop(`receipts:${key}`),

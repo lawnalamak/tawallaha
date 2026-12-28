@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   PartnerError,
+  leftBy,
+  keepSeen,
+  offerMoved,
   type PartnerRequest,
   type RequestCommand,
 } from '../../../../../shared/contracts/partner'
@@ -9,35 +12,24 @@ import { href, navigate } from '../../app/router'
 import { activeOffer, can, nextStep, offerTotal } from '../../domain/machine'
 import { commandPermission } from '../../domain/permissions'
 import { fill } from '../../i18n'
-import { Button, Empty, Loaded, Notice, PageHead } from '../../ui/core'
+import { Button, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList } from '../../ui/files'
 import { Rail, StateBadge } from '../../ui/status'
+import { NotAvailable } from '../NotAvailable'
 import { CommandSheet, type SheetKind } from './sheets'
-import { Unconfirmed, useOfferSend } from './useOfferSend'
+import { Unconfirmed, UnverifiedOffer, useOfferNow, useOfferSend } from './useOfferSend'
 
 export function RequestDetail({ id }: { id: string }) {
-  const { t } = useApp()
   const { data, error, retry } = useData((g) => g.get(id), [id])
-  if (error instanceof PartnerError && error.code === 'not_found')
-    return (
-      <Empty
-        action={
-          <a className="btn" href={href('requests')}>
-            {t.nav.requests}
-          </a>
-        }
-      >
-        {t.detail.notFound}
-      </Empty>
-    )
+  if (error instanceof PartnerError && error.code === 'not_found') return <NotAvailable />
   return (
     <Loaded data={data} error={error} retry={retry}>
-      {(request) => <Detail request={request} />}
+      {(request) => <Detail request={request} recheck={retry} />}
     </Loaded>
   )
 }
 
-function Detail({ request: r }: { request: PartnerRequest }) {
+function Detail({ request: r, recheck }: { request: PartnerRequest; recheck: () => Promise<void> }) {
   const { t, f, gateway } = useApp()
   const viewed = useRef(false)
   useEffect(() => {
@@ -47,7 +39,7 @@ function Detail({ request: r }: { request: PartnerRequest }) {
     gateway.command(r.id, { type: 'view' }, `view-${r.id}`).catch(() => (viewed.current = false))
   }, [r.id, r.state, gateway])
 
-  const offer = useOfferSend(r)
+  const offer = useOfferSend(r, recheck)
 
   return (
     <div className="page">
@@ -57,7 +49,7 @@ function Detail({ request: r }: { request: PartnerRequest }) {
       </PageHead>
       <Rail request={r} />
       <Unconfirmed offer={offer} />
-      <NextStep request={r} unconfirmed={offer.pending !== null} />
+      <NextStep request={r} offer={offer} />
       <div className="columns">
         <div className="stack">
           <section className="panel stack tight">
@@ -189,26 +181,46 @@ function Detail({ request: r }: { request: PartnerRequest }) {
 
 function NextStep({
   request: r,
-  unconfirmed,
+  offer,
 }: {
   request: PartnerRequest
-  /** An offer is still waiting for an answer: starting another could duplicate it. */
-  unconfirmed: boolean
+  offer: ReturnType<typeof useOfferSend>
 }) {
-  const { t } = useApp()
+  // An offer is still waiting for an answer: starting another could duplicate it.
+  const unconfirmed = offer.pending !== null
+  const { t, toast, gateway } = useApp()
   const { can: permitted } = useWorkspace()
-  const { gateway } = useApp()
   const { busy, write } = useWrite()
-  const [sheet, setSheet] = useState<SheetKind | null>(null)
+  // A withdrawal is of the offer the sheet showed, so the sheet keeps its mark.
+  const [sheet, setSheet] = useState<{ kind: SheetKind; seen: string } | null>(null)
+  const now = useOfferNow()
+  const withdrawing = sheet?.kind === 'withdraw_offer'
+  const moved = withdrawing && offerMoved(sheet.seen, r)
+  // TA-21: the sheet stays, saying why, until the count it was opened under can be checked.
+  const lost = withdrawing && offer.unverifiable(sheet.seen)
+  useEffect(() => {
+    setSheet((was) => (was ? { ...was, seen: keepSeen(was.seen, offer.mark) } : was))
+  }, [offer.mark])
+  useEffect(() => {
+    if (!moved || busy) return
+    setSheet(null)
+    toast(`${t.error.offer_changed} ${now(r.offers)}`, true)
+  }, [moved, busy])
   const step = nextStep(r.state)
   const allowed = (type: RequestCommand['type']) => can(r, type) && permitted(commandPermission(type))
   const send = async (command: RequestCommand) => {
+    const seen = command.type === 'withdraw_offer' ? sheet?.seen : undefined
+    if (lost && command.type === 'withdraw_offer') return
     const done = await write(
-      [r.id, command],
-      (key) => gateway.command(r.id, command, key),
+      [r.id, command, seen],
+      (key) => gateway.command(r.id, command, key, seen),
       t.action.done,
     )
-    if (done) setSheet(null)
+    if (!done) return
+    setSheet(null)
+    // A resent withdrawal may be answered after a newer offer: say what stands.
+    if (command.type === 'withdraw_offer' && !leftBy(done.offers, command))
+      toast(`${t.error.offer_changed} ${now(done.offers)}`, true)
   }
   const offerLink = (label: string, primary: boolean) => (
     <Button variant={primary ? 'primary' : undefined} onClick={() => navigate(`requests/${r.id}/offer`)}>
@@ -217,7 +229,7 @@ function NextStep({
   )
   const open = (kind: SheetKind, variant?: 'primary' | 'ghost') =>
     allowed(kind) && (
-      <Button key={kind} variant={variant} onClick={() => setSheet(kind)}>
+      <Button key={kind} variant={variant} onClick={() => setSheet({ kind, seen: offer.mark })}>
         {t.action[kind]}
       </Button>
     )
@@ -262,7 +274,16 @@ function NextStep({
         {open('decline', 'ghost')}
         {open('decline_appointment', 'ghost')}
       </div>
-      {sheet && <CommandSheet kind={sheet} busy={busy} onClose={() => setSheet(null)} onSubmit={send} />}
+      {sheet && (
+        <CommandSheet
+          kind={sheet.kind}
+          standing={now(r.offers)}
+          busy={busy}
+          held={lost ? <UnverifiedOffer request={r} onRecheck={offer.recheck} /> : null}
+          onClose={() => setSheet(null)}
+          onSubmit={send}
+        />
+      )}
     </section>
   )
 }

@@ -51,10 +51,14 @@ test('a registration sends the key, address, details and consent, and returns th
   ])
 })
 
+test('a refusal that would reserve an unproven address is not one the portal knows', async () => {
+  const { registry } = answering(409, { error: 'possible_duplicate' })
+  await assert.rejects(registry.register(input), (e) => !(e instanceof PartnerError))
+})
+
 test('known refusals keep their reason', async () => {
   for (const [error, code] of [
     ['already_registered', 'conflict'],
-    ['possible_duplicate', 'conflict'],
     ['invalid', 'invalid'],
     ['rate_limited', 'rate_limited'],
   ]) {

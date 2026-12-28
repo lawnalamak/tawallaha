@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PartnerError, partnerRequest, type PartnerRequest } from '../../shared/contracts/partner'
+import { changesOffer, PartnerError, partnerRequest, type PartnerRequest } from '../../shared/contracts/partner'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
 import { can } from '../../src/portals/partner/domain/machine'
 import { expire } from '../../src/portals/partner/domain/expiry'
@@ -108,6 +108,7 @@ export async function exchange(db: ObjectStorage, raw: unknown) {
           updatedAt: at,
           respondBy: new Date(group.until).toISOString(),
           offers: [],
+          offerRevision: 0,
           discountRequest: null,
           appointment: null,
           proofs: [],
@@ -176,7 +177,7 @@ export function portalSource(db: ObjectStorage): RequestSource {
       const t = await db.get<Ticket>(slot(businessId, id))
       return t && t.until > Date.now() ? t.view : null
     },
-    async apply({ businessId }, id, command, key) {
+    async apply({ businessId }, id, command, key, expectedRevision) {
       return db.transaction(async (tx) => {
         const ref = slot(businessId, id),
           ticket = await tx.get<Ticket>(ref),
@@ -184,6 +185,10 @@ export function portalSource(db: ObjectStorage): RequestSource {
         if (!ticket || ticket.until <= now) throw new PartnerError('not_found')
         const { view, keys } = ticket
         if (keys.includes(key)) return view
+        const updatesOffer = changesOffer(command.type)
+        const revision = view.offerRevision ?? 0
+        if (updatesOffer && expectedRevision !== undefined && revision !== expectedRevision)
+          throw new PartnerError('conflict', 'offer_changed')
         expire(view, now)
         if (!can(view, command.type) || keys.length >= 40) throw new PartnerError('conflict')
         if (command.type === 'view' && view.state !== 'new') return view
@@ -193,6 +198,7 @@ export function portalSource(db: ObjectStorage): RequestSource {
         )
           throw new PartnerError('invalid', 'validity')
         applyCommand(view, command, now)
+        if (updatesOffer) view.offerRevision = revision + 1
         view.updatedAt = new Date(now).toISOString()
         keys.push(key)
         await tx.put(ref, ticket)
