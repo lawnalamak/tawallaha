@@ -1,4 +1,4 @@
-import { remotePhone, phoneReady } from './remote-phone'
+import { remotePhone, phoneStatus } from './remote-phone'
 import { portalSource, exchange, cleanInvites } from './opportunities'
 import { partnerPortalObject } from './durable-object'
 import { bindingSource, type Binding } from './binding'
@@ -85,9 +85,10 @@ async function api(req: Request, env: Env, path: string) {
   )
   if (req.method === 'GET' && path === '/partner/v1/phone/availability' && !env.PARTNER_PHONE) {
     const service = phoneService(env)
-    const ready = service && await phoneReady(service)
+    const status = service ? await phoneStatus(service) : 'disabled'
+    const ready = status === 'ready'
     return Response.json(ready ? { enabled: true, code: true } : { enabled: false }, {
-      headers: { 'cache-control': 'no-store' },
+      headers: { 'cache-control': 'no-store', 'x-tawallaha-phone': status },
     })
   }
   if (req.method === 'GET' && path === '/partner/v1/availability') {

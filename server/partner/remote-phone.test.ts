@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { authentic, payload, phoneOrigin, phonePrefix } from '../../shared/phone-transport'
-import { phoneReady, remotePhone } from './remote-phone'
+import { phoneReady, phoneStatus, remotePhone } from './remote-phone'
 
 test('the remote phone connection only forwards signed phone operations to Tawallaha', async () => {
   const secret = 'c'.repeat(64)
@@ -31,4 +31,13 @@ test('the remote phone connection only forwards signed phone operations to Tawal
   assert.equal(seen.size, 2)
   assert.equal(await phoneReady(remotePhone(secret, async () => new Response(null, {status: 404}))!), false)
   assert.equal(await phoneReady(remotePhone(secret, async () => { throw Error('offline') })!), false)
+})
+
+test('readiness fails closed and never echoes a provider response or exception', async () => {
+  const probe = (send: typeof fetch) => phoneStatus(remotePhone('c'.repeat(64), send)!)
+  assert.equal(await probe(async () => new Response('private', {status: 403})), 'upstream')
+  assert.equal(await probe(async () => Response.json({ready: 'true'})), 'invalid')
+  assert.equal(await probe(async () => { throw Error('private') }), 'unreachable')
+  assert.equal(await probe(async () => { throw new DOMException('slow', 'TimeoutError') }), 'timeout')
+  assert.equal(await probe(async () => Response.json({ready: true})), 'ready')
 })

@@ -1,7 +1,7 @@
 import { payload, phoneOperation, phoneOrigin, phonePrefix, signature, validKey } from '../../shared/phone-transport'
 import type { Binding } from './binding'
 
-export function remotePhone(secret?: string, send: typeof fetch = fetch): Binding | undefined {
+export function remotePhone(secret?: string, send: typeof fetch = (input, init) => globalThis.fetch(input, init)): Binding | undefined {
   if (!validKey(secret)) return
   return {
     async fetch(url, init) {
@@ -29,13 +29,21 @@ export function remotePhone(secret?: string, send: typeof fetch = fetch): Bindin
   }
 }
 
-export async function phoneReady(binding: Binding) {
+// Keep diagnostics coarse and never include a response body, phone number or exception text.
+export async function phoneStatus(binding: Binding) {
   try {
     const result = await binding.fetch('https://wa.internal/v1/partner/phone/ready', {
-      method: 'POST', body: '{}', signal: AbortSignal.timeout(3000),
+      method: 'POST', body: '{}', signal: AbortSignal.timeout(4500),
     })
-    return result.status === 200 && (await result.json() as { ready?: unknown }).ready === true
-  } catch {
-    return false
+    if (result.status !== 200) return 'upstream' as const
+    const data = await result.json() as { ready?: unknown }
+    return data?.ready === true ? 'ready' as const : 'invalid' as const
+  } catch (err) {
+    return err instanceof Error && ['AbortError', 'TimeoutError'].includes(err.name)
+      ? 'timeout' as const : 'unreachable' as const
   }
+}
+
+export async function phoneReady(binding: Binding) {
+  return (await phoneStatus(binding)) === 'ready'
 }
