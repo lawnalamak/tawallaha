@@ -64,6 +64,7 @@ type Operation =
   | { check: string; digest: string; id?: string }
   | { drop: string; digest: string }
   | { peek: string }
+  | { reservePhoneNonce: string; until: number }
 /** Sends allowed: to one number, from one source, and in all, so that a script cannot run up cost. */
 const HOUR = 60 * minute
 const sends = (chat: string, source: string): [key: string, window: number, most: number][] => [
@@ -82,16 +83,23 @@ export async function accessBook(db: EntryPort, op?: Operation) {
     limits: Record<string, { until: number; count: number }>
     proofs?: Record<string, Proof>
     codes?: Record<string, Pending>
+    phoneNonces?: Record<string, number>
   }>('access')) ?? { entries: {}, limits: {} }
   const { entries, limits } = state
   const proofs = (state.proofs ??= {})
   const codes = (state.codes ??= {})
+  const nonces = (state.phoneNonces ??= {})
+  for (const [k, until] of Object.entries(nonces)) if (until <= now) delete nonces[k]
   for (const [k, c] of Object.entries(codes)) if (c.expires <= now) delete codes[k]
   for (const [k, p] of Object.entries(proofs)) if (p.expires <= now) delete proofs[k]
   for (const [k, e] of Object.entries(entries)) if (e.expires <= now) delete entries[k]
   for (const [k, l] of Object.entries(limits)) if (l.until <= now) delete limits[k]
   let result: unknown = null
-  if (op && 'create' in op) {
+  if (op && 'reservePhoneNonce' in op) {
+    if (nonces[op.reservePhoneNonce] || Object.keys(nonces).length >= 500 || op.until <= now)
+      return new Response(null, { status: 409 })
+    nonces[op.reservePhoneNonce] = op.until
+  } else if (op && 'create' in op) {
     const key = 'ip/' + op.ip
     const rate = limits[key] ?? { until: now + 10 * minute, count: 0 }
     if (rate.count >= 20 || Object.keys(entries).length >= 250 || Object.keys(limits).length >= 500)
@@ -175,6 +183,7 @@ export async function accessBook(db: EntryPort, op?: Operation) {
     result = c ? { id: c.id, phone: c.phone, form: c.form } : null
   }
   const times = [
+    ...Object.values(nonces),
     ...Object.values(codes).map((v) => v.expires),
     ...Object.values(entries).map((v) => v.expires),
     ...Object.values(limits).map((v) => v.until),

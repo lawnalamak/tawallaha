@@ -1,3 +1,5 @@
+import { phonePrefix } from '../../shared/phone-transport.js'
+import { portalPhone } from './portal-phone.js'
 import * as delivery from './delivery.js'
 import {
   appointmentStatus,
@@ -105,6 +107,7 @@ export interface Environment extends voice.VoiceConfig, PersonalLinkEnv {
   PARTNER_WHATSAPP_OUTREACH?: string
   PARTNER_REGISTRATION?: string
   /** 'on' sends partners a sign-in code; needs the approved Authentication template below. */
+  PARTNER_PHONE_SECRET?: string
   PARTNER_OTP?: string
   /** Offers the way back to the portal on the account pages; closed unless `on`. */
   PARTNER_PORTAL_RETURN?: string
@@ -174,6 +177,15 @@ async function boundedBody(body: ReadableStream<Uint8Array>, limit: number) {
 export default {
   async fetch(req: Request, env: Environment) {
     const url = new URL(req.url)
+    if (url.pathname.startsWith(phonePrefix)) {
+      if (!env.PARTNER_PHONE_SECRET || req.method !== 'POST' || !req.body || !req.headers.has('x-tw-auth'))
+        return response(404)
+      try {
+        return await portalPhone(req, env, await boundedBody(req.body, 4096))
+      } catch {
+        return response(503)
+      }
+    }
     if (/^\/partners\/?$/.test(url.pathname) && net.networkOn(env)) return market.partners(req.method)
     if (url.pathname === '/partners/access' && net.networkOn(env) && url.origin === env.TASKS_ORIGIN) {
       const origin = req.headers.get('origin') ?? ''

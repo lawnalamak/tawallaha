@@ -1,3 +1,4 @@
+import { payload, phoneOrigin, phonePrefix, signature } from '../shared/phone-transport'
 // TA-23: a sign-in code that Tawallaha itself sends in an approved Authentication template.
 // Closed unless both switches are set. Meta is simulated: nothing leaves the machine.
 import { test, type TestContext } from 'node:test'
@@ -936,4 +937,42 @@ test('TA-27 the account page lets its own buttons name their origin', async (t) 
   assert.equal(shown.headers.get('referrer-policy'), 'same-origin')
   const nameless = await post(w, activate, { origin: 'null' }, page)
   assert.equal(nameless.status, 400)
+})
+
+test('signed portal: rejects altered or replayed requests and verifies a phone without email', async t => {
+  const secret = 'b'.repeat(64)
+  const w = await open(t, { TASKS_ORIGIN: phoneOrigin, PARTNER_PHONE_SECRET: secret })
+  const action = 'code/send'
+  const body = JSON.stringify({ state: state('remote'), phone: A, source: 'test', consent: true })
+  async function signed(path: string, data: string, at = String(Date.now())) {
+    const nonce = crypto.randomUUID().replaceAll('-', '')
+    const mac = await signature(secret, payload(path, at, nonce, data))
+    return (route = path, raw = data, auth = mac) =>
+      w.mf.dispatchFetch(phoneOrigin + phonePrefix + route, {
+        method: 'POST',
+        headers: {
+          'x-tw-time': at, 'x-tw-nonce': nonce, 'x-tw-auth': auth, 'content-type': 'application/json',
+        },
+        body: raw,
+      })
+  }
+  assert.equal((await (await signed('ready', '{}'))()).status, 200)
+  const request = await signed(action, body)
+  assert.equal((await request(action, body, '')).status, 404)
+  assert.equal((await request('start')).status, 404)
+  assert.equal((await request(action, body + ' ')).status, 404)
+  assert.equal((await (await signed(action, body, String(Date.now() - 61000)))()).status, 404)
+  assert.equal(templates(w).length, 0)
+  const sent = await request()
+  assert.equal(sent.status, 200)
+  assert.equal((await request()).status, 404)
+  assert.equal(templates(w, A).length, 1)
+  const { challengeId } = (await sent.json()) as { challengeId: string }
+  const proof = await signed('code/verify', JSON.stringify({
+    state: state('remote'), challengeId, code: codeSentTo(w, A), register: business,
+  }))
+  const verified = await proof()
+  assert.equal(verified.status, 200)
+  assert.equal(((await verified.json()) as { phone: string }).phone, A)
+  assert.equal((await proof()).status, 404)
 })
