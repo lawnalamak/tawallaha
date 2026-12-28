@@ -976,3 +976,85 @@ test('signed portal: rejects altered or replayed requests and verifies a phone w
   assert.equal(((await verified.json()) as { phone: string }).phone, A)
   assert.equal((await proof()).status, 404)
 })
+
+
+test('OTP in a sentence or media caption is removed before storage even if confirmed while queued', async (t) => {
+  const w = await open(t)
+  let modelCalls = 0
+  w.answer(() => {
+    modelCalls++
+    return { status: 'completed', output: [] }
+  })
+  const { challengeId } = (await send(w, A, 'privacy')).body
+  const code = codeSentTo(w, A)
+  const arabic = code.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)])
+  const eastern = code.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)])
+  const items = [
+    { type: 'text', text: 'رمزي هو ' + code + '، وش أسوي؟' },
+    { type: 'text', text: 'رمز التحقق ' + arabic },
+    { type: 'image', text: 'الرمز ' + eastern.slice(0, 3) + ' ' + eastern.slice(3), mediaId: '87129' },
+  ]
+  // Hold the queue until after the browser spends the code. Never call Graph or the
+  // model for these fixtures: the harness intercepts both even on a regression.
+  const now = Date.now()
+  await w.put(A, {
+    pending: [], history: [], seen: [], expires: now + 3_600_000,
+    outgoing: { phase: 'ready', next: now + 600_000, text: 'hold', to: A },
+  })
+  for (const [i, item] of items.entries()) {
+    const r = await w.room(A).fetch('https://chat.internal/inbox', {
+      method: 'POST',
+      body: JSON.stringify({ ...item, from: A, id: 'otp.' + i, timestamp: Math.floor(now / 1000) }),
+    })
+    assert.equal(r.status, 202)
+  }
+  const queued = (await w.read(A)).pending
+  assert.equal(queued.length, items.length)
+  for (const pending of queued) {
+    assert.equal(pending.text, '')
+    assert.equal(pending.type, 'otp-warning')
+    assert.ok(!('mediaId' in pending))
+    assert.equal(pending.codeWarningLanguage, 'ar')
+  }
+  assert.equal((await verify(w, 'privacy', challengeId, code)).status, 200)
+  await w.edit(A, (thread) => { delete thread.outgoing })
+  await w.wake(A)
+  await w.settle(A)
+  assert.equal(modelCalls, 0)
+  assert.deepEqual((await w.read(A)).history, [])
+  assert.equal(w.texts(A).length, items.length)
+  for (const reply of w.texts(A)) assert.match(reply, /لا ترسل الرمز/)
+  for (const item of items) assert.ok(!w.logs.join('').includes(item.text))
+})
+
+test('ready refuses missing sending credentials and a closed audience without sending', async (t) => {
+  const secret = 'e'.repeat(64)
+  const variants: Record<string, string>[] = [
+    { OPENAI_API_KEY: ' ' },
+    { META_APP_SECRET: '' },
+    { WA_VERIFY_TOKEN: '' },
+    { WA_ACCESS_TOKEN: '' },
+    { GRAPH_VERSION: '' },
+    { WABA_ID: '' },
+    { PILOT_SENDERS: '' },
+    { AUDIENCE: 'public', PUBLIC_FROM: '2999-12-31T23:59:59Z' },
+  ]
+  for (const missing of variants) {
+    await t.test(Object.keys(missing).join(', '), async (probe) => {
+      const w = await open(probe, { TASKS_ORIGIN: phoneOrigin, PARTNER_PHONE_SECRET: secret, ...missing })
+      const at = String(Date.now())
+      const nonce = crypto.randomUUID().replaceAll('-', '')
+      const mac = await signature(secret, payload('ready', at, nonce, '{}'))
+      const r = await w.mf.dispatchFetch(phoneOrigin + phonePrefix + 'ready', {
+        method: 'POST',
+        headers: {
+          'x-tw-time': at, 'x-tw-nonce': nonce, 'x-tw-auth': mac, 'content-type': 'application/json',
+        },
+        body: '{}',
+      })
+      assert.equal(r.status, 404, Object.keys(missing).join(','))
+      assert.equal(await r.text(), '')
+      assert.equal(w.sent.length, 0)
+    })
+  }
+})

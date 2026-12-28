@@ -309,8 +309,14 @@ export default {
     }
   },
 }
+// While a code is pending, quarantine six digits even inside a sentence or caption.
+// Keep longer runs (for example, a phone number) available for normal requests.
+const containsCode = (text: string) =>
+  /(?:^|[^\d])\d(?:[\s-]*\d){5}(?!\d)/u.test(digits(text).replace(/\p{Cf}/gu, ''))
+
+type InboxItem = Incoming & { codeWarningLanguage?: string }
 interface Thread extends Tasks {
-  pending: Incoming[]
+  pending: InboxItem[]
   seen: { id: string; at: number }[]
   history: Turn[]
   busyUntil?: number
@@ -1364,7 +1370,18 @@ export class PilotChat {
       if (thread.seen.length >= 240) thread.seen.shift()
     }
     thread.seen.push({ id: item.id, at: now })
-    thread.pending.push(item)
+    // Redact before the first write. Never persist a caption, attachment ID or message
+    // with a pending OTP. Confirmation/expiry while queued cannot undo this decision.
+    if (containsCode(item.text) && (await this.flags())?.codeUntil) {
+      thread.pending.push({
+        from: item.from,
+        id: item.id,
+        timestamp: item.timestamp,
+        type: 'otp-warning',
+        text: '',
+        codeWarningLanguage: languageHint(item.text, thread.language),
+      })
+    } else thread.pending.push(item)
     if (thread.expires <= now) {
       stopTasks(thread)
       delete thread.outgoing
@@ -1683,13 +1700,15 @@ export class PilotChat {
     let quotePrepared = false
     let needs = next || reset ? [] : (thread.needs ?? [])
     let deferred = ''
-    let language = languageHint(text, thread.language)
+    let language = item.codeWarningLanguage ?? languageHint(text, thread.language)
     const intro =
       item.type === 'text' &&
       welcome(text, thread.language, { search: cfg.search, media: env.ENABLE_MEDIA === 'on' })
     if (allowed(env, item) && fresh(item)) {
       try {
-        if (item.type === 'text' && /^(حالة الرد|وصل الرد|reply status)[؟? ]*$/iu.test(text)) {
+        if (item.type === 'otp-warning') {
+          reply = copyFor(language).codeHere
+        } else if (item.type === 'text' && /^(حالة الرد|وصل الرد|reply status)[؟? ]*$/iu.test(text)) {
           reply = delivery.describe(
             thread.lastFailure,
             thread.deliveries?.filter((e) => e.reply).at(-1)?.status,
@@ -1698,12 +1717,8 @@ export class PilotChat {
         } else if (stale) {
           // A bare command says nothing about the language; words the customer added do
           reply = lateNotice('change', clear.test(text) ? commandLanguage(thread, text) : language)
-        } else if (
-          item.type === 'text' &&
-          /^\s*\d{6}\s*$/.test(digits(text)) &&
-          (await this.flags())?.codeUntil
-        ) {
-          // A code is for the sign-in page: it goes to no model and into no history.
+        } else if (containsCode(item.text) && (await this.flags())?.codeUntil) {
+          // Also protect items queued by a previous deployment before inbox redaction.
           reply = copyFor(language).codeHere
         } else if (item.type === 'text' && accounts.privateCommand.test(item.text)) {
           reply = tasks && network ? await this.openAccount(item, text) : 'الدخول غير متاح الآن.'
