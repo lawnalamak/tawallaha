@@ -133,6 +133,7 @@ function hidden(values: Record<string, string>) {
   form.method = 'post'
   form.action = VERIFY_URL
   for (const [name, value] of Object.entries(values)) {
+    if (name === 'email' && !value) continue
     const input = document.createElement('input')
     input.type = 'hidden'
     input.name = name
@@ -171,8 +172,8 @@ function Register({ email, onSignedIn }: FormProps) {
 
   function check(byCode: boolean): Errors {
     const found = profileErrors(t, values)
-    // With a code the number is the sign-in, and an address is only offered.
-    if ((!byCode || values.email.trim()) && !validEmail(values.email)) found.email = t.error.email
+    // WhatsApp proves the number. Validate an optional email only when one was entered.
+    if ((simulator || values.email.trim()) && !validEmail(values.email)) found.email = t.error.email
     if (!normalizePhone(values.phone)) found.phone = t.error.phone
     if (!agree) found.agree = t.error.required
     if (byCode && !permitted) found.permission = t.error.required
@@ -283,7 +284,7 @@ function Register({ email, onSignedIn }: FormProps) {
           maxLength={20}
         />
       </Field>
-      <Field label={t.common.email} error={errors.email} optional={portal.code}>
+      <Field label={t.common.email} error={errors.email} optional={!simulator}>
         <input
           className="ltr"
           type="email"
@@ -350,14 +351,15 @@ function Login({ email, onSignedIn }: FormProps) {
     const found: Errors = {}
     const phone = normalizePhone(values.phone)
     if (!phone) found.phone = t.error.phone
-    if (!ways?.open && !portal.open && !validEmail(values.email)) found.email = t.error.email
+    if (!ways?.open && (simulator || values.email.trim()) && !validEmail(values.email))
+      found.email = t.error.email
     if (ways?.code && !permitted) found.permission = t.error.required
     setErrors(found)
     if (Object.keys(found).length) return
     if (!simulator) {
       if (ways?.code) return byCode(phone!)
       if (ways?.open) return byPortal(phone!)
-      return hidden({ ...values, mode: 'login' })
+      return hidden({ ...values, email: values.email.trim().toLowerCase(), mode: 'login' })
     }
     const businessId = simulator.findByPhone(phone!)
     // An unknown number gets the same message as the verification step, not "no such account".
@@ -394,7 +396,7 @@ function Login({ email, onSignedIn }: FormProps) {
           />
         </Field>
         {!portal.open && (
-          <Field label={t.common.email} error={errors.email}>
+          <Field label={t.common.email} error={errors.email} optional={!simulator}>
             <input
               className="ltr"
               type="email"

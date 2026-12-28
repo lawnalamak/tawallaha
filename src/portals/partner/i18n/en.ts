@@ -108,7 +108,7 @@ export const en: Dictionary = {
     chatSignup: 'Register on WhatsApp without email',
     chatInstructions: 'Send the prepared message from your business WhatsApp number. Complete your profile using the link in the conversation.',
     chatScope: 'This joins the WhatsApp network. Use the sign-in tab for the partner dashboard. Direct verification codes are currently unavailable.',
-    legacySignup: 'Use the email and phone form',
+    legacySignup: 'Register by phone without an email address',
     method: 'Sign-in method',
     byPhone: 'WhatsApp number',
     byEmail: 'Email',
