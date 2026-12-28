@@ -14,7 +14,7 @@ const OTHER = 'req_biz_a_1'
 
 const test = base.extend<{ api: ApiServer; guard: void }>({
   api: async ({}, use) => {
-    const api = await apiServer({ phone: true })
+    const api = await apiServer({ phone: true, codes: true })
     await use(api)
     await api.close()
   },
@@ -66,19 +66,15 @@ test('by email: the visitor lands on the request it was heading for', async ({ p
   await onRequest(page, api, MINE)
 })
 
-test('by phone: the tab that WhatsApp opens lands on it too', async ({ page, context, api }) => {
+test('a WhatsApp code returns the same tab to the original request', async ({ page, api }) => {
   await open(page, api, `#/requests/${MINE}`)
   await page.getByLabel('رقم الجوال').fill(PHONE_A)
-  await press(page, 'تحقق عبر واتساب')
-  await expect(page.getByRole('link', { name: 'افتح واتساب' })).toBeVisible()
-  const proof = api.wa.prove(api.wa.started.at(-1)!.state, PHONE_A)
-
-  const fromWhatsApp = await context.newPage()
-  await fromWhatsApp.goto(`${api.url}/partner/v1/phone/return?proof=${proof}`)
-  await onRequest(fromWhatsApp, api, MINE)
-  // The tab that started goes there as well once it sees the session.
-  await wake(page)
+  await press(page, 'أرسل الرمز على واتساب')
+  await expect(page.getByLabel('رمز التحقق')).toBeVisible()
+  await page.getByLabel('رمز التحقق').fill(api.wa.sent.at(-1)!.code)
+  await press(page, 'تأكيد الرمز')
   await onRequest(page, api, MINE)
+  expect(api.wa.started).toHaveLength(0)
 })
 
 test('another account’s request shows nothing of it, and switching accounts reaches it', async ({

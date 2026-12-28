@@ -105,10 +105,6 @@ export const en: Dictionary = {
     words_service: 'Service: four words at most.',
   },
   auth: {
-    chatSignup: 'Register on WhatsApp without email',
-    chatInstructions: 'Send the prepared message from your business WhatsApp number. Complete your profile using the link in the conversation.',
-    chatScope: 'This joins the WhatsApp network. Use the sign-in tab for the partner dashboard. Direct verification codes are currently unavailable.',
-    legacySignup: 'Register by phone without an email address',
     method: 'Sign-in method',
     byPhone: 'WhatsApp number',
     byEmail: 'Email',
@@ -146,10 +142,6 @@ export const en: Dictionary = {
     loginTitle: 'Sign in with your business WhatsApp',
     loginBody: 'We verify your number on WhatsApp. No password.',
     loginButton: 'Verify on WhatsApp',
-    waTitle: 'Finish on WhatsApp',
-    waBody:
-      'Send the ready message from your business number as it is, and a sign-in link comes back. Open it in this same browser within 5 minutes.',
-    waOpen: 'Open WhatsApp',
     phoneReturn: {
       other_browser: 'Open the link in the browser you started from, or start again here.',
       proof_expired: 'The link has expired or was already used. Ask to sign in again.',
@@ -179,15 +171,14 @@ export const en: Dictionary = {
     recoveryMail: 'Email support',
     verifyTitle: 'Confirm your business WhatsApp',
     verifyBody:
-      'Live, you send a ready message from your number and receive a private sign-in link. The preview skips that step.',
+      'The live service sends a code to your WhatsApp number. The preview skips that step.',
     verifyButton: 'Complete verification (simulated)',
-    liveNotice: 'You will continue on the current Tawallaha verification page.',
     registerCodeBody:
       'One minute. We send a code on WhatsApp, you type it here, then finish the profile.',
     loginCodeBody: 'We send a code to your WhatsApp number and you type it here. No password.',
     codePermission: 'I agree that Tawallaha sends the verification code to this number on WhatsApp.',
     sendWhatsApp: 'Send the code on WhatsApp',
-    byMessage: 'Or send a message from your number yourself',
+    codeRequestConsent: 'By pressing the button, you agree to receive one sign-in code from Tawallaha on WhatsApp.',
     codeSentWhatsApp: 'We sent a code on WhatsApp to',
     changeNumber: 'Change number',
     welcomeTitle: 'Welcome, {name}',

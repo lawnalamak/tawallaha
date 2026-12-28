@@ -179,14 +179,15 @@ test('signing in takes the number and a code; a number with its account is not r
 }) => {
   api.wa.accounts.set(PHONE, account)
   await page.goto(`${api.url}/#/login`)
-  await expect(permission(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: sendButton })).toBeVisible()
   await expect(page.getByLabel('البريد الإلكتروني', { exact: true })).toHaveCount(0)
-  // The message the partner sends itself is still offered.
-  await expect(page.getByRole('button', { name: /أرسل أنت رسالة من رقمك/ })).toBeVisible()
-  await page.getByLabel('رقم الجوال').fill('0500000021')
-  await permission(page).check()
+  await expect(page.getByRole('button', { name: /أرسل أنت رسالة من رقمك/ })).toHaveCount(0)
+  await page.getByLabel('رقم الجوال').fill('٠٥٠٠٠٠٠٠٢١')
+  expect(api.wa.sent).toHaveLength(0)
   await press(page, sendButton)
   await expect(codeTitle(page)).toBeVisible()
+  expect(api.wa.sent).toHaveLength(1)
+  expect(api.wa.started).toHaveLength(0)
   await typeCode(page, code(api))
   await expect(home(page)).toBeVisible()
   await expect(welcome(page)).toContainText(account.name)
@@ -203,15 +204,13 @@ test('registering a number that has an account says so and changes nothing', asy
 
 test('a number with no account is sent to registration', async ({ page, api }) => {
   await page.goto(`${api.url}/#/login`)
-  await expect(permission(page)).toBeVisible()
   await page.getByLabel('رقم الجوال').fill('0500000021')
-  await permission(page).check()
   await press(page, sendButton)
   await expect(codeTitle(page)).toBeVisible()
   await typeCode(page, code(api))
   await expect(page.getByText('لا يوجد حساب شريك محفوظ لهذا الرقم')).toBeVisible()
   await press(page, 'غيّر الرقم')
-  await expect(permission(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: sendButton })).toBeVisible()
 })
 
 const stored = (page: Page, key: string) =>
@@ -277,9 +276,7 @@ async function otherTab(first: Page, api: ApiServer) {
   api.wa.accounts.set(OTHER, account)
   const page = await first.context().newPage()
   await page.goto(`${api.url}/#/login`)
-  await expect(permission(page)).toBeVisible()
   await page.getByLabel('رقم الجوال').fill(`0${OTHER.slice(3)}`)
-  await permission(page).check()
   await press(page, sendButton)
   await expect(codeTitle(page)).toBeVisible()
   const sent = api.wa.sent.filter((m) => m.to === OTHER).at(-1)!.code
@@ -363,7 +360,7 @@ test('two tabs confirming together never greet one account with the other’s na
     [second.page, account.name, 'ورشة الرمز'],
   ] as const) {
     // Home, or back at the form if the other tab replaced the session before it was read.
-    await expect(home(tab).or(permission(tab))).toBeVisible()
+    await expect(home(tab).or(tab.getByRole('button', { name: sendButton }))).toBeVisible()
     await expect(codeTitle(tab)).toHaveCount(0)
     for (const text of await welcome(tab).allInnerTexts()) {
       expect(text).toContain(own)

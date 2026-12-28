@@ -88,11 +88,10 @@ test('the WhatsApp sign-in link, opened in a new tab, lands on the same request'
 }) => {
   const id = await server.target(DEMO_INVITE)
   await page.goto(invite(server))
-  await page.getByLabel('رقم الجوال').fill('0500000001')
-  await page.getByLabel('البريد الإلكتروني').fill('owner@demo.example')
-  await press(page, 'تحقق عبر واتساب')
-  await expect(page.getByText('أرسلنا رابط الدخول')).toBeVisible()
+  await expect(page.getByLabel('رقم الجوال')).toBeVisible()
   const tab = await context.newPage()
+  await tab.goto(invite(server))
+  await expect(tab.getByLabel('رقم الجوال')).toBeVisible()
   await tab.goto(server.whatsappLink('biz_a'))
   await expect(tab).toHaveURL(`${server.url}/#/requests/${id}`)
   await expect(tab.locator('#next-step')).toBeVisible()
@@ -268,7 +267,10 @@ const slowScreenSwitch = (page: Page) =>
 
 test('the email typed before changing the sign-in method is kept', async ({ page, server }) => {
   await page.goto(`${server.url}/#/login`)
+  await emailPath(page).click()
   await emailBox(page).fill('owner@demo.example')
+  await page.getByRole('link', {name:'رقم واتساب', exact:true}).click()
+  await expect(page.getByLabel('رقم الجوال')).toBeVisible()
   await emailPath(page).click()
   await expect(page.getByRole('heading', { name: 'ادخل ببريدك' })).toBeVisible()
   await expect(emailBox(page)).toHaveValue('owner@demo.example')
@@ -306,7 +308,7 @@ test('after a timeout, another account does not see the request', async ({ page,
 test('nothing typed at sign-in is left for the next person', async ({ page, server }) => {
   await onRequest(page, server)
   await page.getByRole('button', { name: 'تسجيل الخروج' }).filter({ visible: true }).click()
-  await expect(emailBox(page)).toHaveValue('')
+  await expect(page.getByLabel('رقم الجوال')).toHaveValue('')
   await emailPath(page).click()
   await expect(page.getByRole('heading', { name: 'ادخل ببريدك' })).toBeVisible()
   await expect(emailBox(page)).toHaveValue('')

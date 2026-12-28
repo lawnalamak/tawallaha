@@ -44,15 +44,13 @@ const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'الر
 const emailBox = (page: Page) => page.getByLabel('البريد الإلكتروني', { exact: false })
 const path = (proof: string) => `/partner/v1/phone/return?proof=${proof}`
 
-/** Asks for the sign-in; returns the path of the link the number's owner would be sent. */
+/** Outstanding links issued before OTP-only sign-in still work in the original browser. */
 async function ask(page: Page, api: ApiServer) {
   await page.goto(`${api.url}/#/login`)
-  await expect(emailBox(page)).toHaveCount(0)
-  await page.getByLabel('رقم الجوال').fill('0500000007')
-  await press(page, 'تحقق عبر واتساب')
-  await expect(page.getByRole('heading', { name: 'أكمل من واتساب' })).toBeVisible()
-  const link = await page.getByRole('link', { name: 'افتح واتساب' }).getAttribute('href')
-  expect(link).toMatch(/^https:\/\/wa\.me\//)
+  const started = await page.request.post(api.url + '/partner/v1/phone/start', {
+    headers: {origin:api.url}, data:{phone:PHONE},
+  })
+  expect(started.status()).toBe(200)
   return path(api.wa.prove(api.wa.started.at(-1)!.state, PHONE))
 }
 
@@ -102,14 +100,14 @@ test('a number with no partner behind it is sent to register', async ({ page, ap
   await expect(page.getByRole('link', { name: 'تسجيل شريك جديد' })).toBeVisible()
 })
 
-test('when WhatsApp cannot be asked, the screen says so and offers no link', async ({ page, api }) => {
-  api.wa.down = true
-  await page.goto(`${api.url}/#/login`)
+test('the login form stays on the portal when codes are unavailable', async ({ page, api }) => {
+  await page.goto(api.url + '/?entry=join')
   await expect(emailBox(page)).toHaveCount(0)
   await page.getByLabel('رقم الجوال').fill('0500000007')
-  await press(page, 'تحقق عبر واتساب')
-  await expect(page.getByText('الخدمة غير متوفرة حاليًا')).toBeVisible()
+  await press(page, 'أرسل الرمز على واتساب')
+  await expect(page.getByRole('button',{name:'أرسل الرمز على واتساب'})).toBeEnabled()
   await expect(page.getByRole('link', { name: 'افتح واتساب' })).toHaveCount(0)
+  expect(api.wa.started).toHaveLength(0)
 })
 
 const closed = base.extend<{ api: ApiServer }>({
@@ -120,9 +118,9 @@ const closed = base.extend<{ api: ApiServer }>({
   },
 })
 
-closed('with sign-in by phone off, the phone tab is as it was', async ({ page, api }) => {
+closed('the phone tab asks for the phone number alone', async ({ page, api }) => {
   await page.goto(`${api.url}/#/login`)
-  await expect(emailBox(page)).toBeVisible()
+  await expect(emailBox(page)).toHaveCount(0)
   await expect(page.getByLabel('رقم الجوال')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'أكمل من واتساب' })).toHaveCount(0)
 })

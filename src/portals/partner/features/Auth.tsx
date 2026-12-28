@@ -6,17 +6,16 @@ import {
   type Signup,
 } from '../../../../shared/contracts/partner'
 import { PHONE_RETURNS } from '../../../../shared/contracts/partner/phone'
-import { PRIVACY_URL, SUPPORT_EMAIL, VERIFY_URL } from '../app/config'
+import { PRIVACY_URL, SUPPORT_EMAIL } from '../app/config'
 import { SIMULATOR } from '../app/mode'
 import { errorText, useApp } from '../app/context'
-import { leaveForWhatsApp, peekDestination, safeDestination } from '../app/destination'
+import { peekDestination, safeDestination } from '../app/destination'
 import { href, useRoute } from '../app/router'
 import { Button, Field, Notice } from '../ui/core'
 import mascot from '../assets/friend.webp'
 import { Brand, LanguageButton } from './Brand'
 import { EmailSignIn } from './EmailSignIn'
 import { PermissionBox, PhoneCodeStep, sendCode, type CodePending } from './PhoneCode'
-import { PhoneSteps, startPhone, usePhoneSignIn } from './PhoneSignIn'
 import { useStored } from './EmailCode'
 import { ConsentBox, emptyProfile, PartnerFields, profileErrors, type Errors } from './PartnerFields'
 
@@ -53,8 +52,7 @@ export function Auth({
   const tab = register ? 'register' : 'login'
   const method = byEmail ? '/email' : ''
   const heading = safeDestination(location.hash) ?? peekDestination()
-  // Each sign-in method has its own email box. What was typed follows the person between them,
-  // including keys that land before the screen has switched. Gone once someone is signed in.
+  // Preserve an optional email when switching between registration and email sign-in.
   const email = useRef('')
   return (
     <div className="auth">
@@ -126,43 +124,15 @@ export function Auth({
   )
 }
 
-/** Live: a native post to the existing verification page, which returns the WhatsApp step. */
-function hidden(values: Record<string, string>) {
-  leaveForWhatsApp()
-  const form = document.createElement('form')
-  form.method = 'post'
-  form.action = VERIFY_URL
-  for (const [name, value] of Object.entries(values)) {
-    if (name === 'email' && !value) continue
-    const input = document.createElement('input')
-    input.type = 'hidden'
-    input.name = name
-    input.value = value
-    form.append(input)
-  }
-  // The verification page accepts a post only from a site it can name. A host that sends
-  // `Referrer-Policy: no-referrer` would make the browser say `Origin: null`, so this one
-  // page change names the site, and nothing beyond it.
-  const referrer = document.createElement('meta')
-  referrer.name = 'referrer'
-  referrer.content = 'strict-origin'
-  document.head.append(referrer)
-  document.body.append(form)
-  form.submit()
-}
-
 type FormProps = { email: RefObject<string>; onSignedIn: () => Promise<Session | null> }
 
 function Register({ email, onSignedIn }: FormProps) {
-  const app = useApp()
-  const { t, simulator } = app
+  const { t, simulator } = useApp()
   const [values, setValues] = useState({ ...emptyProfile, email: email.current, phone: '' })
   const [agree, setAgree] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [verify, setVerify] = useState<Signup | null>(null)
   const [busy, setBusy] = useState(false)
-  const portal = usePhoneSignIn(!simulator)
-  const [showLegacy, setShowLegacy] = useState(false)
   const [permitted, setPermitted] = useState(false)
   const [pending, setPending] = useStored<CodePending>('code.register')
   const set = (key: 'email' | 'phone') => (e: { target: { value: string } }) => {
@@ -196,19 +166,14 @@ function Register({ email, onSignedIn }: FormProps) {
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (busy) return
-    // The check may still be on its way: wait for it rather than guess.
-    const withCode = !simulator && (await portal.check.current).code
-    const found = check(withCode)
+    const found = check(!simulator)
     setErrors(found)
     if (Object.keys(found).length) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
-    if (withCode) return byCode(normalizePhone(values.phone)!)
-    const data: Signup = { ...values, email: values.email.trim().toLowerCase() }
-    if (simulator) return setVerify(data)
-    const { type: _type, ...legacy } = data
-    hidden({ ...legacy, mode: 'join', save: 'yes' })
+    if (!simulator) return byCode(normalizePhone(values.phone)!)
+    setVerify({ ...values, email: values.email.trim().toLowerCase() })
   }
 
   async function finish(data: Signup) {
@@ -249,36 +214,21 @@ function Register({ email, onSignedIn }: FormProps) {
       </section>
     )
 
-  // The existing WhatsApp network accepts this exact command from the business number.
-  // It creates no portal session. Do not append contact information or a verification token.
-  if (!simulator && !portal.code && !showLegacy) {
-    return (
-      <section className="panel stack">
-        <h2>{t.auth.registerTitle}</h2>
-        <p>{t.auth.chatInstructions}</p>
-        <a className="btn primary wide" href={'https://wa.me/966530999475?text=' + encodeURIComponent('سجلني كمزود')}
-           target="_blank" rel="noopener noreferrer">
-          {t.auth.chatSignup}
-        </a>
-        <p className="muted small">{t.auth.chatScope}</p>
-        <Button variant="ghost" onClick={() => setShowLegacy(true)}>{t.auth.legacySignup}</Button>
-      </section>
-    )
-  }
-
   return (
     <form className="panel form" onSubmit={submit} noValidate>
       <div>
         <h2>{t.auth.registerTitle}</h2>
-        <p className="muted small">{portal.code ? t.auth.registerCodeBody : t.auth.registerBody}</p>
+        <p className="muted small">{!simulator ? t.auth.registerCodeBody : t.auth.registerBody}</p>
       </div>
       {errors.form && <Notice tone="bad">{errors.form}</Notice>}
       <PartnerFields values={values} errors={errors} onChange={setValues} />
       <Field label={t.common.phone} hint={t.auth.phoneHint} error={errors.phone}>
         <input
           className="ltr"
+          disabled={busy}
           value={values.phone}
           onChange={set('phone')}
+          type="tel"
           inputMode="tel"
           autoComplete="tel"
           maxLength={20}
@@ -295,13 +245,12 @@ function Register({ email, onSignedIn }: FormProps) {
         />
       </Field>
       <ConsentBox checked={agree} error={errors.agree} onChange={setAgree} />
-      {portal.code && (
+      {!simulator && (
         <PermissionBox checked={permitted} error={errors.permission} onChange={setPermitted} />
       )}
       <Button type="submit" variant="primary" busy={busy} wide>
-        {portal.code ? t.auth.sendWhatsApp : t.auth.registerButton}
+        {!simulator ? t.auth.sendWhatsApp : t.auth.registerButton}
       </Button>
-      {!simulator && !portal.code && <p className="muted small">{t.auth.liveNotice}</p>}
     </form>
   )
 }
@@ -310,23 +259,8 @@ function Login({ email, onSignedIn }: FormProps) {
   const { t, simulator } = useApp()
   const [values, setValues] = useState({ phone: '', email: email.current })
   const [errors, setErrors] = useState<Errors>({})
-  const portal = usePhoneSignIn(!simulator)
-  const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
-  const [permitted, setPermitted] = useState(false)
   const [pending, setPending] = useStored<CodePending>('code.login')
-
-  /** The portal's own sign-in: the number alone, proven on WhatsApp. */
-  async function byPortal(phone: string) {
-    setBusy(true)
-    const started = await startPhone(phone)
-    setBusy(false)
-    if ('link' in started) {
-      leaveForWhatsApp()
-      return setLink(started.link)
-    }
-    setErrors(started.error === 'phone' ? { phone: t.error.phone } : { form: t.error[started.error] })
-  }
 
   async function byCode(phone: string) {
     setBusy(true)
@@ -336,31 +270,16 @@ function Login({ email, onSignedIn }: FormProps) {
     setPending(sent.pending)
   }
 
-  /** The earlier way stays offered beside the code: the partner sends the message itself. */
-  function byMessage() {
-    const phone = normalizePhone(values.phone)
-    setErrors(phone ? {} : { phone: t.error.phone })
-    if (phone) void byPortal(phone)
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (busy) return
-    // The check may still be on its way: wait for it rather than guess.
-    const ways = simulator ? null : await portal.check.current
     const found: Errors = {}
     const phone = normalizePhone(values.phone)
     if (!phone) found.phone = t.error.phone
-    if (!ways?.open && (simulator || values.email.trim()) && !validEmail(values.email))
-      found.email = t.error.email
-    if (ways?.code && !permitted) found.permission = t.error.required
+    if (simulator && !validEmail(values.email)) found.email = t.error.email
     setErrors(found)
     if (Object.keys(found).length) return
-    if (!simulator) {
-      if (ways?.code) return byCode(phone!)
-      if (ways?.open) return byPortal(phone!)
-      return hidden({ ...values, email: values.email.trim().toLowerCase(), mode: 'login' })
-    }
+    if (!simulator) return byCode(phone!)
     const businessId = simulator.findByPhone(phone!)
     // An unknown number gets the same message as the verification step, not "no such account".
     if (!businessId) return setErrors({ form: t.auth.verifyBody })
@@ -376,27 +295,28 @@ function Login({ email, onSignedIn }: FormProps) {
         onSignedIn={onSignedIn}
       />
     )
-  if (link) return <PhoneSteps link={link} onBack={() => setLink('')} />
   return (
     <>
       <form className="panel form" onSubmit={submit} noValidate>
         <div>
           <h2>{t.auth.loginTitle}</h2>
-          <p className="muted small">{portal.code ? t.auth.loginCodeBody : t.auth.loginBody}</p>
+          <p className="muted small">{!simulator ? t.auth.loginCodeBody : t.auth.loginBody}</p>
         </div>
         {errors.form && <Notice>{errors.form}</Notice>}
         <Field label={t.common.phone} error={errors.phone}>
           <input
             className="ltr"
+            disabled={busy}
             value={values.phone}
             onChange={(e) => setValues({ ...values, phone: e.target.value })}
+            type="tel"
             inputMode="tel"
             autoComplete="tel"
             maxLength={20}
           />
         </Field>
-        {!portal.open && (
-          <Field label={t.common.email} error={errors.email} optional={!simulator}>
+        {simulator && (
+          <Field label={t.common.email} error={errors.email}>
             <input
               className="ltr"
               type="email"
@@ -410,17 +330,10 @@ function Login({ email, onSignedIn }: FormProps) {
             />
           </Field>
         )}
-        {portal.code && (
-          <PermissionBox checked={permitted} error={errors.permission} onChange={setPermitted} />
-        )}
+        {!simulator && <p className="muted small">{t.auth.codeRequestConsent}</p>}
         <Button type="submit" variant="primary" busy={busy} wide>
-          {portal.code ? t.auth.sendWhatsApp : t.auth.loginButton}
+          {!simulator ? t.auth.sendWhatsApp : t.auth.loginButton}
         </Button>
-        {portal.code && (
-          <Button variant="ghost" onClick={byMessage}>
-            {t.auth.byMessage}
-          </Button>
-        )}
       </form>
       <details className="panel">
         <summary>{t.auth.recovery}</summary>

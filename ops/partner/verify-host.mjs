@@ -17,7 +17,7 @@ try {
   for (const path of ['/partners', '/partners/', '/partners?next=https://untrusted.invalid']) {
     const start = await get(path)
     assert.equal(start.status,302)
-    assert.equal(start.headers.get('location'),origin+'/partners/portal/?entry=join')
+    assert.equal(start.headers.get('location'),origin+'/partners/portal/')
     assert.equal(start.headers.get('cache-control'),'no-store')
   }
   assert.equal((await mf.dispatchFetch(origin+'/partners',{method:'POST'})).status,404)

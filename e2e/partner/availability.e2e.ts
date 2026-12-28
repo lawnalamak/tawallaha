@@ -5,7 +5,7 @@
  */
 import { expect, type Page, type Route } from '@playwright/test'
 import { DEMO_INVITE } from '../../src/portals/partner/data/simulator/gateway'
-import { noSideScroll, press, sendOffer, useEmail } from './helpers'
+import { press, useEmail } from './helpers'
 import { test } from './server-test'
 
 const AVAILABILITY = '**/partner/v1/availability'
@@ -63,88 +63,27 @@ test('a check that never answers gives up and offers WhatsApp', async ({ page, s
   await expect(byPhoneLink(page)).toBeVisible()
 })
 
-test('email unavailable: the invitation is finished through WhatsApp', async ({
-  page,
-  context,
-  server,
-}) => {
-  server.mail.ready = false
-  const posts = await entryPage(page)
-  const id = await server.target(DEMO_INVITE)
-  await page.goto(`${server.url}/#/invite/${DEMO_INVITE}`)
-  await byEmailLink(page).click()
-  await expect(unavailable(page)).toBeVisible()
-
-  await byPhoneLink(page).click()
-  await page.getByLabel('رقم الجوال').fill('0500000001')
-  await page.getByLabel(/البريد الإلكتروني.*اختياري/).fill('owner@demo.example')
-  await press(page, 'تحقق عبر واتساب')
-  await expect(page.getByText('أرسلنا رابط الدخول')).toBeVisible()
-  // The verification page refuses a post that does not say which site it came from.
-  expect(posts).toEqual([
-    {
-      origin: server.url,
-      form: { phone: '0500000001', email: 'owner@demo.example', mode: 'login' },
-    },
-  ])
-
-  const tab = await context.newPage()
-  await tab.goto(server.whatsappLink('biz_a'))
-  await expect(tab).toHaveURL(`${server.url}/#/requests/${id}`)
-  await sendOffer(tab, '200')
-  await expect(tab.locator('#next-step')).toContainText('بانتظار اختيار العميل')
-  expect((await server.request('biz_a', id)).offers).toHaveLength(1)
-  expect(server.codes).toEqual([])
-  await noSideScroll(tab)
-})
-
-test('email unavailable: a new partner registers through WhatsApp', async ({ page, server }) => {
-  server.mail.ready = false
-  const posts = await entryPage(page)
-  await page.goto(`${server.url}/#/register/email`)
-  await expect(panel(page, 'تسجيل شريك جديد')).toBeVisible()
-  await byPhoneLink(page).click()
-  await expect(panel(page, 'سجّل نشاطك')).toBeVisible()
-  await press(page, 'التسجيل برقم الجوال دون بريد إلكتروني')
-  await page.getByLabel('اسم النشاط').fill('ورشة الواتساب')
-  await page.getByLabel('المدينة').fill('الرياض')
-  await page.getByLabel('الخدمة أو المنتج الأساسي').fill('نجارة')
-  await page.getByLabel('رقم الجوال').fill('0500000009')
-  await expect(page.getByLabel(/البريد الإلكتروني.*اختياري/)).toBeVisible()
-  await page.getByRole('checkbox').check()
-  await press(page, 'أنشئ الحساب وتحقق')
-  await expect(page.getByText('أرسلنا رابط الدخول')).toBeVisible()
-  expect(posts).toEqual([
-    {
-      origin: server.url,
-      form: {
-        name: 'ورشة الواتساب',
-        city: 'الرياض',
-        service: 'نجارة',
-        phone: '0500000009',
-        mode: 'join',
-        save: 'yes',
-      },
-    },
-  ])
-})
-
-test('fallback login accepts a phone alone but validates a supplied email', async ({ page, server }) => {
-  const posts = await entryPage(page)
-  await page.route('**/partner/v1/phone/availability', (r) => r.fulfill({ json: { enabled: false } }))
-  await page.goto(`${server.url}/#/login`)
-  await page.getByLabel('رقم الجوال').fill('0500000009')
-  const email = page.getByLabel(/البريد الإلكتروني.*اختياري/)
-  await email.fill('not-an-address')
-  await press(page, 'تحقق عبر واتساب')
-  await expect(email).toHaveAttribute('aria-invalid', 'true')
-  expect(posts).toEqual([])
-  await email.fill('')
-  await press(page, 'تحقق عبر واتساب')
-  await expect(page.getByText('أرسلنا رابط الدخول')).toBeVisible()
-  expect(posts).toEqual([{ origin: server.url, form: { phone: '0500000009', mode: 'login' } }])
-  expect(server.codes).toEqual([])
-})
+for (const tab of ['login', 'register']) {
+  test('no switch to an outbound message when phone verification fails on ' + tab, async ({page, server}) => {
+    const posts = await entryPage(page)
+    await page.route('**/partner/v1/phone/code', route =>
+      route.fulfill({status:503, json:{error:'code_disabled'}}))
+    await page.goto(server.url + '/#/' + tab)
+    if (tab === 'register') {
+      await page.getByLabel('اسم النشاط').fill('ورشة الواتساب')
+      await page.getByLabel('المدينة').fill('الرياض')
+      await page.getByLabel('الخدمة أو المنتج الأساسي').fill('نجارة')
+      await page.getByLabel(/أوافق على حفظ بيانات/).check()
+      await page.getByLabel(/أوافق أن ترسل/).check()
+    }
+    await page.getByLabel('رقم الجوال').fill('٠٥٠٠٠٠٠٠٠٩')
+    await press(page, 'أرسل الرمز على واتساب')
+    await expect(page.getByText('إرسال الرمز على واتساب غير مفعّل حاليًا')).toBeVisible()
+    await expect(page.getByRole('link', {name:'افتح واتساب'})).toHaveCount(0)
+    expect(posts).toEqual([])
+    expect(server.codes).toEqual([])
+  })
+}
 
 test('email login still requires an address and sends a code only after validation', async ({
   page,

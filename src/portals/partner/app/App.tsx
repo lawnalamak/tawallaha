@@ -102,8 +102,7 @@ export function App() {
     )
   if (!session) {
     const [page] = route.path
-    const signup = page === 'register' || page === 'join' ||
-      (!page && new URLSearchParams(location.search).get('entry') === 'join')
+    const signup = page === 'register' || page === 'join'
     return <Auth register={signup} onSignedIn={refresh} />
   }
   const bound = identity(session)!

@@ -166,7 +166,7 @@ export default {
     if (path === '/partners' || path === '/partners/') {
       return new Response(null, {
         status: 302,
-        headers: { location: origin + root + '/?entry=join', 'cache-control': 'no-store' },
+        headers: { location: origin + root + '/', 'cache-control': 'no-store' },
       })
     }
     if (path === root) return Response.redirect(origin + root + '/', 308)
