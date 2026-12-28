@@ -80,6 +80,11 @@ export function Welcome({ direct = false, whatsapp = false }: { direct?: boolean
 }
 
 export function LinkPhone() {
+  const { data } = useStore()
+  return <PhoneForm key={data?.account?.id ?? 'guest'} />
+}
+
+function PhoneForm() {
   const { t, toast } = usePrefs()
   const { gateway, data, reload } = useStore()
   const [phone, setPhone] = useState('')
@@ -101,7 +106,10 @@ export function LinkPhone() {
       setLink(await gateway.startLink(number, account?.id))
       setExpired(false)
     } catch (error) {
-      if (error instanceof GatewayError && error.message === 'unavailable') setUnavailable(true)
+      if (error instanceof GatewayError && (error.kind === 'identity' || error.kind === 'auth')) {
+        await reload()
+        toast(error.kind === 'identity' ? 'accountChanged' : 'sessionEnded')
+      } else if (error instanceof GatewayError && error.message === 'unavailable') setUnavailable(true)
       else toast('errNetwork')
     } finally {
       setBusy(false)
@@ -111,7 +119,10 @@ export function LinkPhone() {
   useEffect(() => {
     if (!link || expired) return
     let alive = true
+    let checking = false
     const timer = window.setInterval(async () => {
+      if (!alive || checking) return
+      checking = true
       try {
         const status = await gateway.linkStatus(link.linkId)
         if (!alive) return
@@ -125,15 +136,22 @@ export function LinkPhone() {
           await reload()
           setLink(null)
         }
-      } catch {
-        /* نعيد المحاولة في الدورة القادمة. */
+      } catch (error) {
+        if (alive && error instanceof GatewayError && (error.kind === 'auth' || error.kind === 'identity')) {
+          clearInterval(timer)
+          setLink(null)
+          await reload()
+          toast(error.kind === 'identity' ? 'accountChanged' : 'sessionEnded')
+        }
+      } finally {
+        checking = false
       }
     }, 1500)
     return () => {
       alive = false
       clearInterval(timer)
     }
-  }, [link, expired, gateway, reload])
+  }, [link, expired, gateway, reload, toast])
 
   if (account?.phoneMasked) return <SignedIn account={account} />
 

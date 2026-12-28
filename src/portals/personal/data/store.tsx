@@ -76,6 +76,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   /** يزيد عند الخروج، فتُهمل ردود الحساب السابق المتأخرة. */
   const epoch = useRef(0)
   const loads = useRef(0)
+  const polling = useRef(false)
   const hydrated = useRef<Promise<void> | null>(null)
 
   /** عملية واحدة في كل مرة على صندوق الإرسال، ثم نعرض ما فيه. دون تغيير: قراءة فقط. */
@@ -133,6 +134,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
 
   /** آخر حساب لم يعد صاحب الجلسة (401 أو 409): لا يبقى منه شيء معروضًا، ولا يُنسب له جديد. */
   const loseIdentity = useCallback(() => {
+    epoch.current++
     setSession(false)
     setData(null)
     setTyped(new Set())
@@ -147,6 +149,10 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const apply = useCallback(
     (next: Snapshot) => {
       const owner = next.account?.id ?? null
+      if (identityRef.current !== owner) {
+        epoch.current++
+        if (identityRef.current !== null) setTyped(new Set())
+      }
       identify(owner)
       void setDraftOwner(owner)
       setSession(true)
@@ -167,6 +173,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       for (;;) {
         // قد يكون تبويب آخر أرسلها أو حذفها منذ آخر قراءة.
         await commit()
+        if (started !== epoch.current) break
         const item = nextToSend(queueRef.current, identityRef.current, verifiedRef.current)
         if (!item) break
         const { at: _, failed: __, owner: ___, ...command } = item
@@ -178,6 +185,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           // المحاكي يعرض مرفقات المرسلة من نسختها المحلية.
           await commit(() => box.remove(item, gateway.mode !== 'server'))
         } catch (error) {
+          if (started !== epoch.current) break
           // انقطاع أو انتهاء جلسة أو تبدل حساب: تبقى في الانتظار. الفشل النهائي للرفض فقط.
           if (error instanceof GatewayError && error.kind !== 'rejected') {
             if (error.kind === 'auth') loseSession()
@@ -219,6 +227,17 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   }, [gateway, apply, flush, hydrate, loseSession, commit])
   reloadRef.current = reload
 
+  // Slow snapshots must have a chance to finish before another timer supersedes them.
+  const pollVisible = useCallback(async () => {
+    if (polling.current || document.visibilityState !== 'visible' || !navigator.onLine) return
+    polling.current = true
+    try {
+      await reload()
+    } finally {
+      polling.current = false
+    }
+  }, [reload])
+
   useEffect(() => {
     void reload()
     const up = () => {
@@ -231,19 +250,14 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     addEventListener('online', up)
     addEventListener('offline', down)
     document.addEventListener('visibilitychange', visibility)
-    const poll =
-      gateway.mode === 'server'
-        ? window.setInterval(() => {
-            if (document.visibilityState === 'visible' && navigator.onLine) void reload()
-          }, 15_000)
-        : 0
+    const poll = gateway.mode === 'server' ? window.setInterval(pollVisible, 15_000) : 0
     return () => {
       clearInterval(poll)
       removeEventListener('online', up)
       removeEventListener('offline', down)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [gateway, reload])
+  }, [gateway, reload, pollVisible])
 
   const send = useCallback(
     async (input: CommandInput, onSaved?: () => void): Promise<SendResult> => {
@@ -266,9 +280,11 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       const started = epoch.current
       try {
         const next = await gateway.send(command, identityRef.current)
-        if (started === epoch.current) apply(next)
+        if (started !== epoch.current) return 'rejected'
+        apply(next)
         return 'ok'
       } catch (error) {
+        if (started !== epoch.current) return 'rejected'
         if (error instanceof GatewayError && error.kind === 'auth') loseSession()
         if (error instanceof GatewayError && error.kind === 'identity') {
           loseIdentity()
@@ -319,11 +335,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     )
   useEffect(() => {
     if (!awaiting) return
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && navigator.onLine) void reload()
-    }, 2000)
+    const timer = window.setInterval(pollVisible, 2000)
     return () => clearInterval(timer)
-  }, [awaiting, reload])
+  }, [awaiting, pollVisible])
 
   // المتصفح يسأل قبل الإغلاق أو التحديث ما دامت رسالة في الذاكرة وحدها، لأي حساب كانت.
   const atRisk = queue.some((q) => unsaved.has(q.id))
