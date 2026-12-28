@@ -41,7 +41,7 @@ const test = base.extend<{ api: ApiServer; guard: void }>({
 })
 
 const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'الرئيسية' })
-const emailBox = (page: Page) => page.getByLabel('البريد الإلكتروني', { exact: true })
+const emailBox = (page: Page) => page.getByLabel('البريد الإلكتروني', { exact: false })
 const path = (proof: string) => `/partner/v1/phone/return?proof=${proof}`
 
 /** Asks for the sign-in; returns the path of the link the number's owner would be sent. */
