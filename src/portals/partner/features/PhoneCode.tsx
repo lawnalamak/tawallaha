@@ -1,8 +1,8 @@
 /**
  * The code Tawallaha sends on WhatsApp when the person asks for it: typed and resent on the same
- * page, with nothing for them to send. "Sent" is said only once the server says it was.
+ * page, with nothing for them to send. Delivery comes only from the signed receipt.
  */
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   CODE_LENGTH,
   toLatinDigits,
@@ -148,6 +148,32 @@ export function PhoneCodeStep({
   const wait = pending.resendAt - now
   const expired = left <= 0
 
+  const { phone, challengeId } = pending
+  const [receipt, setReceipt] = useState<{ id: string; status: 'delivered' | 'failed' | 'late' }>()
+  const delivery = receipt?.id === challengeId ? receipt.status : undefined
+  useEffect(() => {
+    if (expired) return
+    let closed = false
+    let timer: ReturnType<typeof setTimeout>
+    const delays = [1200, 3000, 6000, 12000, 25000]
+    async function check(index: number) {
+      const result = await post('/code/status', { phone, challengeId })
+      if (closed) return
+      const status = typeof result === 'string' ? undefined : result.status
+      if (status === 'delivered' || status === 'failed') {
+        setReceipt({ id: challengeId, status })
+        return
+      }
+      if (index === 2) setReceipt({ id: challengeId, status: 'late' })
+      if (index + 1 < delays.length) timer = setTimeout(() => check(index + 1), delays[index + 1])
+    }
+    timer = setTimeout(() => check(0), delays[0])
+    return () => {
+      closed = true
+      clearTimeout(timer)
+    }
+  }, [phone, challengeId, expired])
+
   async function confirm(e: FormEvent) {
     e.preventDefault()
     if (busy) return
@@ -199,7 +225,7 @@ export function PhoneCodeStep({
     if ('error' in next) return setError(failure(t, next.error))
     onPending(next.pending)
     setCode('')
-    toast(t.auth.resent)
+    toast(t.auth.codeRenewed)
   }
 
   return (
@@ -207,12 +233,21 @@ export function PhoneCodeStep({
       <div>
         <h2>{t.auth.codeTitle}</h2>
         <p className="muted small">
-          {t.auth.codeSentWhatsApp} <span className="ltr">+{pending.phone}</span>
+          {delivery === 'delivered' ? t.auth.codeDelivered : t.auth.codeSentWhatsApp}{' '}
+          <bdi dir="ltr">+{pending.phone}</bdi>
         </p>
       </div>
+      {!expired && delivery === 'failed' && (
+        <div role="alert"><Notice tone="bad">{t.auth.deliveryFailed}</Notice></div>
+      )}
+      {!expired && delivery === 'late' && (
+        <p role="status" className="muted small">{t.auth.deliveryLate}</p>
+      )}
       <Field label={t.auth.codeLabel} error={error}>
         <input
           className="ltr code"
+          autoFocus
+          disabled={busy || expired || delivery === 'failed'}
           value={code}
           onChange={(e) =>
             setCode(toLatinDigits(e.target.value).replace(/\D/g, '').slice(0, CODE_LENGTH))
@@ -222,9 +257,9 @@ export function PhoneCodeStep({
         />
       </Field>
       <p className="muted small">
-        {expired ? t.error.code_expired : fill(t.auth.expiresIn, { time: clock(left) })}
+        {expired ? t.error.code_expired : delivery !== 'failed' && fill(t.auth.expiresIn, { time: clock(left) })}
       </p>
-      <Button type="submit" variant="primary" wide busy={busy} disabled={expired}>
+      <Button type="submit" variant="primary" wide busy={busy} disabled={expired || delivery === 'failed'}>
         {t.auth.verifyCode}
       </Button>
       <div className="row">

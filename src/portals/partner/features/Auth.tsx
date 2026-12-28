@@ -228,7 +228,7 @@ function Register({ email, onSignedIn }: FormProps) {
           disabled={busy}
           value={values.phone}
           onChange={set('phone')}
-          type="tel"
+          type="tel" placeholder="05X XXX XXXX"
           inputMode="tel"
           autoComplete="tel"
           maxLength={20}
@@ -300,7 +300,7 @@ function Login({ email, onSignedIn }: FormProps) {
       <form className="panel form" onSubmit={submit} noValidate>
         <div>
           <h2>{t.auth.loginTitle}</h2>
-          <p className="muted small">{!simulator ? t.auth.loginCodeBody : t.auth.loginBody}</p>
+          {simulator && <p className="muted small">{t.auth.loginBody}</p>}
         </div>
         {errors.form && <Notice>{errors.form}</Notice>}
         <Field label={t.common.phone} error={errors.phone}>
@@ -308,8 +308,11 @@ function Login({ email, onSignedIn }: FormProps) {
             className="ltr"
             disabled={busy}
             value={values.phone}
-            onChange={(e) => setValues({ ...values, phone: e.target.value })}
-            type="tel"
+            onChange={(e) => {
+              setValues({ ...values, phone: e.target.value })
+              setErrors({})
+            }}
+            type="tel" placeholder="05X XXX XXXX"
             inputMode="tel"
             autoComplete="tel"
             maxLength={20}

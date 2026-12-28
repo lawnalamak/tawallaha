@@ -10,7 +10,7 @@ import { test } from './server-test'
 const A = 'برودة الدار'
 const B = 'مطبعة المسار'
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
-const signInScreen = (page: Page) => page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })
+const signInScreen = (page: Page) => page.getByRole('heading', { name: 'دخول الشركاء' })
 const reconnect = (page: Page) => page.evaluate(() => void dispatchEvent(new Event('online')))
 const answered = (page: Page, path: string) =>
   page.waitForResponse((r) => r.url().endsWith(`/partner/v1/${path}`))

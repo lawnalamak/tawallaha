@@ -80,7 +80,7 @@ test('a partner registers with its number on one page, without sending any messa
   api,
 }) => {
   await register(page, api)
-  await expect(page.getByText('أرسلنا رمزًا على واتساب إلى')).toContainText(`+${PHONE}`)
+  await expect(page.getByText('رمز واتساب للرقم')).toContainText(`+${PHONE}`)
   await expect(page.getByRole('link', { name: 'افتح واتساب' })).toHaveCount(0)
   expect(api.wa.started).toHaveLength(0)
 
@@ -143,7 +143,7 @@ test('nothing is sent without permission, and nothing is claimed when sending is
   api.wa.disabled = true
   await permission(page).check()
   await press(page, sendButton)
-  await expect(page.getByText('إرسال الرمز على واتساب غير مفعّل حاليًا')).toBeVisible()
+  await expect(page.getByText('رموز واتساب غير متاحة حاليًا')).toBeVisible()
   await expect(codeTitle(page)).toHaveCount(0)
   await expect(page.getByText('أرسلنا رمزًا')).toHaveCount(0)
 
@@ -454,4 +454,17 @@ test('a spent code cannot be sent again while the screen is still opening', asyn
   release()
   await expect(welcome(page)).toContainText('ورشة الرمز')
   expect(api.wa.verifications).toBe(1)
+})
+
+test('a failed receipt shows recovery without resending or claiming delivery', async ({ page, api }) => {
+  await page.route('**/partner/v1/phone/code/status', route =>
+    route.fulfill({ json: { status: 'failed' } }),
+  )
+  await register(page, api)
+  await expect(page.getByText('تعذّر توصيل الرمز.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'تأكيد الرمز' })).toBeDisabled()
+  await expect(page.getByText('تم تسليم الرمز', { exact: false })).toHaveCount(0)
+  expect(api.wa.sent).toHaveLength(1)
+  await press(page, 'غيّر الرقم')
+  await expect(permission(page)).toBeVisible()
 })

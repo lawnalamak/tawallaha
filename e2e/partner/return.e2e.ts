@@ -99,7 +99,7 @@ test('a session that ends on a request: the same account returns to it', async (
 
   api.clock.ahead += 13 * 3_600_000
   await wake(page)
-  await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'دخول الشركاء' })).toBeVisible()
   await expect(page.getByText(title(api, MINE))).toHaveCount(0)
   await byEmail(page, api, A)
   await onRequest(page, api, MINE)
@@ -112,7 +112,7 @@ test('a session that ends on a request: another account does not inherit it', as
 
   api.clock.ahead += 13 * 3_600_000
   await wake(page)
-  await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'دخول الشركاء' })).toBeVisible()
   await byEmail(page, api, B)
   await expect(heading(page, 'الرئيسية')).toBeVisible()
   await expect(page.getByText(title(api, MINE))).toHaveCount(0)
@@ -121,9 +121,9 @@ test('a session that ends on a request: another account does not inherit it', as
 test('two signed-out tabs each return to their own request', async ({ page, context, api }) => {
   const second = await context.newPage()
   await open(page, api, `#/requests/${MINE}`)
-  await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'دخول الشركاء' })).toBeVisible()
   await open(second, api, `#/requests/${OTHER}`)
-  await expect(second.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await expect(second.getByRole('heading', { name: 'دخول الشركاء' })).toBeVisible()
 
   await byEmail(page, api, A)
   await onRequest(page, api, MINE)

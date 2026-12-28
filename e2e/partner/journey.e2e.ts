@@ -145,7 +145,7 @@ test('another account sees nothing of the request; the right account then gets i
 test('signing out forgets where the last person was', async ({ page, server }) => {
   await onRequest(page, server)
   await page.getByRole('button', { name: 'تسجيل الخروج' }).filter({ visible: true }).click()
-  await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'دخول الشركاء' })).toBeVisible()
   await page.goto(server.whatsappLink('biz_b'))
   await expect(title(page)).toHaveText('الرئيسية')
 })

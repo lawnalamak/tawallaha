@@ -803,6 +803,19 @@ export function createPartnerApi(options: PartnerApiOptions) {
       case 'POST /phone/code':
         if (!phone?.proofs.code) throw new ApiError(404, 'no_route')
         return codeSend(request, phone.proofs.code)
+      case 'POST /phone/code/status': {
+        const flow = tokenIn(request, FLOW_COOKIE)
+        if (!flow || !phone?.proofs.code?.status) return reply(200, { status: 'pending' })
+        const body = await bodyOf(request)
+        const number = normalizePhone(String(body.phone ?? ''))
+        const { challengeId } = body
+        if (!number || typeof challengeId !== 'string' || !/^[\w-]{16,128}$/.test(challengeId))
+          throw new ApiError(422, 'invalid')
+        const result = await phone.proofs.code.status({
+          state: await stateOf(flow), phone: number, challengeId,
+        })
+        return reply(200, { status: result.status })
+      }
       case 'POST /phone/code/verify':
         if (!phone?.proofs.code) throw new ApiError(404, 'no_route')
         return codeVerify(request, phone.proofs.code)

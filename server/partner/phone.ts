@@ -3,6 +3,7 @@
  * of signing in by phone. A host that gives the portal no such source has no sign-in by phone, and
  * one that does not ask for codes sends none.
  */
+import { z } from 'zod'
 import type { ErrorCode } from '../../shared/contracts/partner'
 import {
   phoneHandoff,
@@ -30,7 +31,10 @@ export type PhoneProofs = {
   code?: PhoneCodes
 }
 
+const receipt = z.strictObject({ status: z.enum(['pending', 'delivered', 'failed']) })
+
 export type PhoneCodes = {
+  status?(input: { state: string; phone: string; challengeId: string }): Promise<z.infer<typeof receipt>>
   send(input: PhoneCodeSend): Promise<PhoneCodeSent>
   /** Spends the code when it is right. */
   verify(input: PhoneCodeVerify): Promise<PhoneCodeProof>
@@ -64,6 +68,8 @@ export function bindingPhone(
   { timeoutMs = 5000, codes = false }: { timeoutMs?: number; codes?: boolean } = {},
 ): PhoneProofs {
   const code: PhoneCodes = {
+    status: (input) =>
+      callRecord(binding, 'partner/phone/code/status', input, receipt, CODE_REFUSED, 3500),
     send: (input) =>
       callRecord(binding, 'partner/phone/code/send', input, phoneCodeSent, CODE_REFUSED, timeoutMs),
     verify: (input) =>

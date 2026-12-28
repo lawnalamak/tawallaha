@@ -78,7 +78,7 @@ for (const tab of ['login', 'register']) {
     }
     await page.getByLabel('رقم الجوال').fill('٠٥٠٠٠٠٠٠٠٩')
     await press(page, 'أرسل الرمز على واتساب')
-    await expect(page.getByText('إرسال الرمز على واتساب غير مفعّل حاليًا')).toBeVisible()
+    await expect(page.getByText('رموز واتساب غير متاحة حاليًا')).toBeVisible()
     await expect(page.getByRole('link', {name:'افتح واتساب'})).toHaveCount(0)
     expect(posts).toEqual([])
     expect(server.codes).toEqual([])

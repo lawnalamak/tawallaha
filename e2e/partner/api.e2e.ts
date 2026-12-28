@@ -77,7 +77,7 @@ test('phone sign-in stays, and email sign-in opens the list and sends one offer'
   api,
 }) => {
   await page.goto(api.url)
-  await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'دخول الشركاء' })).toBeVisible()
   await emailSignIn(page, api, A)
   await page.evaluate(() => void (location.hash = '#/requests'))
   await expect(page.getByText('تنظيف مكيفين سبليت').first()).toBeVisible()
@@ -142,7 +142,7 @@ test('membership revoked between the check and the send: 401 and the content is 
     await route.continue()
   })
   await press(page, 'أرسل العرض')
-  await expect(page.getByRole('heading', { name: 'ادخل برقم واتساب النشاط' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'دخول الشركاء' })).toBeVisible()
   expect(api.offers(NEW_A)).toBe(0)
   await expect(page.getByText('برودة الدار')).toHaveCount(0)
 })
