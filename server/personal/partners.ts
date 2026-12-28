@@ -146,6 +146,10 @@ export async function refreshOffers(env: Env, state: State) {
     for (const r of state.requests)
       if (groups.some((g) => g.requestId === r.id) && !live.some((g) => g.requestId === r.id)) {
         delete r.invited
+        for (const offer of state.offers) {
+          if (offer.requestId === r.id && offer.state === 'active')
+            offer.state = closed.some((g) => g.requestId === r.id) ? 'withdrawn' : 'expired'
+        }
         if (['contacting', 'offers'].includes(r.status)) r.status = 'received'
       }
     state.groups = live
@@ -163,7 +167,8 @@ export async function refreshOffers(env: Env, state: State) {
       old &&
       (old.requestId !== r.id ||
         (old.revision ?? 0) > item.revision ||
-        (old.revision === item.revision && old.state === item.state))
+        // A delayed read must never revive a withdrawn or expired quote.
+        (old.revision === item.revision && (old.state === item.state || old.state !== 'active')))
     )
       continue
     const offer = offerSchema.parse({

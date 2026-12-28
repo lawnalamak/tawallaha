@@ -183,12 +183,19 @@ async function beginLink(env: Env, request: Request) {
   if (!linkEnabled(env)) return fail(422, 'whatsapp_unavailable')
   const input = await body(request, linkSchema)
   if (!input) return fail(400, 'invalid')
-  const who = session(request)
-  if ((request.headers.get('x-tawallaha-account') || null) !== (who?.account ?? null))
-    return fail(409, 'identity')
+  const shown = request.headers.get('x-tawallaha-account') || null
+  let who = session(request)
+  if (shown && shown !== who?.account) return fail(409, 'identity')
+  let clearStale = false
   if (who) {
     const auth = await inAccount(env, request, 'canLink')
-    if (!auth.ok) return auth
+    if (!shown) {
+      // A guest may start over only after the server confirms the cookie is dead.
+      // Never sign out, attach to or displace a live session in another tab.
+      if (auth.status !== 401) return fail(409, 'identity')
+      who = null
+      clearStale = true
+    } else if (!auth.ok) return auth
   }
   const started = await startLink(
     env,
@@ -197,7 +204,9 @@ async function beginLink(env: Env, request: Request) {
     who ? await sha256(who.account + '.' + who.secret) : '',
   )
   if (started instanceof Response) return started
-  return json(started.body, 200, { 'set-cookie': linkCookie(started.device) })
+  const result = json(started.body, 200, { 'set-cookie': linkCookie(started.device) })
+  if (clearStale) result.headers.append('set-cookie', sessionCookie('', 0))
+  return result
 }
 
 async function linkStatus(env: Env, request: Request, linkId: string) {

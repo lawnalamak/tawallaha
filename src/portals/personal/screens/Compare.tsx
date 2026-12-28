@@ -10,6 +10,10 @@ import { ApprovalCard, Simulate } from '../ui/cards'
 import { Empty, Page, Sheet } from '../ui/common'
 import { usePrefs } from '../ui/prefs'
 
+function expired(o: Offer) {
+  return !!o.validUntil && !(Date.parse(o.validUntil) > Date.now())
+}
+
 export function Compare({ id }: { id: string }) {
   const { t, fmt, toast } = usePrefs()
   const { data, gateway } = useStore()
@@ -17,7 +21,13 @@ export function Compare({ id }: { id: string }) {
   const [target, setTarget] = useState<{ offer: Offer; value: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const offers = data?.offers.filter((o) => o.requestId === id) ?? []
+  const offers = (data?.offers ?? [])
+    .filter((o) => o.requestId === id)
+    .map((o): Offer =>
+      (o.state === 'active' || o.state === 'negotiating') && expired(o)
+        ? { ...o, state: 'expired' }
+        : o,
+    )
   const request = data?.requests.find((r) => r.id === id)
   const approvals = data?.approvals.filter((a) => a.requestId === id && a.state === 'pending') ?? []
   const active = offers.filter((o) => o.state === 'active' || o.state === 'negotiating')
@@ -107,11 +117,17 @@ export function Compare({ id }: { id: string }) {
   }
   /** بلا أسماء مزودين ولا وصف طلب ولا أي بيانات شخصية. */
   const share = () => {
-    const lines = offers.map((o, i) =>
-      [`${t('option', { n: i + 1 })}: ${fmt.money(offerTotal(o), o.currency)}`, o.eta, o.warranty]
-        .filter(Boolean)
-        .join('، '),
-    )
+    const lines = offers.flatMap((o, i) => {
+      if (!active.includes(o) || expired(o)) return []
+      const details = [
+        `${t('option', { n: i + 1 })}: ${fmt.money(offerTotal(o), o.currency)}`,
+        o.priceKind === 'visit' && t('visitOnly'),
+        o.scheduledStart ? fmt.dateTime(o.scheduledStart) : o.eta,
+        o.warranty,
+      ]
+      return [details.filter(Boolean).join('، ')]
+    })
+    if (!lines.length) return toast('offerExpired')
     void shareText([t('compareTitle'), ...lines, 'https://tawallaha.com'].join('\n')).then(
       (r) => r === 'copied' && toast('copied'),
     )
@@ -203,7 +219,7 @@ export function Compare({ id }: { id: string }) {
               </tbody>
             </table>
           </div>
-          <button className="button quiet" onClick={share}>
+          <button className="button quiet" disabled={!active.length} onClick={share}>
             {t('shareComparison')}
           </button>
           <p className="hint">{t('shareComparisonNote')}</p>
