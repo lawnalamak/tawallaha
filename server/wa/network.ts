@@ -302,7 +302,7 @@ export function profileLink(
 /** Shown to a partner while the switch is closed, so a page promises nothing it will not do. */
 export const outreachNote =
   '<p><b>دعوات واتساب متوقفة حاليًا.</b> التفعيل يحفظ بياناتك ولا يرسل لك دعوات الآن.</p>'
-export function profilePage(status: number, outreach = true) {
+export function profilePage(status: number, outreach = true, back = '') {
   const note = outreach ? '' : outreachNote
   const content =
     status === 200
@@ -322,7 +322,7 @@ export function profilePage(status: number, outreach = true) {
           ? '<h1>راجع البيانات</h1><p>استخدم حروفًا ومسافات فقط، وارجع لإكمال النموذج.</p>'
           : '<h1>تعذر فتح التسجيل</h1><p>اطلب رابطًا جديدًا من واتساب.</p>'
   return new Response(
-    `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>شركاء تولاها</title><style>*{box-sizing:border-box}body{background:#eff5ff;color:#10274a;font:16px/1.7 system-ui;margin:0}main{background:white;max-width:490px;width:94%;margin:4vh auto;border-radius:24px;padding:24px}h1{font-size:24px}b,a{color:#184ed6}label{display:block;margin:14px 0}input,button{padding:10px;border:1px solid #bacbe4;border-radius:12px;width:100%;display:block;font:inherit}input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle}button{background:#144bd8;color:white;font-weight:bold;margin-bottom:16px}</style><main><b>تولاها · الشركاء</b>${content}<a href="/privacy" rel="noreferrer">الخصوصية</a></main></html>`,
+    `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>شركاء تولاها</title><style>*{box-sizing:border-box}body{background:#eff5ff;color:#10274a;font:16px/1.7 system-ui;margin:0}main{background:white;max-width:490px;width:94%;margin:4vh auto;border-radius:24px;padding:24px}h1{font-size:24px}b,a{color:#184ed6}label{display:block;margin:14px 0}input,button{padding:10px;border:1px solid #bacbe4;border-radius:12px;width:100%;display:block;font:inherit}input[type=checkbox]{width:20px;height:20px;display:inline;vertical-align:middle}button{background:#144bd8;color:white;font-weight:bold;margin-bottom:16px}</style><main><b>تولاها · الشركاء</b>${content}${back}<a href="/privacy" rel="noreferrer">الخصوصية</a></main></html>`,
     {
       status,
       headers: {

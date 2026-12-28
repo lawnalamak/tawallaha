@@ -105,6 +105,8 @@ export interface Environment extends voice.VoiceConfig {
   PARTNER_REGISTRATION?: string
   /** 'on' sends partners a sign-in code; needs the approved Authentication template below. */
   PARTNER_OTP?: string
+  /** Offers the way back to the portal on the account pages; closed unless `on`. */
+  PARTNER_PORTAL_RETURN?: string
   PARTNER_OTP_TEMPLATE?: string
   PARTNER_OTP_LANGUAGE?: string
   /** The phone number ID codes may be sent from; must equal PHONE_ID. */
@@ -732,6 +734,7 @@ export class PilotChat {
               !!p.active && p.active.expires > now,
               access.saved,
               net.outreachOn(this.env),
+              accounts.portalReturn(this.env, access.saved),
             )
           : net.profilePage(200, net.outreachOn(this.env))
       const action = form.get('action')
@@ -751,6 +754,7 @@ export class PilotChat {
           action === 'delete'
             ? 'حذفت حساب الشريك وأوقفت الدعوات.'
             : 'أوقفت الدعوات واحتفظت ببيانات نشاطك.',
+          accounts.portalReturn(this.env),
         )
       }
       if (access && action !== 'activate') return net.profilePage(400)
@@ -758,7 +762,8 @@ export class PilotChat {
       if (access && (s.lastInbound ?? 0) * 1000 + windowMs <= now)
         return accounts.view(
           409,
-          '<h1>أرسل لتولاها أولًا</h1><p>أرسل لتولاها أي رسالة على واتساب، ثم فعّل استقبال الطلبات من جديد.</p>',
+          '<h1>أرسل لتولاها أولًا</h1><p>أرسل لتولاها أي رسالة على واتساب، ثم فعّل استقبال الطلبات من جديد.</p>' +
+            accounts.portalReturn(this.env, access.saved),
         )
       const active = net.validPartner(
         form,
@@ -787,7 +792,12 @@ export class PilotChat {
               expires: Date.now() + accounts.retention,
             })
           }
-          return net.profilePage(201, net.outreachOn(this.env))
+          // Saved just above when this page came from an account sign-in.
+          return net.profilePage(
+            201,
+            net.outreachOn(this.env),
+            access ? accounts.portalReturn(this.env) : '',
+          )
         }
         await net.registry(this.env, { op: 'leave', key: active.key, id: this.id })
       } catch {
@@ -797,7 +807,7 @@ export class PilotChat {
           await this.save(current)
         }
       }
-      return net.profilePage(409)
+      return net.profilePage(409, true, access ? accounts.portalReturn(this.env, access.saved) : '')
     }
     const invite = s.collection?.invites?.find((i) => i.id === ticket)
     if (

@@ -242,6 +242,18 @@ export function view(status: number, content: string, referrer = 'no-referrer') 
 }
 export const entryOrigins = ['https://tawallaha.com', 'https://tawallaha.lawnalamak.workers.dev']
 export const goBack = (origin: string) => '<a href="' + origin + '/partners">العودة لصفحة الشركاء</a>'
+/**
+ * The way back to the partner portal, offered on our own account pages: one fixed address, which
+ * nothing in a request names. It carries no session or code, so the portal still signs them in.
+ */
+export const portalReturn = (env: Environment, saved = true) =>
+  env.PARTNER_PORTAL_RETURN === 'on'
+    ? '<p><a rel="noreferrer" href="' +
+      entryOrigins[0] +
+      '/partners/portal/#/login">العودة لبوابة الشركاء</a></p><p><small>العودة لا تسجّل دخولك، ولا ينتقل معك شيء من هنا. ادخل من البوابة نفسها.' +
+      (saved ? '' : ' ما حُفظ تسجيلك بعد، ولا يُحفظ إلا إذا أكدته هنا.') +
+      '</small></p>'
+    : ''
 export const chatOf = (env: Environment, phone: string) =>
   String(env.CHATS.idFromName(env.WABA_ID + '/' + env.PHONE_ID + '/' + phone))
 /** The web form's first step; nothing when a field is wrong. */
@@ -285,7 +297,7 @@ export async function start(env: Environment, form: URLSearchParams, origin: str
     `<h1>أكّد رقم واتساب النشاط</h1><p>افتح واتساب من الرقم المنتهي بـ <bdi>${phone.slice(-4)}</bdi> وأرسل الرسالة الجاهزة كما هي. راح يوصلك رابط خاص لإكمال ${data ? 'التسجيل' : 'الدخول'} في المحادثة نفسها.</p>${noCode}<a class="cta" rel="noreferrer" href="${chatLink((data ? 'تسجيل' : 'دخول') + ' شريك ' + code)}">متابعة في واتساب</a><small>الرمز صالح ١٠ دقائق لمرة واحدة. لا ترسله إذا ما بدأت العملية بنفسك. ما تم تفعيل استقبال الطلبات بعد.</small><p>${goBack(origin)}</p>`,
   )
 }
-export function dashboard(data: Details, active: boolean, saved: boolean, outreach = true) {
+export function dashboard(data: Details, active: boolean, saved: boolean, outreach = true, back = '') {
   const field = (k: keyof Details, label: string) =>
     '<label>' +
     label +
@@ -303,8 +315,10 @@ export function dashboard(data: Details, active: boolean, saved: boolean, outrea
  <button name="action" value="activate">${saved ? 'حفظ وتفعيل' : 'تأكيد التسجيل وتفعيل'} استقبال الطلبات</button></form>
  ${active ? '<form method="post"><button class="muted" name="action" value="pause">إيقاف استقبال الطلبات</button></form>' : ''}
  ${saved ? '<details><summary>حذف حساب الشريك</summary><form method="post"><label><input required name="confirm" type="checkbox" value="yes"> أوافق على حذف الملف وإيقاف الدعوات. تبقى العروض المرسلة حتى انتهاء طلباتها.</label><button class="remove" name="action" value="delete">حذف نهائي</button></form></details>' : ''}
- <small>هذا الرابط خاص ومؤقت. لا تشاركه. يتم حذف الحساب بعد ٩٠ يومًا من آخر حفظ.</small>`,
+ <small>هذا الرابط خاص ومؤقت. لا تشاركه. يتم حذف الحساب بعد ٩٠ يومًا من آخر حفظ.</small>${back}`,
+    // Its forms post back here, and the worker refuses a post that names no origin.
+    'same-origin',
   )
 }
-export const receipt = (message: string) =>
-  view(200, '<h1>' + message + '</h1><p>يمكنك العودة الآن إلى محادثة تولاها.</p>')
+export const receipt = (message: string, back = '') =>
+  view(200, '<h1>' + message + '</h1><p>يمكنك العودة الآن إلى محادثة تولاها.</p>' + back)

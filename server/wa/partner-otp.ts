@@ -255,7 +255,8 @@ export async function enter(env: Environment, req: Request, form: URLSearchParam
       (opened.status === 409
         ? '<h1>هذا الرقم مرتبط بحساب</h1><p>اختر «دخول الشركاء».</p>'
         : '<h1>ما قدرت أفتح الحساب</h1><p>تأكد من البيانات، وإذا سجّلت ببريد فاكتبه، ثم ابدأ من صفحة الشركاء من جديد.</p>') +
-        back,
+        back +
+        accounts.portalReturn(env),
     )
   const { path } = (await opened.json()) as { path: string }
   return new Response(null, {

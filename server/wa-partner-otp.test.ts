@@ -803,3 +803,137 @@ test('TA-26 wrong details are still sent back to be corrected, box or no box', a
   assert.match(page.html, /راجع البيانات/)
   assert.ok(!(await access(w)))
 })
+
+// ---- TA-27: the way back to the portal from the worker's own account pages ----
+
+const RETURN = { PARTNER_PORTAL_RETURN: 'on' }
+const PORTAL_LOGIN = SITE + '/partners/portal/#/login'
+const anchors = (html: string) => [...html.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>/g)]
+const toPortal = (html: string) => anchors(html).filter((a) => a[1].includes('/partners/portal'))
+/** One link, to the one fixed address, with words saying it signs nobody in. */
+function returns(html: string) {
+  const links = toPortal(html)
+  assert.deepEqual(
+    links.map((a) => a[1]),
+    [PORTAL_LOGIN],
+    html,
+  )
+  assert.match(links[0][0], /rel="noreferrer"/)
+  assert.match(html, /العودة لا تسجّل دخولك/)
+}
+const read = async (w: World, url: string) => (await w.mf.dispatchFetch(url)).text()
+/** The private page's own forms: activate, pause, delete. */
+async function act(w: World, url: string, fields: Record<string, string>) {
+  const r = await post(w, fields, { origin: WORKER }, url)
+  return { status: r.status, html: await r.text() }
+}
+const activate = { ...profile, agree: 'yes', action: 'activate' }
+
+test('TA-27 the return is closed unless its switch says on, exactly', async (t) => {
+  for (const value of [undefined, 'off', 'true', 'ON']) {
+    const w = await open(t, value ? { PARTNER_PORTAL_RETURN: value } : {})
+    const page = await signIn(w, A, join(A))
+    assert.equal(toPortal(await read(w, page)).length, 0, String(value))
+    const again = await begin(w, join(B))
+    assert.equal(toPortal(again.html).length, 0)
+  }
+})
+
+test('TA-27 after a code, the account page offers the one fixed way back', async (t) => {
+  const w = await open(t, RETURN)
+  // Nothing a request carries can name the address.
+  const evil = { return: 'https://evil.example', next: '//evil.example', redirect: 'evil.example' }
+  const started = await begin(w, { ...join(A), ...evil })
+  const landed = await post(
+    w,
+    { mode: 'code', code: codeSentTo(w, A), ...evil },
+    { origin: WORKER, cookie: started.cookie },
+    ENDPOINT + '?return=https://evil.example',
+  )
+  assert.equal(landed.status, 303)
+  const location = landed.headers.get('location')!
+  assert.match(location, /^https:\/\/pilot\.example\/partner\/[a-f0-9]{64}\/[a-f0-9]{32}$/)
+  const html = await read(w, location + '?return=https://evil.example')
+  assert.match(html, /<h1>حساب الشريك<\/h1>/)
+  returns(html)
+  assert.doesNotMatch(html, /evil\.example|ما حُفظ تسجيلك بعد/)
+})
+
+test('TA-27 activating, pausing and deleting keep the way back', async (t) => {
+  const w = await open(t, RETURN)
+  const first = await signIn(w, A, join(A))
+  const quiet = await act(w, first, activate)
+  assert.equal(quiet.status, 409)
+  assert.match(quiet.html, /أرسل لتولاها أولًا/)
+  returns(quiet.html)
+  await say(w, A, 'مرحبا')
+  const done = await act(w, first, activate)
+  assert.equal(done.status, 201, done.html)
+  returns(done.html)
+
+  await skipCooldown(w)
+  const paused = await act(w, await signIn(w, A, login(A)), { action: 'pause' })
+  assert.equal(paused.status, 200)
+  returns(paused.html)
+
+  await skipCooldown(w)
+  const gone = await act(w, await signIn(w, A, login(A)), { action: 'delete', confirm: 'yes' })
+  assert.equal(gone.status, 200)
+  returns(gone.html)
+  assert.equal(await w.raw(w.room(A), 'partner-account'), null)
+})
+
+test('TA-27 a code that proves the number but opens nothing also shows the way back', async (t) => {
+  const w = await open(t, RETURN)
+  await signIn(w, A, join(A))
+  await skipCooldown(w)
+  const second = await begin(w, join(A))
+  assert.equal(toPortal(second.html).length, 0, 'not before the code')
+  const miss = await enter(w, second.cookie, wrong(codeSentTo(w, A)))
+  assert.equal(toPortal(await miss.text()).length, 0, 'not after a wrong code')
+  const taken = await enter(w, second.cookie, codeSentTo(w, A))
+  assert.equal(taken.status, 403)
+  const html = await taken.text()
+  assert.match(html, /هذا الرقم مرتبط بحساب/)
+  returns(html)
+})
+
+test('TA-27 codes closed: the private link opens an unsaved page that says so', async (t) => {
+  const w = await world(t, RETURN)
+  const ready = await (await post(w, join(A))).text()
+  assert.equal(toPortal(ready).length, 0, 'not before WhatsApp proves the number')
+  const message = new URL(anchors(ready).find((a) => a[1].includes('wa.me'))![1]).searchParams
+  const link = (await say(w, A, message.get('text')!)).match(/https:\/\/\S+\/partner\/\S+/)![0]
+  const unsaved = await read(w, link)
+  returns(unsaved)
+  assert.match(unsaved, /ما حُفظ تسجيلك بعد/)
+  assert.equal(await w.raw(w.room(A), 'partner-account'), null)
+  // Confirmed here, it is saved, and the page after says nothing about unsaved work.
+  const done = await act(w, link, activate)
+  assert.equal(done.status, 201, done.html)
+  returns(done.html)
+  assert.doesNotMatch(done.html, /ما حُفظ تسجيلك بعد/)
+})
+
+test('TA-27 a full directory after sign-in still shows the way back', async (t) => {
+  const w = await open(t, RETURN)
+  const page = await signIn(w, A, join(A))
+  await say(w, A, 'مرحبا')
+  const other = { name: 'نشاط', city: 'جدة', service: 'سباكة', key: 'k', allowContact: false }
+  const expires = Date.now() + 3_600_000
+  const rows = Array.from({ length: 200 }, (_, i) => ({ ...other, id: 'other-' + i, expires }))
+  await w.writeRaw(w.named('network/v1/11/22'), 'partners', rows)
+  const full = await act(w, page, activate)
+  assert.equal(full.status, 409, full.html)
+  returns(full.html)
+})
+
+test('TA-27 the account page lets its own buttons name their origin', async (t) => {
+  const w = await open(t)
+  const page = await signIn(w, A, join(A))
+  // Under no-referrer a browser posts `Origin: null`, which the worker refuses.
+  const shown = await w.mf.dispatchFetch(page)
+  assert.equal(shown.headers.get('referrer-policy'), 'same-origin')
+  const nameless = await post(w, activate, { origin: 'null' }, page)
+  assert.equal(nameless.status, 400)
+})
