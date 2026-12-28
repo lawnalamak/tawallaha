@@ -330,7 +330,10 @@ export async function requestView(options: AdminServerOptions, permissions: read
   }
 }
 
-/** Which index the reader's settings put the records in. Nothing of an answer out of form is passed on. */
+/**
+ * Which index the reader's settings put the records in. Only a clear answer stands for the first one: a reader that
+ * fails, is late, is too old to know the question or says something else leaves it unverified, and no name goes on.
+ */
 export async function indexInUse(options: AdminServerOptions): Promise<IndexInUse> {
   const source = options.sources?.index
   if (!source) return {}
@@ -341,7 +344,7 @@ export async function indexInUse(options: AdminServerOptions): Promise<IndexInUs
     return { separate: name as string }
   } catch (error) {
     options.onError?.(error)
-    throw new ApiError('unavailable')
+    return { unverified: true }
   }
 }
 

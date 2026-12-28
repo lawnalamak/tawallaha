@@ -17,7 +17,7 @@ import { Operations, RequestPage, Urgent } from './pages/requests.js'
 import { StaffPage } from './pages/staff.js'
 import { Support, TicketPage } from './pages/support.js'
 import { SearchPage, System } from './pages/system.js'
-import { Closed, Off, useShortReason, SeparateIndex } from './ui/base.js'
+import { Closed, Off, useShortReason, SourceNotice } from './ui/base.js'
 
 /** `needs` names what the server says it has behind a screen; the overview and staff screens are always there. */
 const NAV: [string, string, string, Permission, Feature?][] = [
@@ -92,7 +92,8 @@ function Shell({ api, session, revalidate, signOut, demo, tools }: ShellProps) {
           {session.basis === 'demo' ? L('الخادم يعلّم بياناته «تجريبية»: لا تمثل عملاء أو أرقامًا حقيقية.', 'The server labels its data DEMO: not real customers or figures.') : L('الخادم يعلّم بياناته «تقديرية».', 'The server labels its data as estimates.')}
         </div>
       )}
-      {session.role === 'owner' && <SeparateIndex />}
+      {/* Where no records are read at all there is no index to ask about. */}
+      {session.role === 'owner' && !(session.unavailable?.requests && session.unavailable.users) && <SourceNotice />}
       <div className="layout">
         <aside className={menu ? 'open' : ''}>
           <div className="brand"><img className="logo" src={logo} alt="" width={48} height={48} /><span>{L('تولاها', 'Tawallaha')} <small>{L('الإدارة', 'Admin')}</small></span></div>

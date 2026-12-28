@@ -81,7 +81,7 @@
 | `POST /actions` | `{replayed}` | الجسم `ActionInput` |
 | `POST /users/:id/reveal` | `{name,phone}` | `pii.reveal` + عامل ثانٍ + سبب |
 | `GET /alerts` | `Alert[]` | مفلترة بالصلاحية |
-| `GET /index` | `IndexInUse` | للمالك: `{separate}` حين يقرأ القارئ من فهرس منفصل؛ لغيره `{}` دائمًا (`SOURCE_BINDING.md`) |
+| `GET /index` | `IndexInUse` | للمالك: `{}` للأول المؤكد أو حيث لا مصدر، `{separate}` لفهرس منفصل، `{unverified:true}` إن تعذّر التحقق (`200` لا خطأ)؛ لغيره `{}` دائمًا (`SOURCE_BINDING.md`) |
 | `GET /system` | `SystemStatus` | |
 | `POST /ai/playground` | `PlaygroundResult[]` | `dryRun` دائمًا: لا رسائل ولا أثر على العملاء |
 

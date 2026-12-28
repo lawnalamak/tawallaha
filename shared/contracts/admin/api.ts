@@ -94,10 +94,11 @@ export class ApiError extends Error {
 }
 
 /**
- * The name of the separate index the records are read from: a part of them, without what the first one holds. Empty on
- * the first index, and for everyone but the owner whichever it is.
+ * What the owner is told of the index the records are read from: the name of a separate one (a part of the records,
+ * without what the first holds), or that it could not be verified. Empty means the first index as the reader confirmed
+ * it, or a deployment that reads no records; it is also all that anyone but the owner is ever given.
  */
-export interface IndexInUse { separate?: string }
+export interface IndexInUse { separate?: string; unverified?: true }
 
 export interface PlaygroundResult { version: string; simulated: boolean; intent: string; reply: string; flags: string[] }
 

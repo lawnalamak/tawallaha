@@ -42,7 +42,7 @@ await createOwnerInvite({ store, invites, origin }, { name, email })
 | `/actions`: ‏`staff.add` `reinvite` `setRole` `disable`، `session.revoke`، `role.setPermission` | منفذة |
 | `GET /snapshot` | منفذ (أعداد مجمعة، TA-ADMIN-08)، طرف الربط جاهز وينقصه مصدر حقيقي |
 | `POST /list/requests` `users` `partners`، `GET /requests/:id` | منفذة (قراءة فقط، TA-ADMIN-09): `503 not_connected` بلا مصدر. انظر `READ_BINDING.md` |
-| `GET /index` | منفذ (TA-ADMIN-26): للمالك اسم الفهرس المنفصل حين يستعمله القارئ؛ لغيره `{}`. انظر `SOURCE_BINDING.md` |
+| `GET /index` | منفذ (TA-ADMIN-26 و27): للمالك اسم الفهرس المنفصل، أو «تعذّر التحقق» إن لم يقل القارئ؛ لغيره `{}`. انظر `SOURCE_BINDING.md` |
 | `/alerts` `/system`، باقي `/list/*`، `/users/:id/reveal`، `/ai/playground`، باقي الإجراءات | جلسة ثم صلاحية ثم `404 not_found` |
 
 ## القوائم وتفاصيل الطلب

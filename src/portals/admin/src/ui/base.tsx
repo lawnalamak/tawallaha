@@ -171,13 +171,22 @@ export function ImportStopped({ stopped }: { stopped: Stopped }) {
 }
 
 /**
- * Stays at the top of every page while the reader's settings put the records in a separate index, so its part of them
- * is not taken for all of them. The server names it to the owner alone, and there is nothing to close it with.
+ * Stays at the top of every page while the records are not known to come from the first index: the reader's settings put
+ * them in a separate one, so its part of them is not taken for all of them, or nothing could say which index is read.
+ * The server tells it to the owner alone, and there is nothing to close it with.
  */
-export function SeparateIndex() {
+export function SourceNotice() {
   const { L } = useI18n()
   const { api } = useApp()
-  const { data } = useLoad(() => api.indexInUse(), [api], 10_000)
+  const { data, error } = useLoad(() => api.indexInUse(), [api], 10_000)
+  // Not being answered verifies nothing either. A name from an earlier answer is dropped with that answer.
+  if (error || data?.unverified)
+    return (
+      <div className="index-banner" role="status" data-testid="unverified-source">
+        <b>{L('تعذّر التحقق من مصدر السجلات.', 'The source of the records could not be verified.')}</b>{' '}
+        {L('لا يُعرف الآن من أي فهرس تُقرأ، فلا تعتبر المعروض كل السجلات. تأكد أن القارئ يعمل وأنه منشور بإصدار اللوحة نفسه.', "It is not known now which index they are read from, so do not take what is shown for all of them. Check that the reader is running and deployed at the console's own version.")}
+      </div>
+    )
   if (!data?.separate) return null
   return (
     <div className="index-banner" role="status" data-testid="separate-index">
