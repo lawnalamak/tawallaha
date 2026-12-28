@@ -468,3 +468,20 @@ test('a failed receipt shows recovery without resending or claiming delivery', a
   await press(page, 'غيّر الرقم')
   await expect(permission(page)).toBeVisible()
 })
+
+test('a replacement code starts a fresh receipt check even on a reused challenge', async ({ page, api }) => {
+  await page.clock.install()
+  let blocked = true
+  await page.route('**/partner/v1/phone/code/status', route =>
+    route.fulfill({ json: blocked ? { status: 'failed', reason: 'service' } : { status: 'delivered' } }),
+  )
+  await register(page, api)
+  await expect(page.getByText(/تعذّر إرسال الرمز من تولاها/)).toBeVisible()
+  await page.clock.fastForward('01:01')
+  api.clock.ahead += 61_000
+  blocked = false
+  await page.getByRole('button', { name: /أعد إرسال الرمز/ }).click()
+  await expect(page.getByText(/تم تسليم الرمز/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'تأكيد الرمز' })).toBeEnabled()
+  expect(api.wa.sent).toHaveLength(2)
+})

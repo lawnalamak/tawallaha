@@ -814,7 +814,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
         const result = await phone.proofs.code.status({
           state: await stateOf(flow), phone: number, challengeId,
         })
-        return reply(200, { status: result.status })
+        return reply(200, result.status === 'failed' && result.reason === 'service'
+          ? { status: 'failed', reason: 'service' }
+          : { status: result.status })
       }
       case 'POST /phone/code/verify':
         if (!phone?.proofs.code) throw new ApiError(404, 'no_route')

@@ -31,7 +31,11 @@ export type PhoneProofs = {
   code?: PhoneCodes
 }
 
-const receipt = z.strictObject({ status: z.enum(['pending', 'delivered', 'failed']) })
+const receipt = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('pending') }),
+  z.strictObject({ status: z.literal('delivered') }),
+  z.strictObject({ status: z.literal('failed'), reason: z.literal('service').optional() }),
+])
 
 export type PhoneCodes = {
   status?(input: { state: string; phone: string; challengeId: string }): Promise<z.infer<typeof receipt>>

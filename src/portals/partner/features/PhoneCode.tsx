@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/contracts/partner'
 import { TAWALLAHA_NUMBER } from '../../../../shared/contracts/partner/registration'
 import { useApp, useWorkspace } from '../app/context'
+import { href } from '../app/router'
 import type { Dictionary } from '../i18n'
 import { fill } from '../i18n'
 import { Button, Field, Notice } from '../ui/core'
@@ -149,34 +150,57 @@ export function PhoneCodeStep({
   const expired = left <= 0
 
   const { phone, challengeId } = pending
-  const [receipt, setReceipt] = useState<{ id: string; status: 'delivered' | 'failed' | 'late' }>()
-  const delivery = receipt?.id === challengeId ? receipt.status : undefined
+  const [delivery, setDelivery] = useState<'delivered' | 'failed' | 'service' | 'late' | 'unknown'>()
+  const failed = delivery === 'failed' || delivery === 'service'
   useEffect(() => {
     if (expired) return
     let closed = false
+    let checking = false
+    let finished = false
+    let earliest = 0
     let timer: ReturnType<typeof setTimeout>
     const delays = [1200, 3000, 6000, 12000, 25000]
-    async function check(index: number) {
+    let index = 0
+
+    function schedule() {
+      if (closed || finished || checking || document.hidden) return
+      clearTimeout(timer)
+      const delay = Math.max(0, earliest - Date.now())
+      if (Date.now() + delay < pending.expiresAt) timer = setTimeout(check, delay)
+    }
+
+    async function check() {
+      if (closed || finished || checking || document.hidden || Date.now() >= pending.expiresAt) return
+      checking = true
       const result = await post('/code/status', { phone, challengeId })
+      checking = false
       if (closed) return
-      const status = typeof result === 'string' ? undefined : result.status
-      if (status === 'delivered' || status === 'failed') {
-        setReceipt({ id: challengeId, status })
+      if (typeof result !== 'string' && (result.status === 'delivered' || result.status === 'failed')) {
+        finished = true
+        setDelivery(result.status === 'failed' && result.reason === 'service' ? 'service' : result.status)
         return
       }
-      if (index === 2) setReceipt({ id: challengeId, status: 'late' })
-      if (index + 1 < delays.length) timer = setTimeout(() => check(index + 1), delays[index + 1])
+      index++
+      if (typeof result === 'string' || result.status !== 'pending') setDelivery('unknown')
+      else setDelivery(index >= 3 ? 'late' : undefined)
+      const delay = typeof result === 'string' ? 30000 : delays[index] ?? 45000
+      earliest = Date.now() + delay
+      schedule()
     }
-    timer = setTimeout(() => check(0), delays[0])
+
+    earliest = Date.now() + delays[0]
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
     return () => {
       closed = true
       clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
     }
-  }, [phone, challengeId, expired])
+  }, [phone, challengeId, pending.expiresAt, expired])
 
   async function confirm(e: FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busy || expired || failed) return
     if (code.length !== CODE_LENGTH) return setError(failure(t, 'code_format'))
     setBusy(true)
     setError('')
@@ -233,21 +257,28 @@ export function PhoneCodeStep({
       <div>
         <h2>{t.auth.codeTitle}</h2>
         <p className="muted small">
-          {delivery === 'delivered' ? t.auth.codeDelivered : t.auth.codeSentWhatsApp}{' '}
+          {!expired && delivery === 'delivered' ? t.auth.codeDelivered : t.auth.codeSentWhatsApp}{' '}
           <bdi dir="ltr">+{pending.phone}</bdi>
         </p>
       </div>
-      {!expired && delivery === 'failed' && (
-        <div role="alert"><Notice tone="bad">{t.auth.deliveryFailed}</Notice></div>
+      {!expired && failed && (
+        <div role="alert">
+          <Notice tone="bad">{delivery === 'service' ? t.auth.deliveryService : t.auth.deliveryFailed}</Notice>
+        </div>
       )}
-      {!expired && delivery === 'late' && (
-        <p role="status" className="muted small">{t.auth.deliveryLate}</p>
+      {!expired && (delivery === 'late' || delivery === 'unknown') && (
+        <p role="status" className="muted small">
+          {delivery === 'unknown' ? t.auth.deliveryUnknown : t.auth.deliveryLate}
+        </p>
+      )}
+      {!pending.register && (failed || delivery === 'late' || delivery === 'unknown' || expired) && (
+        <a href={href('login/email')}>{t.auth.linkedEmailLogin}</a>
       )}
       <Field label={t.auth.codeLabel} error={error}>
         <input
           className="ltr code"
           autoFocus
-          disabled={busy || expired || delivery === 'failed'}
+          disabled={busy || expired || failed}
           value={code}
           onChange={(e) =>
             setCode(toLatinDigits(e.target.value).replace(/\D/g, '').slice(0, CODE_LENGTH))
@@ -257,9 +288,9 @@ export function PhoneCodeStep({
         />
       </Field>
       <p className="muted small">
-        {expired ? t.error.code_expired : delivery !== 'failed' && fill(t.auth.expiresIn, { time: clock(left) })}
+        {expired ? t.error.code_expired : !failed && fill(t.auth.expiresIn, { time: clock(left) })}
       </p>
-      <Button type="submit" variant="primary" wide busy={busy} disabled={expired || delivery === 'failed'}>
+      <Button type="submit" variant="primary" wide busy={busy} disabled={expired || failed}>
         {t.auth.verifyCode}
       </Button>
       <div className="row">

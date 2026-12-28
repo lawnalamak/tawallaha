@@ -110,7 +110,9 @@ async function api(req: Request, env: Env, path: string) {
   if (emailRoute || (path.startsWith('/partner/v1/phone/') && req.method !== 'GET')) {
     const ip = req.headers.get('cf-connecting-ip')
     if (!ip || !env.AUTH_LIMIT || (emailRoute && !mailReady)) return unavailable()
-    if (!(await env.AUTH_LIMIT.limit({ key: ip })).success)
+    // Receipt checks must not use up the allowance for submitting a code.
+    const key = path === '/partner/v1/phone/code/status' ? 'receipt:' + ip : ip
+    if (!(await env.AUTH_LIMIT.limit({ key })).success)
       return Response.json({ error: 'rate_limited' }, { status: 429 })
   }
   const headers = new Headers()

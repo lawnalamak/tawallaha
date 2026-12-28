@@ -192,6 +192,7 @@ function Register({ email, onSignedIn }: FormProps) {
   if (pending)
     return (
       <PhoneCodeStep
+        key={pending.challengeId + ':' + pending.expiresAt}
         pending={pending}
         onPending={setPending}
         onBack={() => setPending(null)}
@@ -289,6 +290,7 @@ function Login({ email, onSignedIn }: FormProps) {
   if (pending)
     return (
       <PhoneCodeStep
+        key={pending.challengeId + ':' + pending.expiresAt}
         pending={pending}
         onPending={setPending}
         onBack={() => setPending(null)}
