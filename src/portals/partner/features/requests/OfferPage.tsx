@@ -3,8 +3,8 @@ import { Plus, X } from 'lucide-react'
 import {
   PartnerError,
   CURRENCIES,
+  keepSeen,
   offerMoved,
-  seenOffer,
   offerInput,
   toLatinDigits,
   type Attachment,
@@ -19,7 +19,14 @@ import { fromLocalInput, toLocalInput } from '../../domain/time'
 import { fill } from '../../i18n'
 import { Button, Empty, Field, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList, FilePicker } from '../../ui/files'
-import { ChangedOffer, draftKey, Unconfirmed, useOfferNow, useOfferSend } from './useOfferSend'
+import {
+  ChangedOffer,
+  draftKey,
+  Unconfirmed,
+  UnverifiedOffer,
+  useOfferNow,
+  useOfferSend,
+} from './useOfferSend'
 import { SIMULATOR } from '../../app/mode'
 import { NotAvailable } from '../NotAvailable'
 
@@ -28,15 +35,21 @@ export function OfferPage({ id }: { id: string }) {
   if (error instanceof PartnerError && error.code === 'not_found') return <NotAvailable />
   return (
     <Loaded data={data} error={error} retry={retry}>
-      {(r) => <OfferScreen request={r} />}
+      {(r) => <OfferScreen request={r} recheck={retry} />}
     </Loaded>
   )
 }
 
-function OfferScreen({ request: r }: { request: PartnerRequest }) {
+function OfferScreen({
+  request: r,
+  recheck,
+}: {
+  request: PartnerRequest
+  recheck: () => Promise<void>
+}) {
   const { t } = useApp()
   const { can: permitted } = useWorkspace()
-  const offer = useOfferSend(r)
+  const offer = useOfferSend(r, recheck)
   const now = useOfferNow()
   if (!permitted('offers.write') || !(offer.pending || can(r, 'send_offer') || can(r, 'revise_offer')))
     return (
@@ -141,10 +154,12 @@ function OfferForm({
     attachments: current?.attachments ?? [],
   })
   const [saved] = useState(() => draft.read())
-  const mark = seenOffer(r)
+  const { mark } = sending
   const [seen, setSeen] = useState(() => saved?.seen ?? mark)
   // Not while our own write is on its way: the record moving then is that very offer arriving.
-  const moved = !busy && offerMoved(seen, r)
+  // TA-21: a count gone from the record comes before any review, which could not be checked either.
+  const lost = !busy && sending.unverifiable(seen)
+  const moved = !busy && !lost && offerMoved(seen, r)
   const [values, setValues] = useState<Values>(() => ({
     ...blank(),
     ...saved,
@@ -160,10 +175,17 @@ function OfferForm({
   useEffect(() => {
     if (dirty) draft.write({ ...values, seen })
   }, [values, dirty, seen])
-  // A preview made over an offer that has since changed is not something to send.
+  // A count shown after the draft was begun is one the draft has seen, and keeps.
   useEffect(() => {
-    if (moved) setPreview(null)
-  }, [moved])
+    setSeen((was) => keepSeen(was, mark))
+    const kept = draft.read()
+    if (kept?.seen && keepSeen(kept.seen, mark) !== kept.seen)
+      draft.write({ ...kept, seen: keepSeen(kept.seen, mark) })
+  }, [mark])
+  // A preview made over an offer that has since changed, or cannot be checked, is not one to send.
+  useEffect(() => {
+    if (moved || lost) setPreview(null)
+  }, [moved, lost])
 
   const detailed = values.form === 'detailed'
   const negotiating = r.state === 'negotiating' && current
@@ -221,7 +243,7 @@ function OfferForm({
     </PageHead>
   )
 
-  if (preview && !moved)
+  if (preview && !moved && !lost)
     return (
       <div className="page">
         {head}
@@ -298,6 +320,7 @@ function OfferForm({
     <div className="page">
       {head}
       <form className="panel form" onSubmit={review} noValidate>
+        {lost && <UnverifiedOffer request={r} onRecheck={sending.recheck} />}
         {moved && (
           <ChangedOffer request={r}>
             <div>
@@ -487,7 +510,7 @@ function OfferForm({
         )}
         <p className="muted small">{t.offer.privacy}</p>
         <div className="row between">
-          <Button type="submit" variant="primary" disabled={moved}>
+          <Button type="submit" variant="primary" disabled={moved || lost}>
             {t.offer.preview}
           </Button>
           {(dirty || saved) && (

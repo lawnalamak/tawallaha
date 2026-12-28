@@ -177,7 +177,21 @@ export function switchboardSource(
       // Never dropped once named: a switchboard that does not know it writes nothing.
       if (expectedOfferRevision !== undefined) sent = { ...sent, expectedOfferRevision }
 
-      const { outcome, request } = await call('apply', sent, switchboardApplied)
+      let answered
+      try {
+        answered = await call('apply', sent, switchboardApplied)
+      } catch (error) {
+        // TA-21: one rolled back since the read refuses the condition it does not know. Said as
+        // that, so that the sender is asked to look again and not told the offer is wrong.
+        const invalid = error instanceof PartnerError && error.code === 'invalid'
+        if (invalid && expectedOfferRevision !== undefined) {
+          const view = await get(partner, id)
+          if (view && view.offerRevision === undefined)
+            throw new PartnerError('conflict', 'offer_unverified')
+        }
+        throw error
+      }
+      const { outcome, request } = answered
       const stored = request.offer
       if (request.id !== id || !stored) throw Error('the switchboard did not return the offer')
       if (sent.command === 'withdraw_offer') {

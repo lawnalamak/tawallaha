@@ -75,3 +75,14 @@ export function offerMoved(seen: string, request: Seen) {
   const counts = revision !== undefined && request.offerRevision !== undefined
   return mark !== offerMark(request.offers) || (counts && revision !== request.offerRevision)
 }
+
+/** TA-21: the record has gone quiet about a count the sender was shown. Nothing is written then. */
+export const countLost = (seen: string, request: Pick<PartnerRequest, 'offerRevision'>) =>
+  request.offerRevision === undefined && readSeen(seen).revision !== undefined
+
+/** The same offer, now shown with its count, holds the sender to it from then on. */
+export function keepSeen(seen: string, now: string) {
+  const was = readSeen(seen)
+  const is = readSeen(now)
+  return was.revision === undefined && was.mark === is.mark ? now : seen
+}

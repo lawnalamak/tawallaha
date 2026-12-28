@@ -290,4 +290,167 @@ test('with a switchboard from before the count, offers are sent, changed and wit
   await expect(sheet).toBeHidden()
   expect(api.board.offerOf(id)).toMatchObject({ price: 180, withdrawn: true })
   for (const body of applied(api)) expect(body).not.toHaveProperty('expectedOfferRevision')
+  // Never having had a count, there is nothing to check again.
+  await expect(unverified(page)).toHaveCount(0)
+})
+
+/*
+ * TA-21: a switchboard that stops giving the count, such as one rolled back, lifts no condition from
+ * a draft, a preview, a sheet or an unconfirmed offer that had it. Nothing is written by itself.
+ */
+const UNVERIFIED = 'لا نستطيع الآن التحقق من إصدار العرض'
+const unverified = (page: Page) => page.locator('.notice').filter({ hasText: UNVERIFIED })
+const recheck = (page: Page) => page.getByRole('button', { name: 'أعد التحقق', exact: true })
+const previewTitle = (page: Page) => page.getByRole('heading', { name: 'هكذا سيصل عرضك للعميل' })
+const revisions = (api: ApiServer) => applied(api).map((body) => body.expectedOfferRevision)
+
+test('a count that goes away closes the preview and holds the draft, even over a reload', async ({
+  page,
+  api,
+}) => {
+  const id = await offered(page, api)
+  await press(page, 'عدّل العرض')
+  await prepare(page, '180')
+
+  api.board.old = true
+  await refresh(page)
+  await expect(unverified(page)).toContainText(/العرض القائم الآن: .*200/)
+  await expect(previewTitle(page)).toHaveCount(0)
+  await expect(review(page)).toBeDisabled()
+  // Looking at the offer is not a way round: it could not be checked either.
+  await expect(page.getByRole('button', { name: 'راجعت العرض الحالي' })).toHaveCount(0)
+
+  await recheck(page).click()
+  await expect(unverified(page)).toContainText('تحققنا الآن ولم نحصل عليه بعد')
+  await page.reload()
+  await expect(page.getByLabel('السعر', { exact: true })).toHaveValue('180')
+  await expect(unverified(page)).toBeVisible()
+  await expect(review(page)).toBeDisabled()
+
+  api.board.old = false
+  await recheck(page).click()
+  await expect(unverified(page)).toHaveCount(0)
+  await expect(review(page)).toBeEnabled()
+  // The count is back and nothing was sent on the strength of that.
+  expect(revisions(api)).toEqual([0])
+
+  await prepare(page, '180')
+  await press(page, 'أرسل العرض')
+  await expect(page.locator('#next-step')).toBeVisible()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 180 })
+  expect(revisions(api)).toEqual([0, 1])
+})
+
+test('a count gone just before the press writes nothing; a change made meanwhile is reviewed', async ({
+  page,
+  api,
+}) => {
+  const id = await offered(page, api)
+  await press(page, 'عدّل العرض')
+  await prepare(page, '180')
+
+  api.board.old = true
+  await press(page, 'أرسل العرض')
+  await expect(unverified(page)).toBeVisible()
+  await expect(review(page)).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'أعد إرسال العرض نفسه' })).toHaveCount(0)
+  expect(revisions(api)).toEqual([0])
+
+  api.board.takeElsewhere(id, 150)
+  api.board.old = false
+  await recheck(page).click()
+  await expect(notice(page)).toContainText(/العرض القائم الآن: .*150/)
+  await expect(unverified(page)).toHaveCount(0)
+  await expect(review(page)).toBeDisabled()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 150 })
+  expect(revisions(api)).toEqual([0])
+})
+
+test('the withdraw sheet waits for the count, and opening it again does not forget it', async ({
+  page,
+  api,
+}) => {
+  const id = await offered(page, api)
+  await press(page, 'اسحب العرض')
+  const sheet = page.getByRole('dialog', { name: 'اسحب العرض' })
+  const confirm = sheet.getByRole('button', { name: 'اسحب العرض', exact: true })
+
+  api.board.old = true
+  await refresh(page)
+  await expect(sheet).toContainText(UNVERIFIED)
+  await expect(confirm).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await press(page, 'اسحب العرض')
+  await expect(sheet).toContainText(UNVERIFIED)
+  await expect(confirm).toBeDisabled()
+
+  api.board.old = false
+  await recheck(page).click()
+  await expect(confirm).toBeEnabled()
+  await expect(sheet).not.toContainText(UNVERIFIED)
+  expect(api.board.offerOf(id)).toMatchObject({ withdrawn: false })
+  expect(revisions(api)).toEqual([0])
+
+  await confirm.click()
+  await expect(sheet).toBeHidden()
+  expect(api.board.offerOf(id)).toMatchObject({ price: 200, withdrawn: true })
+  expect(revisions(api)).toEqual([0, 1])
+})
+
+test('an unconfirmed offer is not resent without its count, and is once it is back', async ({
+  page,
+  api,
+}) => {
+  const id = api.board.link(await register(page, api))
+  await open(page, `#/requests/${id}`)
+  await press(page, 'أرسل عرضًا')
+  await prepare(page, '200')
+  await loseWrite(page)
+  await press(page, 'أرسل العرض')
+  const resend = page.getByRole('button', { name: 'أعد إرسال العرض نفسه' })
+  await expect(resend).toBeVisible()
+
+  api.board.old = true
+  await refresh(page)
+  await expect(unverified(page)).toBeVisible()
+  await expect(resend).toHaveCount(0)
+  await page.reload()
+  await expect(unverified(page)).toBeVisible()
+  await expect(resend).toHaveCount(0)
+
+  api.board.old = false
+  await recheck(page).click()
+  await expect(resend).toBeVisible()
+  expect(api.board.writes).toBe(0)
+  await resend.click()
+  await expect(page.locator('#next-step')).toBeVisible()
+  await expect(resend).toHaveCount(0)
+  expect(api.board.offerOf(id)).toMatchObject({ price: 200 })
+  expect(revisions(api)).toEqual([0])
+})
+
+test('a draft begun before there was a count is held to the one it was later shown', async ({
+  page,
+  api,
+}) => {
+  api.board.old = true
+  const id = api.board.link(await register(page, api))
+  await open(page, `#/requests/${id}/offer`)
+  await page.getByLabel('السعر', { exact: true }).fill('200')
+  await expect(unverified(page)).toHaveCount(0)
+
+  api.board.old = false
+  const counted = page.waitForResponse(/\/requests\/[^/]+\?revision=1/)
+  await refresh(page)
+  await counted
+  await expect
+    .poll(() => page.evaluate(() => Object.values(localStorage).join(' ')))
+    .toMatch(/"seen":"none\.0"/)
+
+  api.board.old = true
+  await page.reload()
+  await expect(unverified(page)).toBeVisible()
+  await expect(review(page)).toBeDisabled()
+  expect(applied(api)).toHaveLength(0)
 })

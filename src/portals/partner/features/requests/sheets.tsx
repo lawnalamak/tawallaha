@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Attachment, RequestCommand } from '../../../../../shared/contracts/partner'
 import { useApp } from '../../app/context'
 import { fromLocalInput, toLocalInput } from '../../domain/time'
@@ -22,11 +22,13 @@ type Props = {
   busy: boolean
   /** The offer on the request, shown before it is withdrawn. */
   standing: string
+  /** Why it cannot be sent just now; while this is shown the button does nothing. */
+  held?: ReactNode
   onClose: () => void
   onSubmit: (command: RequestCommand) => void
 }
 
-export function CommandSheet({ kind, standing, busy, onClose, onSubmit }: Props) {
+export function CommandSheet({ kind, standing, held, busy, onClose, onSubmit }: Props) {
   const { t, toast } = useApp()
   const [text, setText] = useState('')
   const [when, setWhen] = useState(() => toLocalInput(Date.now() + 24 * 3_600_000))
@@ -58,6 +60,7 @@ export function CommandSheet({ kind, standing, busy, onClose, onSubmit }: Props)
 
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (held) return
     const value = text.trim()
     if (value.length < minimum) return setError(t.error.required)
     if (kind === 'add_proof') {
@@ -84,7 +87,8 @@ export function CommandSheet({ kind, standing, busy, onClose, onSubmit }: Props)
   return (
     <Sheet title={t.action[kind]} onClose={onClose}>
       <form className="form" onSubmit={submit} noValidate>
-        {kind === 'withdraw_offer' && (
+        {held}
+        {kind === 'withdraw_offer' && !held && (
           <p>
             <strong>{standing}</strong>
           </p>
@@ -121,6 +125,7 @@ export function CommandSheet({ kind, standing, busy, onClose, onSubmit }: Props)
               : 'primary'
           }
           busy={busy}
+          disabled={Boolean(held)}
         >
           {t.action[kind]}
         </Button>

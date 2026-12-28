@@ -33,6 +33,7 @@ import {
   type RequestCommand,
   type Session,
   changesOffer,
+  countLost,
   leftBy,
   offerMark,
   OFFER_REVISION_PARAM,
@@ -441,8 +442,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
       // own work there instead; anything else is not written over, and nothing reaches the source.
       const given = new URL(request.url).searchParams.get(OFFER_SEEN_PARAM)
       const seen = given !== null && changesOffer(sent.type) ? readSeen(given) : null
-      if (seen && seen.mark !== offerMark(view.offers))
-        if (!(known && leftBy(view.offers, sent))) throw new ApiError(409, 'offer_changed')
+      if (seen && !(known && leftBy(view.offers, sent))) {
+        if (seen.mark !== offerMark(view.offers)) throw new ApiError(409, 'offer_changed')
+        // TA-21: the record gave the sender a count and gives none now. Nothing is written blind.
+        if (countLost(given!, view)) throw new ApiError(409, 'offer_unverified')
+      }
       // A write that may already have landed goes to the record again under the same key.
       if (!known) {
         if (sent.type === 'view' && view.state !== 'new') {

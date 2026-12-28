@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  countLost,
+  keepSeen,
   leftBy,
   offerMark,
   offerMoved,
@@ -11,6 +13,7 @@ import {
   type Offer,
   type RequestCommand,
 } from '../../../../shared/contracts/partner'
+import { heldSeen } from '../app/counted'
 import { httpGateway } from '../data/http'
 import { offer as input, world } from './helpers'
 
@@ -138,4 +141,36 @@ test('TA-20: the screen asks for the count, and reads an answer with or without 
   }) as typeof fetch)
   assert.equal((await live.get(id)).offerRevision, 1)
   assert.equal(new URL(asked[0]!, 'https://portal.test').searchParams.get('revision'), '1')
+})
+
+/* TA-21: a count the sender was shown stays a condition, whatever the record says afterwards. */
+
+test('TA-21: a count that was shown and is gone is told apart from a record that never had one', () => {
+  const offers = [offer()]
+  const counted = seenOffer({ offers, offerRevision: 3 })
+  assert.equal(countLost(counted, { offerRevision: undefined }), true)
+  assert.equal(countLost(counted, { offerRevision: 3 }), false)
+  assert.equal(countLost(counted, { offerRevision: 4 }), false)
+  assert.equal(countLost(offerMark(offers), { offerRevision: undefined }), false)
+})
+
+test('TA-21: the same offer shown with a count holds the sender to it; nothing else is upgraded', () => {
+  const offers = [offer()]
+  const bare = seenOffer({ offers })
+  const counted = seenOffer({ offers, offerRevision: 3 })
+  assert.equal(keepSeen(bare, counted), counted)
+  // A count once held is neither dropped nor replaced without a look.
+  assert.equal(keepSeen(counted, bare), counted)
+  assert.equal(keepSeen(counted, seenOffer({ offers, offerRevision: 5 })), counted)
+  // Another offer is something to review, not to take over.
+  assert.equal(keepSeen(bare, seenOffer({ offers: [offer({ price: 9 })], offerRevision: 3 })), bare)
+})
+
+test('TA-21: a page keeps the count it showed for a request, each request and business apart', () => {
+  const offers = [offer()]
+  const counted = seenOffer({ offers, offerRevision: 3 })
+  assert.equal(heldSeen('b1', { id: 'r1', offers, offerRevision: 3 }), counted)
+  assert.equal(heldSeen('b1', { id: 'r1', offers }), counted)
+  assert.equal(heldSeen('b1', { id: 'r2', offers }), offerMark(offers))
+  assert.equal(heldSeen('b2', { id: 'r1', offers }), offerMark(offers))
 })

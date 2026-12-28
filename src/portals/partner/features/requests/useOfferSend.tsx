@@ -1,12 +1,16 @@
 /** Sends an offer so that a dropped connection can never turn into a second one. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  countLost,
+  keepSeen,
   leftBy,
   offerMoved,
+  PartnerError,
   type Offer,
   type PartnerRequest,
 } from '../../../../../shared/contracts/partner'
 import { errorText, useApp, useWorkspace } from '../../app/context'
+import { heldSeen } from '../../app/counted'
 import {
   clearPending,
   isUnsure,
@@ -59,7 +63,47 @@ export function ChangedOffer({ request, children }: { request: PartnerRequest; c
   )
 }
 
-export function useOfferSend(request: PartnerRequest) {
+/** TA-21: the record stopped giving the count the sender saw. Looking again is all there is to do. */
+export function UnverifiedOffer({
+  request,
+  onRecheck,
+}: {
+  request: PartnerRequest
+  onRecheck: () => Promise<void>
+}) {
+  const { t } = useApp()
+  const now = useOfferNow()
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState(false)
+  return (
+    <Notice tone="attention">
+      <div className="stack tight">
+        <span>{t.error.offer_unverified}</span>
+        <div>
+          <StateBadge state={request.state} />
+        </div>
+        <strong>{now(request.offers)}</strong>
+        {checked && !checking && <span className="small">{t.offer.stillUnverified}</span>}
+        <div>
+          <Button
+            busy={checking}
+            onClick={async () => {
+              setChecking(true)
+              await onRecheck()
+              // Still on screen after the read: the count did not come back.
+              setChecked(true)
+              setChecking(false)
+            }}
+          >
+            {t.offer.recheck}
+          </Button>
+        </div>
+      </div>
+    </Notice>
+  )
+}
+
+export function useOfferSend(request: PartnerRequest, recheck: () => Promise<void>) {
   const { gateway, t, toast } = useApp()
   const { ws, employeeId } = useWorkspace()
   const owner = { businessId: ws.business.id, employeeId, requestId: request.id }
@@ -67,6 +111,12 @@ export function useOfferSend(request: PartnerRequest) {
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   const arrived = pending !== null && offerArrived(request, pending.command)
+  /** What a write from this screen is made under. */
+  const mark = heldSeen(owner.businessId, request)
+  /** TA-21: whether a write made under `seen` could not be checked against the record. */
+  const unverifiable = (seen: string | undefined) =>
+    countLost(mark, request) || (seen !== undefined && countLost(seen, request))
+  const lost = !arrived && pending !== null && unverifiable(pending.seen)
   // The record has moved on and what is there is not this attempt: resending would write over it.
   const overtaken =
     !arrived &&
@@ -92,9 +142,16 @@ export function useOfferSend(request: PartnerRequest) {
   useEffect(() => {
     if (arrived) sent()
   }, [arrived])
+  // An attempt made without a count, now shown with one, is held to it from here on.
+  useEffect(() => {
+    if (!pending?.seen || keepSeen(pending.seen, mark) === pending.seen) return
+    const held = { ...pending, seen: keepSeen(pending.seen, mark) }
+    savePending(owner, held)
+    setPending(held)
+  }, [pending, mark])
 
   async function deliver(attempt: PendingOffer) {
-    if (running.current) return false
+    if (running.current || unverifiable(attempt.seen)) return false
     running.current = true
     setBusy(true)
     // Saved before sending, so closing or reloading the page mid-way keeps the same key.
@@ -109,7 +166,9 @@ export function useOfferSend(request: PartnerRequest) {
       }
       return true
     } catch (error) {
-      if (isUnsure(error)) setPending(attempt)
+      // A resend that cannot be checked says nothing about the first attempt: its key is kept.
+      const unchecked = error instanceof PartnerError && error.message === 'offer_unverified'
+      if (isUnsure(error) || (unchecked && pending)) setPending(attempt)
       else settle()
       toast(errorText(t, error), true)
       return false
@@ -123,6 +182,10 @@ export function useOfferSend(request: PartnerRequest) {
     pending: arrived ? null : pending,
     busy,
     overtaken,
+    lost,
+    mark,
+    unverifiable,
+    recheck,
     request,
     send: (command: OfferCommand, seen: string) => deliver({ key: crypto.randomUUID(), command, seen }),
     retry: () => (pending ? deliver(pending) : Promise.resolve(false)),
@@ -145,9 +208,18 @@ export function Unconfirmed({
     <section className="panel stack tight next" aria-labelledby="unconfirmed">
       <h2 id="unconfirmed">{t.offer.unconfirmedTitle}</h2>
       {/* "Send it again" is no advice once something else is on the record. */}
-      {!offer.overtaken && <p>{t.offer.unconfirmedBody}</p>}
+      {!offer.overtaken && !offer.lost && <p>{t.offer.unconfirmedBody}</p>}
       <p className="price">{f.money(offerTotal(input), input.currency)}</p>
-      {offer.overtaken && !offer.busy ? (
+      {offer.lost && !offer.busy ? (
+        <>
+          <UnverifiedOffer request={offer.request} onRecheck={offer.recheck} />
+          <div>
+            <Button variant="ghost" onClick={offer.discard}>
+              {t.offer.discardAttempt}
+            </Button>
+          </div>
+        </>
+      ) : offer.overtaken && !offer.busy ? (
         <ChangedOffer request={offer.request}>
           <div>
             <Button onClick={() => (offer.discard(), location.hash !== href(path) && navigate(path))}>

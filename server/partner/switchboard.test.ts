@@ -527,22 +527,6 @@ test('TA-20: a switchboard from before the count is read and written as before',
   }
 })
 
-test('TA-20: a count that was shown is never dropped to get a write through', async () => {
-  const { board, write, saw, standing, applied } = await counted()
-  await write(offer(200), 'first', await saw())
-  const old = await saw()
-  board.old = true
-
-  assert.deepEqual(answer(await write(offer(180, 'revise_offer'), 'a1', old)), [422, 'invalid'])
-  assert.deepEqual(standing(), { price: 200, withdrawn: false })
-  assert.deepEqual(
-    applied()
-      .filter((body) => body.key === 'a1')
-      .map((body) => body.expectedOfferRevision),
-    [1],
-  )
-})
-
 test('TA-20: a tab from before the count writes as it did; a broken count writes nothing', async () => {
   const { tab, id, look, write, applied } = await counted()
   assert.equal((await write(offer(200), 'a1', await look())).status, 200)
@@ -552,4 +536,82 @@ test('TA-20: a tab from before the count writes as it did; a broken count writes
   const broken = `${await look()}.x`
   assert.deepEqual(answer(await write(offer(170, 'revise_offer'), 'a3', broken)), [409, OFFERED])
   assert.equal(applied().length, 2)
+})
+
+/*
+ * TA-21: a switchboard that stops giving the count, such as after being rolled back, lifts no
+ * condition. Nothing is written until the count the sender saw can be checked again.
+ */
+const UNVERIFIED = 'offer_unverified'
+
+for (const kind of ['send_offer', 'revise_offer', 'withdraw_offer'])
+  test(`TA-21: ${kind} under a count that is gone writes nothing, and writes once it is back`, async () => {
+    const { board, write, saw, screen, applied } = await counted()
+    if (kind !== 'send_offer') await write(offer(200), 'first', await saw())
+    const command = kind === 'withdraw_offer' ? withdraw() : offer(190, kind)
+    const old = await saw()
+    const writes = board.writes
+    board.old = true
+
+    assert.deepEqual(answer(await write(command, 'a1', old)), [409, UNVERIFIED])
+    assert.ok(!('offerRevision' in (await screen())))
+    assert.equal(board.writes, writes)
+    // Not even tried: the switchboard is not handed a write whose condition it cannot check.
+    assert.equal(applied().filter((body) => body.key === 'a1').length, 0)
+
+    board.old = false
+    assert.equal(board.writes, writes, 'nothing is written by itself once the count is back')
+    assert.equal((await write(command, 'a1', old)).status, 200)
+    assert.equal(board.writes, writes + 1)
+  })
+
+test('TA-21: after the count is back, a change made meanwhile is reviewed first', async () => {
+  const { board, id, write, saw, standing } = await counted()
+  await write(offer(200), 'first', await saw())
+  const old = await saw()
+  board.old = true
+  assert.deepEqual(answer(await write(offer(180, 'revise_offer'), 'a1', old)), [409, UNVERIFIED])
+  board.takeElsewhere(id, 150)
+  assert.deepEqual(answer(await write(offer(180, 'revise_offer'), 'a1', old)), [409, OFFERED])
+  board.old = false
+  assert.deepEqual(answer(await write(offer(180, 'revise_offer'), 'a1', old)), [409, OFFERED])
+  assert.deepEqual(standing(), { price: 150, withdrawn: false })
+})
+
+test('TA-21: the count lost between the read and the write is said as that, and writes nothing', async () => {
+  const { board, write, saw, standing } = await counted()
+  await write(offer(200), 'first', await saw())
+  const old = await saw()
+  board.beforeApply = () => {
+    board.beforeApply = null
+    board.old = true
+  }
+  assert.deepEqual(answer(await write(offer(180, 'revise_offer'), 'a1', old)), [409, UNVERIFIED])
+  assert.deepEqual(standing(), { price: 200, withdrawn: false })
+  assert.equal(board.writes, 1)
+})
+
+test('TA-21: a refusal that is not about the count stays what it was', async () => {
+  const { board, write, saw, standing } = await counted()
+  await write(offer(200), 'first', await saw())
+  const old = await saw()
+  // Refuses the write while still giving the count.
+  board.beforeApply = () => {
+    board.beforeApply = null
+    board.refuseNext = 'invalid'
+  }
+  assert.deepEqual(answer(await write(offer(180, 'revise_offer'), 'a1', old)), [422, 'invalid'])
+  assert.deepEqual(standing(), { price: 200, withdrawn: false })
+})
+
+test('TA-21: a record that never gave a count is written as before, rolled back or not', async () => {
+  const { board, write, saw, standing, applied } = await counted()
+  board.old = true
+  assert.equal((await write(offer(200), 'a1', await saw())).status, 200)
+  const bare = await saw()
+  // The count arriving afterwards does not refuse a screen that never saw one.
+  board.old = false
+  assert.equal((await write(offer(180, 'revise_offer'), 'a2', bare)).status, 200)
+  assert.deepEqual(standing(), { price: 180, withdrawn: false })
+  assert.ok(!('expectedOfferRevision' in applied().at(-1)))
 })

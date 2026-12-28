@@ -76,6 +76,8 @@ export function switchboardStandIn(now: () => number = Date.now) {
     /** Runs between the portal's read and the write. */
     beforeApply: null as null | ((id: string) => void),
     writes: 0,
+    /** Refuses the next write with this, whatever it says. */
+    refuseNext: null as null | SwitchboardRefusal,
     /** Every body received, as sent. */
     asked: [] as string[],
 
@@ -143,7 +145,14 @@ export function switchboardStandIn(now: () => number = Date.now) {
       if (!target || !theirs(target)) return refuse('not_found')
       if (route === '/v1/requests/get') return Response.json({ request: shown(target, asked) })
       standIn.beforeApply?.(target.id)
+      // It may have been rolled back since the read: the write meets the older one.
+      if (standIn.old && named) return Response.json({ error: 'invalid' }, { status: 400 })
       target = row(body.id)
+      if (standIn.refuseNext) {
+        const refused = standIn.refuseNext
+        standIn.refuseNext = null
+        return refuse(refused)
+      }
       const outcome = apply(target, body)
       if (outcome instanceof Response) return outcome
       if (standIn.loseReply) throw Error('the answer was lost')
