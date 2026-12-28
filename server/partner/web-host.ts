@@ -1,3 +1,4 @@
+import { remotePhone, phoneReady } from './remote-phone'
 import { portalSource, exchange, cleanInvites } from './opportunities'
 import { partnerPortalObject } from './durable-object'
 import { bindingSource, type Binding } from './binding'
@@ -21,9 +22,15 @@ interface Env {
   PARTNER_REQUESTS?: Binding
   PARTNER_REGISTRY?: Binding
   PARTNER_PHONE?: Binding
+  PARTNER_PHONE_SECRET?: string
   PARTNER_OTP?: string
   AUTH_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
+
+const phoneService = (env: Env) =>
+  env.PARTNER_OTP === 'on' && env.AUTH_LIMIT
+    ? env.PARTNER_PHONE ?? remotePhone(env.PARTNER_PHONE_SECRET)
+    : undefined
 
 export class PartnerPortal extends partnerPortalObject<Env>((env, storage) => ({
   origins: [origin],
@@ -31,14 +38,9 @@ export class PartnerPortal extends partnerPortalObject<Env>((env, storage) => ({
   requests: env.PARTNER_REQUESTS ? bindingSource(env.PARTNER_REQUESTS) : portalSource(storage),
   portalOffers: !env.PARTNER_REQUESTS,
   registry: env.PARTNER_REGISTRY ? bindingRegistry(env.PARTNER_REGISTRY) : undefined,
-  // Dedicated, private WhatsApp binding. The sender must validate its phone ID and template.
-  phone:
-    env.PARTNER_PHONE && env.PARTNER_OTP === 'on' && env.AUTH_LIMIT
-      ? {
-          proofs: bindingPhone(env.PARTNER_PHONE, { codes: true }),
-          home: origin + root + '/',
-        }
-      : undefined,
+  phone: ((service) => service
+    ? { proofs: bindingPhone(service, { codes: true, timeoutMs: 14000 }), home: origin + root + '/' }
+    : undefined)(phoneService(env)),
   mailer: env.PERSONAL
     ? {
         async sendCode({ to, code }) {
@@ -81,6 +83,13 @@ async function api(req: Request, env: Env, path: string) {
   const mailReady = Boolean(
     env.PERSONAL || (env.RESEND_API_KEY && env.MAIL_FROM) || (env.EMAIL && env.PARTNER_MAIL_FROM),
   )
+  if (req.method === 'GET' && path === '/partner/v1/phone/availability' && !env.PARTNER_PHONE) {
+    const service = phoneService(env)
+    const ready = service && await phoneReady(service)
+    return Response.json(ready ? { enabled: true, code: true } : { enabled: false }, {
+      headers: { 'cache-control': 'no-store' },
+    })
+  }
   if (req.method === 'GET' && path === '/partner/v1/availability') {
     const ready = env.PERSONAL
       ? (
