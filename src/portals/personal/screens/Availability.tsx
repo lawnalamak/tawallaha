@@ -4,6 +4,23 @@ import { usePrefs } from '../ui/prefs'
 type Channels = { email: boolean; whatsapp: boolean; providers: boolean }
 export function useChannels(active: boolean) {
   const [channels, setChannels] = useState<Channels | null>(null)
+  const [round, setRound] = useState(0)
+  const blocked = channels?.email === false && !channels.whatsapp
+  // يُعاد السؤال عند الرجوع إلى التطبيق، وكل نصف دقيقة ما دام الدخول كله متعذرًا.
+  useEffect(() => {
+    if (!active) return
+    const again = () => {
+      if (document.visibilityState === 'visible') setRound(n => n + 1)
+    }
+    document.addEventListener('visibilitychange', again)
+    window.addEventListener('online', again)
+    const timer = blocked ? window.setInterval(again, 30_000) : undefined
+    return () => {
+      document.removeEventListener('visibilitychange', again)
+      window.removeEventListener('online', again)
+      window.clearInterval(timer)
+    }
+  }, [active, blocked])
   useEffect(() => {
     if (!active) return
     const controller = new AbortController()
@@ -34,7 +51,7 @@ export function useChannels(active: boolean) {
       window.clearTimeout(timeout)
       controller.abort()
     }
-  }, [active])
+  }, [active, round])
   return active ? channels : null
 }
 
