@@ -120,7 +120,12 @@ export function* receipts(payload: unknown, phoneId: string, wabaId: string) {
       if (typeof to !== 'string' || !phone.test(to) || typeof id !== 'string' || !messageId.test(id))
         continue
       if (status === 'read' || status === 'delivered' || status === 'failed' || status === 'sent')
-        yield { to, id, status: status as import('./delivery.js').Receipt }
+        yield {
+          to, id, status: status as import('./delivery.js').Receipt,
+          ...(status === 'failed' && Array.isArray(raw.errors) &&
+            raw.errors.some(e => record(e) && String(e.code) === '131042')
+            ? { serviceFailure: true } : {}),
+        }
     }
   }
 }

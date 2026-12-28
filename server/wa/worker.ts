@@ -121,11 +121,11 @@ const day = 86400000
 /** How long the welcome waits for a partner's first message after signing in. */
 const welcomeWait = 7 * day
 /** Short-lived marks on a partner's room, kept apart from the thread so that they outlive it. */
-type CodeReceipt = { id: string; status: delivery.Receipt }
+type CodeReceipt = { id: string; status: delivery.Receipt; serviceFailure?: boolean }
 type Flags = {
   codeUntil?: number
   welcomeUntil?: number
-  otp?: { ticket: string; message?: string; status?: delivery.Receipt; early?: CodeReceipt[] }
+  otp?: { ticket: string; message?: string; status?: delivery.Receipt; serviceFailure?: boolean; early?: CodeReceipt[] }
 }
 const maxAge = windowMs
 function allowed(env: Environment, item: Incoming) {
@@ -180,13 +180,13 @@ async function boundedBody(body: ReadableStream<Uint8Array>, limit: number) {
   return bytes.buffer
 }
 export default {
-  async fetch(req: Request, env: Environment) {
+  async fetch(req: Request, env: Environment, ctx?: { waitUntil(work: Promise<unknown>): void }) {
     const url = new URL(req.url)
     if (url.pathname.startsWith(phonePrefix)) {
       if (!env.PARTNER_PHONE_SECRET || req.method !== 'POST' || !req.body || !req.headers.has('x-tw-auth'))
         return response(404)
       try {
-        return await portalPhone(req, env, await boundedBody(req.body, 4096))
+        return await portalPhone(req, env, await boundedBody(req.body, 4096), ctx)
       } catch {
         return response(503)
       }
@@ -302,7 +302,7 @@ export default {
         const stored = await roomFor(event.to).fetch(
           new Request('https://chat.internal/receipt', {
             method: 'POST',
-            body: JSON.stringify({ id: event.id, status: event.status }),
+            body: JSON.stringify({ id: event.id, status: event.status, serviceFailure: event.serviceFailure }),
           }),
         )
         if (!stored.ok) return response(503)
@@ -366,20 +366,21 @@ export class PilotChat {
     this.id = state.id.toString()
   }
   private async receipt(req: Request) {
-    const event = (await req.json()) as { id: string; status: delivery.Receipt }
+    const { serviceFailure, ...event } = (await req.json()) as CodeReceipt
     // Authentication has no conversation entry, including for first-time partners.
     const flags = await this.flags()
     const proof = flags?.otp
     if (proof && proof.message === event.id) {
       if (delivery.advances(proof.status, event.status)) {
         proof.status = event.status
+        proof.serviceFailure = event.status === 'failed' && serviceFailure === true
         await this.db.put('partner-flags', flags)
       }
       return response(204)
     }
     if (proof && !proof.message) {
       // A signed webhook can beat Graph's HTTP acknowledgement.
-      proof.early = [...(proof.early ?? []), event].slice(-8)
+      proof.early = [...(proof.early ?? []), { ...event, serviceFailure }].slice(-8)
       await this.db.put('partner-flags', flags)
     }
     const thread = await this.db.get<Thread>(key)
@@ -560,7 +561,9 @@ export class PilotChat {
     // Do not disclose read receipts, account membership, message IDs or provider diagnostics.
     const result = status === 'read' || status === 'delivered' ? 'delivered'
       : status === 'failed' ? 'failed' : 'pending'
-    return Response.json({ status: result }, { headers: { 'cache-control': 'no-store' } })
+    const service = result === 'failed' && proof?.serviceFailure === true
+    return Response.json({ status: result, ...(service ? { reason: 'service' } : {}) },
+      { headers: { 'cache-control': 'no-store' } })
   }
   private async sendSignInCode(req: Request) {
     const env = this.env
@@ -590,11 +593,11 @@ export class PilotChat {
       )
       const flags = await this.flags()
       if (flags?.otp?.ticket === ticket) {
-        let status: delivery.Receipt | undefined
+        let early: CodeReceipt | undefined
         for (const item of flags.otp.early ?? []) {
-          if (item.id === message && delivery.advances(status, item.status)) status = item.status
+          if (item.id === message && delivery.advances(early?.status, item.status)) early = item
         }
-        flags.otp = { ticket, message, status }
+        flags.otp = { ticket, message, status: early?.status, serviceFailure: early?.serviceFailure }
         await this.db.put('partner-flags', flags)
       }
     } catch (error) {

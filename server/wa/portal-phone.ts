@@ -1,3 +1,4 @@
+import { reportSenderHealth } from './sender-health.js'
 import * as accounts from './accounts.js'
 import { networkOn } from './network.js'
 import { otpOn, trustedSender } from './partner-otp.js'
@@ -26,7 +27,10 @@ function senderConfigured(env: Environment, now = Date.now()) {
   )
 }
 
-export async function portalPhone(req: Request, env: Environment, raw: ArrayBuffer | null) {
+export async function portalPhone(
+  req: Request, env: Environment, raw: ArrayBuffer | null,
+  ctx?: { waitUntil(work: Promise<unknown>): void },
+) {
   const url = new URL(req.url)
   const secret = env.PARTNER_PHONE_SECRET
   const action = url.pathname.slice(phonePrefix.length)
@@ -44,6 +48,7 @@ export async function portalPhone(req: Request, env: Environment, raw: ArrayBuff
   if (!await authentic(secret, payload(action, at, nonce, text), mac)) return hidden()
   if (action === 'ready') {
     if (!senderConfigured(env)) return hidden()
+    ctx?.waitUntil(reportSenderHealth(env))
     return Response.json({ ready: true }, { headers: { 'cache-control': 'no-store' } })
   }
   const accepted = await accounts.exchange(env, { reservePhoneNonce: nonce, until: Number(at) + 31000 })
