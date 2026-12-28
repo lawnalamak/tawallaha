@@ -201,14 +201,24 @@ final class ApiClient: @unchecked Sendable {
   private var turn = 0
   /** طلبات خروج أو حذف تنتظر رد الخادم. */
   private var leaving = 0
-  /** كوكي الجلسة حين انتهى طلب خروج أو حذف دون رد يُعتد به. */
-  private var doubted: [String]?
+  /** انتهى طلب خروج أو حذف دون رد يُعتد به، ولم يؤكد الخادم الجلسة بعده. */
+  private var unconfirmed: Bool
   /** إلغاء سبق تسجيل طلبه. */
   private var cancelled: Set<String> = []
 
+  /** ملف فارغ: وجوده وحده يعني خروجًا أو حذفًا لم يتأكد. لا كوكي فيه ولا هوية. */
+  static var departureMarker: URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("tawallaha-departure-unconfirmed")
+  }
+  private let marker: URL
+
   /** `device` يظهر في «أجهزتي»: ‏iPhone أو iPad. */
-  init(server: URL, device: String, web: URL? = nil) {
+  init(server: URL, device: String, web: URL? = nil, marker: URL = ApiClient.departureMarker) {
     self.server = server
+    self.marker = marker
+    // من تشغيل سابق: طلب لم يُرد عليه، أو أُغلق التطبيق وهو معلق.
+    unconfirmed = FileManager.default.fileExists(atPath: marker.path)
     self.web = web
     agent = "Tawallaha-iOS/1.0 (\(device))"
     let configuration = URLSessionConfiguration.default
@@ -299,6 +309,8 @@ final class ApiClient: @unchecked Sendable {
       lock.withLock {
         turn += 1
         leaving += 1
+        // تُكتب قبل أن يغادر الطلب، فتبقى ولو أُغلق التطبيق قبل الرد.
+        remember()
       }
     }
     let asked = lock.withLock { turn }
@@ -325,27 +337,39 @@ final class ApiClient: @unchecked Sendable {
 
   /** ما يقوله انتهاء طلب من الصفحة عن جلستها. */
   private func finished(_ request: URLRequest, status: Int?, asked: Int) {
-    let now = cookies()
     lock.withLock {
       if request.httpMethod == "DELETE" {
         turn += 1
         leaving -= 1
         // انقطاع أو مهلة أو خطأ خادم: لا يُعرف هل نُفّذ الطلب.
-        doubted = (status ?? 500) < 500 ? nil : now
+        unconfirmed = (status ?? 500) >= 500
+        remember()
       } else if status == 200, asked == turn, leaving == 0, request.url?.path.hasSuffix("/snapshot") == true {
         // طلب بدأ بعد آخر خروج أو حذف، وأجاب الخادم بأن الجلسة قائمة.
-        doubted = nil
+        unconfirmed = false
+        remember()
       }
+    }
+  }
+
+  /** يطابق ما على الجهاز الحالة. يُستدعى والقفل ممسوك. */
+  private func remember() {
+    let files = FileManager.default
+    if leaving > 0 || unconfirmed {
+      // إن تعذرت الكتابة بقي المنع في الذاكرة وحدها.
+      try? files.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+      _ = files.createFile(atPath: marker.path, contents: nil)
+    } else {
+      try? files.removeItem(at: marker)
     }
   }
 
   /**
    * لا يبدأ جلب خاص ما دام خروج أو حذف ينتظر رد الخادم، ولا بعد طلب لم يُرد عليه
-   * حتى يؤكد الخادم الجلسة أو تتبدل الكوكي.
+   * (ولو أُعيد فتح التطبيق) حتى يؤكد الخادم الجلسة.
    */
   private func closed() -> Bool {
-    let now = cookies()
-    return lock.withLock { leaving > 0 || doubted == now }
+    lock.withLock { leaving > 0 || unconfirmed }
   }
 
   private func isPrivateFile(_ request: URLRequest) -> Bool {

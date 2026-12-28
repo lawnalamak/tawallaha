@@ -135,7 +135,10 @@ func url(_ text: String) -> URL { URL(string: text)! }
     defer { try? FileManager.default.removeItem(at: web) }
     let page = Data("<p>public</p>".utf8)
     try page.write(to: web.appendingPathComponent("privacy.html"))
-    let client = ApiClient(server: server, device: "iPhone", web: web)
+    let state = FileManager.default.temporaryDirectory.appendingPathComponent("tw-state-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: state) }
+    let marker = state.appendingPathComponent("departure-unconfirmed")
+    var client = ApiClient(server: server, device: "iPhone", web: web, marker: marker)
     let app = ["x-tawallaha-client": "personal", "content-type": "application/json"]
 
     /** الرسالة كما يرسلها bridge.js، والرد كما يستقبله. */
@@ -204,7 +207,7 @@ func url(_ text: String) -> URL { URL(string: text)! }
     check(file?.status == 206 && file?.body == Data("RIFF".utf8), "player reads a range", "\(file?.status ?? 0)")
     check(file?.headers["content-type"] == "audio/wav", "type kept")
 
-    let again = ApiClient(server: server, device: "iPhone")
+    let again = ApiClient(server: server, device: "iPhone", marker: marker)
     check(await call("GET", "/snapshot", through: again).status == 200, "session survives a new client")
 
     var other = app
@@ -363,11 +366,11 @@ func url(_ text: String) -> URL { URL(string: text)! }
     // وصل بعد طلب الخروج وقبل رد الخادم عليه.
     let d = try await member("show-d@example.com")
     _ = try await harness("hold?path=/api/personal/files/")
-    let playing = Task { () -> Int in (try? await client.respond(to: d.file, range: "bytes=0-"))?.status ?? 0 }
+    let playing = Task { [client] () -> Int in (try? await client.respond(to: d.file, range: "bytes=0-"))?.status ?? 0 }
     try await waitUntilHeld()
     _ = try await harness("hold?path=/api/personal/session")
     let dHeaders = try! JSONSerialization.data(withJSONObject: d.headers)
-    let quitting = Task {
+    let quitting = Task { [client] in
       let message: [String: Any] = [
         "method": "DELETE", "path": "/api/personal/session",
         "headers": try! JSONSerialization.jsonObject(with: dHeaders),
@@ -388,7 +391,7 @@ func url(_ text: String) -> URL { URL(string: text)! }
       var message: [String: Any] = ["method": "DELETE", "path": "/api/personal" + path, "headers": headers]
       if let id { message["id"] = id }
       let data = try! JSONSerialization.data(withJSONObject: message)
-      return Task { await client.reply(to: try! JSONSerialization.jsonObject(with: data)).value?["status"] as? Int }
+      return Task { [client] in await client.reply(to: try! JSONSerialization.jsonObject(with: data)).value?["status"] as? Int }
     }
     /** لا عرض ولا جزء ولا مشاركة، ولا طلب يغادر الجهاز؛ وملفات الحزمة تعمل. */
     func shut(_ file: URL, _ name: String) async throws {
@@ -461,7 +464,7 @@ func url(_ text: String) -> URL { URL(string: text)! }
 
     // حذف لم يُرد عليه ردًا يُعتد به: يبقى المنع حتى يؤكد الخادم الجلسة.
     _ = try await harness("hold?path=/api/personal/snapshot")
-    let early = Task { await client.reply(to: ["method": "GET", "path": "/api/personal/snapshot", "headers": app]).value?["status"] as? Int }
+    let early = Task { [client] in await client.reply(to: ["method": "GET", "path": "/api/personal/snapshot", "headers": app]).value?["status"] as? Int }
     try await waitUntilHeld()
     _ = try await harness("fail?path=/api/personal/account&status=503")
     check(await leave("/account", f.headers).value == 503, "delete gets no answer")
@@ -489,9 +492,111 @@ func url(_ text: String) -> URL { URL(string: text)! }
     check(await leave("/session", g.headers).value == 503, "sign out fails")
     try await shut(g.file, "sign out failed")
     let h = try await member("gate-h@example.com")
+    try await shut(h.file, "new sign in before the server confirms")
+    check(await call("GET", "/snapshot").status == 200, "new session confirmed")
     try await open(h.file, "new sign in")
 
-    let dead = ApiClient(server: url("https://127.0.0.1:1"), device: "iPhone")
+    // إعادة فتح التطبيق: عميل جديد لا يحمل من سابقه إلا ما على الجهاز.
+    func reopen() { client = ApiClient(server: server, device: "iPhone", web: web, marker: marker) }
+    /** كل ما حُفظ عن الخروج المعلق: أسماء الملفات وأحجامها. */
+    func saved() -> [String] {
+      let names = (try? FileManager.default.contentsOfDirectory(atPath: state.path)) ?? []
+      return names.map { name in
+        let file = state.appendingPathComponent(name).path
+        let size = (try? FileManager.default.attributesOfItem(atPath: file))?[.size] as? Int
+        return "\(name):\(size ?? -1)"
+      }
+    }
+    let flag = ["departure-unconfirmed:0"]
+    check(saved() == [], "nothing kept when confirmed", "\(saved())")
+
+    // حذف لم يُرد عليه ثم أُعيد فتح التطبيق.
+    let i = try await member("reopen-i@example.com")
+    check(await call("GET", "/snapshot").status == 200, "confirmed")
+    _ = try await harness("fail?path=/api/personal/account&status=503")
+    check(await leave("/account", i.headers).value == 503, "delete gets no answer")
+    check(saved() == flag, "only an empty flag is kept", "\(saved())")
+    reopen()
+    try await shut(i.file, "reopened after unanswered delete")
+    check(await call("GET", "/health").status == 200, "unrelated answer")
+    _ = try await harness("fail?path=/api/personal/snapshot&status=503")
+    check(await call("GET", "/snapshot").status == 503, "server cannot confirm")
+    try await shut(i.file, "still unconfirmed")
+    reopen()
+    try await shut(i.file, "reopened twice")
+    check(await call("GET", "/snapshot").status == 200, "session confirmed by the server")
+    check(saved() == [], "flag removed", "\(saved())")
+    try await open(i.file, "after confirmation")
+    reopen()
+    try await open(i.file, "reopened after confirmation")
+
+    // أُغلق التطبيق والطلب معلق، فلا رد يصله أبدًا.
+    _ = try await harness("hold?path=/api/personal/account")
+    let killed = leave("/account", stranger)
+    try await waitUntilHeld()
+    check(saved() == flag, "flag written before the request leaves")
+    reopen()
+    try await shut(i.file, "closed while delete pending")
+    check(await call("GET", "/snapshot").status == 200, "confirmed after restart")
+    try await open(i.file, "after restart confirmation")
+    _ = try await harness("release")
+    _ = await killed.value
+
+    // طلبان: رُد على أحدهما وأُغلق التطبيق قبل الآخر.
+    _ = try await harness("hold?path=/api/personal/account")
+    let lagging = leave("/account", stranger)
+    try await waitUntilHeld()
+    check(await leave("/account", stranger).value == 409, "second answered first")
+    check(saved() == flag, "flag stays while one is pending", "\(saved())")
+    _ = try await harness("release")
+    check(await lagging.value == 409, "first answered")
+    check(saved() == [], "flag removed after both", "\(saved())")
+
+    // رفض صريح: لا شك يبقى بعد إعادة الفتح.
+    reopen()
+    try await open(i.file, "reopened after refusal")
+
+    // نفذ الخادم الخروج وضاع رده.
+    _ = try await harness("hold?path=/api/personal/session")
+    let unheard = leave("/session", i.headers)
+    try await waitUntilHeld()
+    reopen()
+    try await shut(i.file, "reopened after lost sign out reply")
+    check(await call("GET", "/snapshot").status == 401, "server says signed out")
+    try await shut(i.file, "a dead session does not reopen")
+    _ = try await harness("release")
+    _ = await unheard.value
+
+    // خروج دون اتصال ثم إعادة فتح، ثم إعادة الإرسال.
+    let j = try await member("reopen-j@example.com")
+    check(await call("GET", "/snapshot").status == 200, "confirmed")
+    client = ApiClient(server: url("https://127.0.0.1:1"), device: "iPhone", marker: marker)
+    check(await leave("/session", j.headers).value == nil, "offline sign out")
+    reopen()
+    try await shut(j.file, "reopened after offline sign out")
+    check(await leave("/session", j.headers).value == 204, "sign out retried after reopening")
+    check(saved() == [], "flag removed after sign out", "\(saved())")
+
+    // ودخول جديد بعد إعادة الفتح لا ينكسر.
+    let k = try await member("reopen-k@example.com")
+    _ = try await harness("fail?path=/api/personal/session&status=503")
+    check(await leave("/session", k.headers).value == 503, "sign out fails")
+    reopen()
+    let l = try await member("reopen-l@example.com")
+    check(await call("GET", "/snapshot").status == 200, "new session confirmed")
+    try await open(l.file, "new account after reopening")
+    reopen()
+    try await open(l.file, "and after another reopening")
+
+    // تعذر حفظ العلامة: الخروج يُرسل، والمنع قائم ما دام التطبيق مفتوحًا.
+    client = ApiClient(
+      server: server, device: "iPhone", web: web,
+      marker: web.appendingPathComponent("privacy.html").appendingPathComponent("flag"))
+    _ = try await harness("fail?path=/api/personal/session&status=503")
+    check(await leave("/session", l.headers).value == 503, "sign out still sent")
+    try await shut(l.file, "flag cannot be written")
+
+    let dead = ApiClient(server: url("https://127.0.0.1:1"), device: "iPhone", marker: marker)
     let (value, error) = await dead.reply(to: ["method": "GET", "path": "/api/personal/health", "headers": app])
     check(value == nil && error == "network", "network failure is an error", "\(String(describing: error))")
     let (junk, why) = await client.reply(to: ["method": "GET", "path": "/elsewhere"])

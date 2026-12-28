@@ -276,6 +276,35 @@ test('حذف ينتظر رد الخادم لا يبدأ جلب صورة، ورف
   expect((await session()).phone).toBe('•••• 2222')
 })
 
+test('حذف لم يتأكد ثم إعادة فتح التطبيق: لا صورة حتى يؤكد الخادم الجلسة', async () => {
+  const image = page.locator('img[src^="/api/personal/files/"]').first()
+  const shows = () =>
+    expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await page.goto(ORIGIN + '/index.html#/chat')
+  await shows()
+  const file = (await image.getAttribute('src'))!
+  await page.goto(ORIGIN + '/index.html#/account')
+  await harness('/__test/fail?path=/api/personal/account&status=503')
+  await page.getByRole('button', { name: 'احذف حسابي' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'احذف حسابي' }).click()
+  await expect(page.getByText('لا يوجد اتصال. تأكد من الشبكة')).toBeVisible()
+
+  // صفحة ثابتة من الحزمة: لا تطبيق يعمل فيها فيطلب لقطة قبل الفحص.
+  await page.goto(ORIGIN + '/privacy.html')
+  await host.reopen()
+  const before = await harness('/__test/fetched')
+  const seen = host.loads.length
+  await page.evaluate((src) => void (new Image().src = src + '?reopened'), file)
+  await expect.poll(() => host.loads.length).toBeGreaterThan(seen)
+  expect(host.loads.at(-1)).toEqual({ path: file, status: 404 })
+  expect(await harness('/__test/fetched')).toBe(before)
+
+  // يفتح التطبيق فيطلب لقطة، وبعدها تظهر الصورة.
+  await page.goto(ORIGIN + '/index.html#/chat')
+  await shows()
+  expect((await session()).phone).toBe('•••• 2222')
+})
+
 test('لا خطأ في الصفحة خلال التبديل', () => {
   expect(pageErrors).toEqual([])
 })

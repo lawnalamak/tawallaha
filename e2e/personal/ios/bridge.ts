@@ -3,8 +3,9 @@
  * المضمّنة. المستبدل وحده غلاف WKWebView. يشترك فيه ios.spec.ts وaccounts.spec.ts.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { get } from 'node:http'
+import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import type { BrowserContext } from '@playwright/test'
@@ -26,7 +27,12 @@ export const harness = (path: string) =>
 
 export function startHost() {
   const host: ChildProcess = spawn(process.env.TW_BRIDGE_HOST!, [], {
-    env: { ...process.env, TW_WEB: ios + 'web' },
+    env: {
+      ...process.env,
+      TW_WEB: ios + 'web',
+      // ما يحفظه التطبيق على الجهاز، خاص بكل تشغيل.
+      TW_MARKER: mkdtempSync(tmpdir() + '/tw-marker-') + '/departure-unconfirmed',
+    },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   const waiting = new Map<number, (value: any) => void>()
@@ -78,5 +84,8 @@ export function startHost() {
     await context.route(/^https?:\/\/(?!app\.tawallaha\.test)/, (route) => route.abort())
   }
 
-  return { native, replies, loads, network, stop: () => host.kill() }
+  /** إغلاق التطبيق وفتحه. */
+  const reopen = () => ask({ op: 'reopen' })
+
+  return { native, replies, loads, network, reopen, stop: () => host.kill() }
 }
