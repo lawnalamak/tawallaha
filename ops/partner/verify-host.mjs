@@ -12,8 +12,15 @@ const mf = new Miniflare({
 const origin='https://tawallaha.com'
 const get=path=>mf.dispatchFetch(origin+path,{headers:{cookie:'other=private'},redirect:'manual'})
 try {
-  for (const path of ['/','/partners','/app/','/admin/','/verified-phone','/partner/','/partners/portal/index.js'])
+  for (const path of ['/','/partners/invite','/app/','/admin/','/verified-phone','/partner/','/partners/portal/index.js'])
     assert.equal((await get(path)).status,404,path)
+  for (const path of ['/partners', '/partners/', '/partners?next=https://untrusted.invalid']) {
+    const start = await get(path)
+    assert.equal(start.status,302)
+    assert.equal(start.headers.get('location'),origin+'/partners/portal/?entry=join')
+    assert.equal(start.headers.get('cache-control'),'no-store')
+  }
+  assert.equal((await mf.dispatchFetch(origin+'/partners',{method:'POST'})).status,404)
   assert.equal((await get('/partners/portal')).status,308)
   const portal = await get('/partners/portal/')
   assert.equal(portal.headers.get('referrer-policy'),'strict-origin')

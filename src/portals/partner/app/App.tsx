@@ -100,7 +100,12 @@ export function App() {
         {failure ? <ErrorState error={failure} retry={refresh} /> : <Skeleton />}
       </main>
     )
-  if (!session) return <Auth register={route.path[0] === 'register'} onSignedIn={refresh} />
+  if (!session) {
+    const [page] = route.path
+    const signup = page === 'register' || page === 'join' ||
+      (!page && new URLSearchParams(location.search).get('entry') === 'join')
+    return <Auth register={signup} onSignedIn={refresh} />
+  }
   const bound = identity(session)!
   if (lock?.who === bound)
     return (

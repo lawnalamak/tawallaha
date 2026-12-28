@@ -105,6 +105,10 @@ export const en: Dictionary = {
     words_service: 'Service: four words at most.',
   },
   auth: {
+    chatSignup: 'Register on WhatsApp without email',
+    chatInstructions: 'Send the prepared message from your business WhatsApp number. Complete your profile using the link in the conversation.',
+    chatScope: 'This joins the WhatsApp network. Use the sign-in tab for the partner dashboard. Direct verification codes are currently unavailable.',
+    legacySignup: 'Use the email and phone form',
     method: 'Sign-in method',
     byPhone: 'WhatsApp number',
     byEmail: 'Email',

@@ -161,6 +161,7 @@ function Register({ email, onSignedIn }: FormProps) {
   const [verify, setVerify] = useState<Signup | null>(null)
   const [busy, setBusy] = useState(false)
   const portal = usePhoneSignIn(!simulator)
+  const [showLegacy, setShowLegacy] = useState(false)
   const [permitted, setPermitted] = useState(false)
   const [pending, setPending] = useStored<CodePending>('code.register')
   const set = (key: 'email' | 'phone') => (e: { target: { value: string } }) => {
@@ -246,6 +247,23 @@ function Register({ email, onSignedIn }: FormProps) {
         </Button>
       </section>
     )
+
+  // The existing WhatsApp network accepts this exact command from the business number.
+  // It creates no portal session. Do not append contact information or a verification token.
+  if (!simulator && !portal.code && !showLegacy) {
+    return (
+      <section className="panel stack">
+        <h2>{t.auth.registerTitle}</h2>
+        <p>{t.auth.chatInstructions}</p>
+        <a className="btn primary wide" href={'https://wa.me/966530999475?text=' + encodeURIComponent('سجلني كمزود')}
+           target="_blank" rel="noopener noreferrer">
+          {t.auth.chatSignup}
+        </a>
+        <p className="muted small">{t.auth.chatScope}</p>
+        <Button variant="ghost" onClick={() => setShowLegacy(true)}>{t.auth.legacySignup}</Button>
+      </section>
+    )
+  }
 
   return (
     <form className="panel form" onSubmit={submit} noValidate>
