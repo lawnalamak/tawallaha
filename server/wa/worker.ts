@@ -14,6 +14,7 @@ import { fastest } from './availability.js'
 import { calendarCommand, calendarResponse } from './calendar.js'
 import * as accounts from './accounts.js'
 import * as otp from './partner-otp.js'
+import { isPersonalLink, personalLink, type PersonalLinkEnv } from './personal-link.js'
 import * as voice from './voice.js'
 import * as admin from './admin-events.js'
 import * as market from './market.js'
@@ -75,7 +76,7 @@ interface StoragePort {
   list?<T>(): Promise<Map<string, T>>
   deleteAll(): Promise<void>
 }
-export interface Environment extends voice.VoiceConfig {
+export interface Environment extends voice.VoiceConfig, PersonalLinkEnv {
   /** Both or neither: the admin console's summary producer, see admin-events.ts. */
   ADMIN_EVENTS?: admin.AdminEnvironment['ADMIN_EVENTS']
   ADMIN_ID_KEY?: string
@@ -262,24 +263,38 @@ export default {
             (env.REPLY_MODE === 'draft-trial' ? '/draft-trial' : ''),
         ),
       )
-    for (const item of incoming(payload, env.PHONE_ID, env.WABA_ID)) {
-      if (!allowed(env, item) || !fresh(item)) continue
-      const room = roomFor(item.from)
-      const accepted = await room.fetch(
-        new Request('https://chat.internal/inbox', { method: 'POST', body: JSON.stringify(item) }),
-      )
-      if (!accepted.ok) return response(503)
+    const links = new Map<string, Promise<void>>()
+    try {
+      for (const item of incoming(payload, env.PHONE_ID, env.WABA_ID)) {
+        if (!allowed(env, item) || !fresh(item)) continue
+        // Link messages never enter the assistant, including during outages and in the draft pilot.
+        if (isPersonalLink(item)) {
+          if (env.REPLY_MODE !== 'draft-trial') {
+            const previous = links.get(item.from) ?? Promise.resolve()
+            links.set(item.from, previous.then(() => personalLink(env, item)))
+          }
+          continue
+        }
+        const room = roomFor(item.from)
+        const accepted = await room.fetch(
+          new Request('https://chat.internal/inbox', { method: 'POST', body: JSON.stringify(item) }),
+        )
+        if (!accepted.ok) return response(503)
+      }
+      for (const event of receipts(payload, env.PHONE_ID, env.WABA_ID)) {
+        const stored = await roomFor(event.to).fetch(
+          new Request('https://chat.internal/receipt', {
+            method: 'POST',
+            body: JSON.stringify({ id: event.id, status: event.status }),
+          }),
+        )
+        if (!stored.ok) return response(503)
+      }
+      return response(200)
+    } finally {
+      // Preserve ordering for one number while unrelated rooms continue normally.
+      await Promise.allSettled(links.values())
     }
-    for (const event of receipts(payload, env.PHONE_ID, env.WABA_ID)) {
-      const stored = await roomFor(event.to).fetch(
-        new Request('https://chat.internal/receipt', {
-          method: 'POST',
-          body: JSON.stringify({ id: event.id, status: event.status }),
-        }),
-      )
-      if (!stored.ok) return response(503)
-    }
-    return response(200)
   },
 }
 interface Thread extends Tasks {
@@ -514,7 +529,7 @@ export class PilotChat {
       text: '',
     }
     // The pilot audience bounds who may be messaged at all.
-    if (!otp.otpOn(env) || !allowed(env, dest)) return response(403)
+    if (!otp.otpOn(env) || !otp.trustedSender(env) || !allowed(env, dest)) return response(403)
     await this.mark({ codeUntil: expires })
     try {
       await sendCode(
