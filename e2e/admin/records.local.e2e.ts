@@ -516,3 +516,113 @@ test('others get no notice of a separate index, no name of it and no setting', a
   expect(all).toContain('"partial":true')
   expect(all).not.toContain('after-typo')
 })
+
+const unverified = (page: Page) => page.getByTestId('unverified-source')
+const lost = (index: string) => ({ ...ON_SIDE, index })
+const role = (page: Page, account: string, to: string) => page.request.post('/__test__/role', { data: { account, role: to } })
+const askedForIndex = (page: Page) => {
+  const asked: string[] = []
+  page.on('request', (r) => void (r.url().endsWith('/api/admin/index') && asked.push(r.url())))
+  return asked
+}
+const noName = async (page: Page, at = '') => {
+  for (const secret of ['after-typo', 'ADMIN_INDEX_NAME', 'فهرس منفصل']) await expect(page.locator('body'), at).not.toContainText(secret)
+}
+const SOON = { timeout: 25_000 }
+
+test('a reader that stops saying which index it reads leaves the owner told it is unverified, and recovers', async ({ page }) => {
+  test.setTimeout(150_000)
+  await sources(page, ON_SIDE)
+  await signIn(page, 'blind')
+  await page.goto('/admin/#/users')
+  await expect(side(page)).toContainText('after-typo')
+  await expect(unverified(page)).toHaveCount(0)
+  // A failing reader, one with nothing to say, one from before the question, and one that never answers.
+  for (const how of ['broken', 'silent', 'old', 'hung']) {
+    await sources(page, lost(how))
+    await expect(unverified(page), how).toContainText('تعذّر التحقق من مصدر السجلات', SOON)
+    await expect(unverified(page), how).toContainText('فلا تعتبر المعروض كل السجلات')
+    await expect(unverified(page).locator('button, a'), how).toHaveCount(0)
+    await expect(side(page), how).toHaveCount(0)
+    await noName(page, how)
+    // The records themselves still read: it is exactly then that the notice must not be missing.
+    await expect(rows(page), how).toHaveCount(3)
+    await sources(page, ON_SIDE)
+    await expect(side(page), how).toContainText('after-typo', SOON)
+    await expect(unverified(page), how).toHaveCount(0)
+  }
+  await sources(page, ON_FIRST)
+  await expect(side(page)).toHaveCount(0, SOON)
+  await expect(unverified(page)).toHaveCount(0)
+})
+
+test('unverified from the first screen is on every screen, and the console failing to answer is the same', async ({ page }) => {
+  test.setTimeout(90_000)
+  await sources(page, lost('old'))
+  await signIn(page, 'blindfirst')
+  for (const path of ['', 'users', 'requests', 'urgent', ONE.request, ONE.user, 'partners', 'staff', 'system', 'search?q=rq']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(unverified(page), path).toContainText('تعذّر التحقق من مصدر السجلات')
+    await noName(page, path)
+  }
+  await page.setViewportSize({ width: 412, height: 915 })
+  await page.goto('/admin/#/users')
+  await expect(unverified(page)).toBeVisible()
+  expect(await overflow(page)).toBeLessThanOrEqual(1)
+
+  await sources(page, ON_FIRST)
+  await expect(unverified(page)).toHaveCount(0, SOON)
+  await page.route('**/api/admin/index', (route) => route.abort())
+  await expect(unverified(page)).toContainText('تعذّر التحقق من مصدر السجلات', SOON)
+  await page.unroute('**/api/admin/index')
+  await expect(unverified(page)).toHaveCount(0, SOON)
+})
+
+test('with no record source there is neither a notice nor a question about the index', async ({ page }) => {
+  const asked = askedForIndex(page)
+  await sources(page, { requests: 'absent', users: 'absent', index: 'absent' })
+  await signIn(page, 'bare')
+  for (const path of ['', 'users', 'requests', 'partners', 'staff']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(page.locator('.content h1')).toBeVisible()
+    await expect(unverified(page), path).toHaveCount(0)
+    await expect(side(page), path).toHaveCount(0)
+  }
+  // Longer than the notice waits between questions.
+  await page.waitForTimeout(12_000)
+  expect(asked).toEqual([])
+})
+
+test('a change of role takes the notice away, and gives it back with no name kept from before', async ({ page }) => {
+  test.setTimeout(120_000)
+  await sources(page, ON_SIDE)
+  await signIn(page, 'turned')
+  await page.goto('/admin/#/users')
+  await expect(side(page)).toContainText('after-typo')
+
+  await role(page, 'turned', 'support')
+  await expect(page.getByTestId('who')).toContainText('الدعم', SOON)
+  await expect(side(page)).toHaveCount(0)
+  await expect(unverified(page)).toHaveCount(0)
+  await noName(page)
+
+  await sources(page, lost('broken'))
+  await role(page, 'turned', 'owner')
+  await expect(unverified(page)).toContainText('تعذّر التحقق من مصدر السجلات', SOON)
+  await expect(side(page)).toHaveCount(0)
+  await noName(page)
+})
+
+test('others are told nothing when the index cannot be learnt', async ({ page }) => {
+  const asked = askedForIndex(page)
+  await sources(page, lost('old'))
+  await signIn(page, 'blindread')
+  for (const path of ['', 'users', 'requests']) {
+    await page.goto(`/admin/#/${path}`)
+    await expect(page.locator('.content h2, .content table, .content .empty').first(), path).toBeVisible()
+    await expect(unverified(page), path).toHaveCount(0)
+    await expect(page.locator('body'), path).not.toContainText('تعذّر التحقق من مصدر السجلات')
+  }
+  expect(await page.evaluate(() => fetch('/api/admin/index', { headers: { 'x-admin-request': '1' } }).then((r) => r.text()))).toBe('{}')
+  expect(asked).toHaveLength(1)
+})

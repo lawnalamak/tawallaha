@@ -35,7 +35,7 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const store = createMemoryStore()
 const verifier = createNodeVerifier({ sealingKey: Buffer.alloc(32, 7) })
 const ACCOUNTS: [string, Role][] = [
-  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'], ['misnamed', 'owner'], ['unset', 'owner'], ['misread', 'support'], ['pinned', 'owner'], ['pinread', 'support'], ['pinnedid', 'owner'], ['recovered', 'owner'], ['side', 'owner'], ['sideback', 'owner'], ['sideread', 'support'],
+  ['owner', 'owner'], ['viewer', 'viewer'], ['finance', 'finance'], ['states', 'owner'], ['idle', 'viewer'], ['ended', 'viewer'], ['noboard', 'quality'], ['support', 'support'], ['periods', 'owner'], ['numbers', 'owner'], ['unlinked', 'owner'], ['lists', 'owner'], ['detail', 'owner'], ['sup', 'support'], ['off', 'owner'], ['broken', 'owner'], ['sparse', 'owner'], ['watch', 'owner'], ['deep', 'owner'], ['leave', 'owner'], ['part', 'owner'], ['silent', 'owner'], ['paged', 'owner'], ['stale', 'owner'], ['hung', 'owner'], ['tongues', 'owner'], ['moved', 'owner'], ['elsewhere', 'support'], ['unnamed', 'owner'], ['mismatched', 'owner'], ['silentid', 'owner'], ['unconfirmed', 'owner'], ['unsure', 'support'], ['misnamed', 'owner'], ['unset', 'owner'], ['misread', 'support'], ['pinned', 'owner'], ['pinread', 'support'], ['pinnedid', 'owner'], ['recovered', 'owner'], ['side', 'owner'], ['sideback', 'owner'], ['sideread', 'support'], ['blind', 'owner'], ['blindfirst', 'owner'], ['bare', 'owner'], ['turned', 'owner'], ['blindread', 'support'],
 ]
 const passwordHash = await verifier.hashPassword(PASSWORD)
 const totpSealed = await verifier.seal(SECRET)
@@ -126,6 +126,11 @@ const indexed = {
   pinnedid: await summaryIndex(true, { door: 'local', declared: PRODUCER, said: PRODUCER, expected: 'local', held: { door: 'local', said: `sr_${letters(2)}` } }),
   recovered: await summaryIndex(true, undefined, { expected: 'local' }),
 }
+/** A reader that cannot be asked which index it reads: one from before the question, and one that never answers. */
+const unsaid = {
+  old: bindingSources({ fetch: async () => new Response(null, { status: 404 }) }, 'requests').index!,
+  hung: bindingSources({ fetch: () => new Promise<Response>(() => {}) }, 'requests').index!,
+}
 /** Read on every request, so a test can change one source at a time. */
 let sources: OverviewSources = { ...good }
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }
@@ -173,10 +178,14 @@ async function control(path: string, body: Record<string, string>) {
     sources = { ...good }
     for (const [name, mode] of Object.entries(body) as [keyof OverviewSources, string][]) {
       if (mode === 'absent') delete sources[name]
+      else if (name === 'index' && mode in unsaid) sources.index = unsaid[mode as keyof typeof unsaid]
       else if (mode in indexed) sources[name] = indexed[mode as keyof typeof indexed][name] as never
       else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name as Exclude<typeof name, 'index'>] ?? broken)) as never
     }
   }
+  // Changes what an account may do while it is signed in.
+  if (path === '/__test__/role')
+    await store.transaction(async (tx) => tx.put('staff', body.account!, { ...(await tx.get('staff', body.account!))!, role: body.role as Role }))
   if (path === '/__test__/expire')
     await store.transaction(async (tx) => {
       for (const [key, session] of await tx.entries('sessions'))

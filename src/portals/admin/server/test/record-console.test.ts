@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ROLES, type Role, type Session } from '../../../../../shared/contracts/admin/index.js'
 import { bindingSources } from '../binding.js'
-import type { Sources } from '../ports.js'
+import type { Sources, StaffRecord } from '../ports.js'
 import { harness } from './harness.js'
 import { letters, NOW, setup as indexSetup, T } from './index-harness.js'
 
@@ -22,22 +22,23 @@ const request = (n: number) => ({
 const people = range(0, 3).map((n) => ({ type: 'upsert', resource: 'users', version: T, record: { id: us(n), createdAt: created(n), city: 'أبها' } }))
 const whole = ['requests', 'users'].map((resource) => ({ type: 'coverage', resource, version: T, complete: true, since: 0 }))
 
-async function setup(events: unknown[] = [...range(0, 300).map(request), ...people, ...whole]) {
+async function setup(events: unknown[] = [...range(0, 300).map(request), ...people, ...whole], overrides: { sourceTimeoutMs?: number } = {}) {
   const index = indexSetup()
   if (events.length) await index.feed(events)
   const asked: { method: string; path: string; body: string }[] = []
-  const reader: { index: { status: number; body: unknown } } = { index: { status: 200, body: { separate: false } } }
+  const reader: { index: { status: number; body: unknown; hang?: boolean } } = { index: { status: 200, body: { separate: false } } }
   const binding = {
     fetch: async (incoming: Request) => {
       const path = new URL(incoming.url).pathname
       const body = incoming.method === 'POST' ? await incoming.text() : ''
       asked.push({ method: incoming.method, path, body })
       // What the reader says of the index its settings name. It is the reader's own answer, not the index's.
+      if (path === '/v1/index' && reader.index.hang) return new Promise<never>(() => {})
       const answer = path === '/v1/index' ? reader.index : await index.call(path.slice('/v1/'.length), body || undefined, incoming.method)
       return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } })
     },
   }
-  const h = await harness({ sources: bindingSources(binding, 'requests,users') })
+  const h = await harness({ sources: bindingSources(binding, 'requests,users'), ...overrides })
   h.clock.now = NOW
   const signed = new Map<Role, Awaited<ReturnType<typeof h.signIn>>>()
   const as = async (role: Role) => {
@@ -327,16 +328,52 @@ test('no other role learns of a separate index or its name, and the reader is no
     assert.ok(!JSON.stringify((await h.list(resource, {}, role)).body).includes('after-typo'), role)
 })
 
-test('an answer about the index that is not the agreed one is passed on to nobody', async () => {
+test('an old, failing or unclear reader is told to the owner as unverified, never as the first index, and no name with it', async () => {
   const h = await setup()
   for (const [status, body] of [
-    [200, { separate: true }], [200, { separate: true, name: 'PRIVATE TEXT' }], [200, { separate: 'yes', name: 'after-typo' }],
-    [200, {}], [404, {}], [503, { name: 'after-typo' }],
+    // A reader from before the question answers 404; 501 is what it says of records nothing has fed.
+    [404, {}], [501, {}], [500, {}], [503, { name: 'after-typo' }], [302, {}],
+    [200, {}], [200, { separate: true }], [200, { separate: true, name: 'PRIVATE TEXT' }], [200, { separate: 'yes', name: 'after-typo' }],
+    [200, { separate: 'false' }], [200, null], [200, 'PRIVATE TEXT'],
   ] as const) {
     h.reader.index = { status, body }
     const answer = await h.inUse()
-    assert.deepEqual([answer.status, answer.body], [503, { error: 'unavailable' }], JSON.stringify([status, body]))
+    assert.deepEqual([answer.status, answer.body], [200, { unverified: true }], JSON.stringify([status, body]))
   }
+  assert.equal(h.errors.length, 12, 'each failure is reported to the operator')
+})
+
+test('a reader that does not answer in time is unverified', async () => {
+  const h = await setup(undefined, { sourceTimeoutMs: 50 })
+  h.reader.index = { status: 200, body: { separate: false }, hang: true }
+  assert.deepEqual((await h.inUse()).body, { unverified: true })
+})
+
+test('the answer follows the reader: unverified drops the name, and recovery is by a confirmed answer only', async () => {
+  const h = await setup()
+  const separate = { status: 200, body: { separate: true, name: 'after-typo' } }
+  const seen: unknown[] = []
+  for (const next of [separate, { status: 503, body: {} }, separate, { status: 404, body: {} }, { status: 200, body: { separate: false } }]) {
+    h.reader.index = next
+    seen.push((await h.inUse()).body)
+  }
+  assert.deepEqual(seen, [{ separate: 'after-typo' }, { unverified: true }, { separate: 'after-typo' }, { unverified: true }, {}])
+})
+
+test('a change of role takes the answer away and gives it back without anything remembered', async () => {
+  const h = await setup()
+  h.reader.index = { status: 200, body: { separate: true, name: 'after-typo' } }
+  assert.deepEqual((await h.inUse()).body, { separate: 'after-typo' })
+  const become = (role: Role) => h.store.transaction(async (tx) => tx.put('staff', 'owner', { ...((await tx.get('staff', 'owner')) as StaffRecord), role }))
+
+  await become('support')
+  h.reader.index = { status: 503, body: {} }
+  const questions = h.asked.length
+  const demoted = await h.owner.get('/index')
+  assert.deepEqual([demoted.status, demoted.body, h.asked.length], [200, {}, questions])
+
+  await become('owner')
+  assert.deepEqual((await h.owner.get('/index')).body, { unverified: true })
 })
 
 test('a deployment with no record source says nothing of an index', async () => {
@@ -344,4 +381,13 @@ test('a deployment with no record source says nothing of an index', async () => 
   await h.addStaff('owner', 'owner')
   const answer = await (await h.signIn('owner')).get('/index')
   assert.deepEqual([answer.status, answer.body], [200, {}])
+})
+
+test('a binding that serves no records is not asked about an index, and nothing is unverified', async () => {
+  const asked: string[] = []
+  const binding = { fetch: async (incoming: Request) => { asked.push(new URL(incoming.url).pathname); throw new Error('unreachable') } }
+  const h = await harness({ sources: bindingSources(binding, 'partners') })
+  await h.addStaff('owner', 'owner')
+  const answer = await (await h.signIn('owner')).get('/index')
+  assert.deepEqual([answer.status, answer.body, asked], [200, {}, []])
 })

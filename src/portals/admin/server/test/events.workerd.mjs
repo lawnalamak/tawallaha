@@ -107,6 +107,14 @@ export class AdminEvents extends Real {
 export default {fetch: (request, env, ctx) => new URL(request.url).hostname === 'log' ? Response.json(seen) : worker.fetch(request, env, ctx)}
 `
 
+/** The same reader, except in what it answers when the console asks which index it reads. */
+const answeringIndex = (answer) => READER_ENTRY
+  .replace('AdminRead, AdminEvents as Real', 'AdminRead as Reading, AdminEvents as Real')
+  .replace('export {AdminIndex, AdminRead}', `export {AdminIndex}
+export class AdminRead extends Reading {
+  fetch(request) { return new URL(request.url).pathname === '/v1/index' ? ${answer} : super.fetch(request) }
+}`)
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 /** Their producer waits longer after each refusal. */
 async function eventually(check, what) {
@@ -140,6 +148,18 @@ try {
     ...readerFile, name: READER, main: './entry.mjs', entry: READER_ENTRY, vars: { ...readerFile.vars, ...recovery },
   })
   assert.equal(separate.worker.bindings.ADMIN_INDEX_NAME, recovery.ADMIN_INDEX_NAME)
+  // Readers the console cannot learn the index from: one from before the question, one too slow, one set wrongly.
+  const unsaid = {
+    older: await settingsFile('reader-older', {
+      ...readerFile, name: READER, main: './entry.mjs', entry: answeringIndex('new Response(null, {status: 404})'),
+    }),
+    slow: await settingsFile('reader-slow', {
+      ...readerFile, name: READER, main: './entry.mjs', entry: answeringIndex('new Promise((r) => setTimeout(() => r(Response.json({separate: false})), 8000))'),
+    }),
+  }
+  const misset = await settingsFile('reader-misset', {
+    ...readerFile, name: READER, main: './entry.mjs', entry: READER_ENTRY, vars: { ...readerFile.vars, ADMIN_INDEX_NAME: 'Not Valid' },
+  })
   const { account_id: _, ...copy } = theirs
   const producers = {}
   for (const [label, binding] of Object.entries(LINES)) {
@@ -201,6 +221,7 @@ try {
   const keys = (rows) => rows.map((r) => r.key)
   const nothing = { general_manager: {}, support: {}, viewer: {}, owner: {} }
   const onSeparate = { ...nothing, owner: { separate: recovery.ADMIN_INDEX_NAME } }
+  const onUnverified = { ...nothing, owner: { unverified: true } }
 
   await deployment('right', async (d) => {
     await d.join()
@@ -342,6 +363,25 @@ try {
     await d.deploy('right', named)
     assert.deepEqual(await d.index(), nothing)
   }, separate)
+
+  // Records are read as ever while nothing can say from which index: the owner is told exactly that, with no name.
+  await deployment('right', async (d) => {
+    await d.say(d.a, NEED)
+    await d.say(d.a, 'أرسل لهم')
+    await eventually(async () => (await d.rows()).length === 2 && !(await d.held()).length, 'the records arriving')
+    const read = await d.rows()
+    assert.deepEqual(await d.index(), nothing)
+    for (const [label, settings] of Object.entries(unsaid)) {
+      await d.deploy('right', settings)
+      assert.deepEqual(await d.index(), onUnverified, label)
+      assert.deepEqual(await d.rows(), read, label + ': the records stopped being read')
+    }
+    await d.deploy('right', misset)
+    assert.deepEqual(await d.index(), onUnverified, 'a setting out of form')
+    await d.deploy('right', reader)
+    assert.deepEqual([await d.index(), await d.rows()], [nothing, read], 'no recovery')
+    console.log('PASS a reader that is older, slower than the console waits, or set out of form: the owner alone is told the source is unverified, and it goes when the reader answers again')
+  })
 
   const judged = (binding, vars) => precheck([
     { where: 'temporary', config: { name: theirs.name, account_id: theirs.account_id, services: [binding] } },
