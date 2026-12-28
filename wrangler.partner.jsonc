@@ -9,6 +9,8 @@
     "enabled": false
   },
   "routes": [
+    { "pattern": "tawallaha.com/partners", "zone_name": "tawallaha.com" },
+    { "pattern": "tawallaha.com/partners/", "zone_name": "tawallaha.com" },
     {
       "pattern": "tawallaha.com/partners/portal",
       "zone_name": "tawallaha.com"

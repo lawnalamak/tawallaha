@@ -151,6 +151,14 @@ export default {
       }
     }
     if (!['GET', 'HEAD'].includes(req.method)) return missing()
+    // Keep legacy #login and #join bookmarks. A fragment, if present, survives this redirect.
+    // Do not copy a user-controlled query into the portal.
+    if (path === '/partners' || path === '/partners/') {
+      return new Response(null, {
+        status: 302,
+        headers: { location: origin + root + '/?entry=join', 'cache-control': 'no-store' },
+      })
+    }
     if (path === root) return Response.redirect(origin + root + '/', 308)
     if (
       path !== root + '/' &&
