@@ -148,7 +148,8 @@ export default {
     const asset = await env.ASSETS.fetch(new Request(origin + path, { method: req.method }))
     const headers = new Headers(asset.headers)
     headers.set('cache-control', 'no-store')
-    headers.set('referrer-policy', 'no-referrer')
+    // Keep same-origin POSTs identifiable without forwarding invitation paths or query strings.
+    headers.set('referrer-policy', 'strict-origin')
     headers.set('x-content-type-options', 'nosniff')
     headers.set('x-robots-tag', 'noindex, nofollow')
     headers.set(
