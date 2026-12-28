@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare, Response as RuntimeResponse } from 'miniflare'
 import { identityKey, IDENTITY_HEADER, type Session } from '../../shared/contracts/partner'
-import { keep } from './testing'
+import { keep, phoneHandoff } from './testing'
 import { waStandIn } from './wa-standin.testing'
 
 const ORIGIN = 'https://portal.test'
@@ -103,9 +103,9 @@ const mailedCode = async () =>
   ).json()) as string
 
 async function byPhone(phone: string) {
-  const res = await runtime.dispatchFetch('https://portal.internal/verified-phone', {
-    method: 'POST',
-    body: JSON.stringify({ phone, account }),
+  const res = await phoneHandoff((url, init) => runtime.dispatchFetch(url, init), {
+    phone,
+    account,
   })
   const tab = browser()
   tab.cookie = ((await res.json()) as { cookie: string }).cookie.split(';')[0]

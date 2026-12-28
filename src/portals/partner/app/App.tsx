@@ -1,5 +1,5 @@
 import { LockKeyhole } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '../../../../shared/contracts/partner'
 import { Auth } from '../features/Auth'
 import { Assistant } from '../features/assistant/Assistant'
@@ -40,11 +40,13 @@ export function App() {
       ),
     [gateway],
   )
+  /** Resolves with the session it read, or null when there is none or it could not be read. */
   const refresh = useCallback(async () => {
     try {
-      await read()
+      return await read()
     } catch (error) {
       setFailure(error)
+      return null
     }
   }, [read])
   const refuse = useCallback(
@@ -67,14 +69,25 @@ export function App() {
 
   const signedOut = session === null
   const path = route.path.join('/')
+  /** The business whose screens were last up here, and the one whose session ended. */
+  const shown = useRef<string | undefined>(undefined)
+  const ended = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (signedOut) rememberDestination(location.hash)
+    if (!signedOut) return
+    ended.current = shown.current ?? ended.current
+    shown.current = undefined
+    rememberDestination(location.hash, Date.now(), ended.current)
+    ended.current = undefined
   }, [signedOut, path])
+  const business = session?.businessId
+  useEffect(() => {
+    if (business) shown.current = business
+  }, [business])
   // Once someone is in, take them where they were heading.
   const who = session ? `${session.businessId}:${session.employeeId}` : null
   useEffect(() => {
     if (!who) return
-    const saved = takeDestination()
+    const saved = takeDestination(Date.now(), business)
     const [page] = parseHash(location.hash).path
     const atDoor = !page || page === 'login' || page === 'register'
     if (saved && atDoor) replace(saved)

@@ -4,7 +4,9 @@
  * src/portals/partner/tests/registration.test.ts checks the parity against the server code.
  */
 export const REGISTRATION_PATH = '/partners/access'
+/** Tawallaha's own WhatsApp number: never a partner's, and the only one its codes come from. */
 export const RESERVED_NUMBER = '966530999475'
+export const TAWALLAHA_NUMBER = RESERVED_NUMBER
 
 export const toLatinDigits = (value: string) =>
   value.replace(/[٠-٩۰-۹]/gu, (c) => String(c.charCodeAt(0) % 16))

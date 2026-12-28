@@ -5,7 +5,10 @@
  */
 import type { Workspace } from '../../shared/contracts/partner'
 
-export type BusinessRecord = Omit<Workspace, 'loginEmail'>
+export type BusinessRecord = Omit<Workspace, 'loginEmail' | 'directRequests'> & {
+  /** The original registry's id of a partner who registered by email. Never sent to the browser. */
+  registryId?: string
+}
 
 export type Member = { businessId: string; employeeId: string }
 /** Keyed by the hash of the cookie value; the value itself is never stored. */
@@ -33,6 +36,9 @@ export type Identity = {
   /** Set once registering succeeded: the same request again is answered with the same member. */
   done?: { print: string; member: Member }
 }
+
+/** A phone proof that has opened its session, kept until it would have expired anyway. */
+export type UsedProof = { expiresAt: string }
 
 /** Where the live code of one mailbox, asker and browser is found. */
 export type Asked = { id: string; expiresAt: string }
@@ -74,6 +80,9 @@ export type Tx = {
   identity(hash: string): Promise<Identity | undefined>
   putIdentity(hash: string, identity: Identity): Promise<void>
   deleteIdentity(hash: string): Promise<void>
+
+  proof(hash: string): Promise<UsedProof | undefined>
+  putProof(hash: string, used: UsedProof): Promise<void>
 
   receipt(key: string): Promise<Receipt | undefined>
   putReceipt(key: string, receipt: Receipt): Promise<void>

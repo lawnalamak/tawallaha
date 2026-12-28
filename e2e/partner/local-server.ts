@@ -13,9 +13,11 @@ import {
   PartnerError,
   type ErrorCode,
   type ListQuery,
+  OFFER_SEEN_PARAM,
   type PartnerRequest,
 } from '../../shared/contracts/partner'
 import { SimulatorGateway, type CustomerEvent } from '../../src/portals/partner/data/simulator/gateway'
+import { AVAILABILITY, HOST_HEADERS } from './host'
 
 const DIST = fileURLToPath(new URL('../../dist/partner-portal-server', import.meta.url))
 const TYPES: Record<string, string> = {
@@ -45,6 +47,8 @@ export async function localServer() {
   const codes: string[] = []
   /** Cuts offer commands: before they are applied, or after, so the answer is lost. */
   const faults = { cut: null as 'before' | 'after' | null }
+  /** What the host would report about sending codes. */
+  const mail = { ready: true }
 
   /** Runs one step as a given browser. The simulator only awaits resolved promises, so no overlap. */
   async function as<T>(client: Client, step: () => T | Promise<T>) {
@@ -62,9 +66,16 @@ export async function localServer() {
     res.end(value === undefined ? undefined : JSON.stringify(value))
   }
 
-  function route(method: string, path: string, query: URLSearchParams, body: any, key: string): unknown {
+  function route(
+    method: string,
+    path: string,
+    query: URLSearchParams,
+    body: any,
+    key: string,
+    seen?: string,
+  ): unknown {
     const [, id, commands] = /^\/requests\/([^/]+)(\/commands)?$/.exec(path) ?? []
-    if (id && commands) return sim.command(decodeURIComponent(id), body, key)
+    if (id && commands) return sim.command(decodeURIComponent(id), body, key, seen)
     if (id) return sim.get(decodeURIComponent(id))
     switch (`${method} ${path}`) {
       case 'GET /session':
@@ -114,12 +125,15 @@ export async function localServer() {
       if (!file.startsWith(DIST + sep)) return send(res, 404)
       try {
         const content = await readFile(file)
-        res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' })
+        const type = TYPES[extname(file)] ?? 'application/octet-stream'
+        res.writeHead(200, { ...HOST_HEADERS, 'Content-Type': type })
         return res.end(content)
       } catch {
         return send(res, 404)
       }
     }
+
+    if (url.pathname === AVAILABILITY) return send(res, 200, { email: mail.ready })
 
     const method = req.method ?? 'GET'
     const origin = req.headers.origin
@@ -138,6 +152,7 @@ export async function localServer() {
           url.searchParams,
           text ? JSON.parse(text) : undefined,
           String(req.headers['idempotency-key'] ?? ''),
+          url.searchParams.get(OFFER_SEEN_PARAM) ?? undefined,
         ),
       )
       // A new session gets a new cookie.
@@ -166,6 +181,7 @@ export async function localServer() {
     url,
     codes,
     faults,
+    mail,
     /** The address a WhatsApp sign-in message would carry. */
     whatsappLink(businessId: string) {
       const path = `/__test/wa/${randomUUID()}`

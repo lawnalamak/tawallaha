@@ -46,7 +46,7 @@ export function slotText(startsAt: string) {
 }
 
 /** A customer's own words may hold a number, link or address they did not mean to share here. */
-const redact = (text: string) =>
+export const redact = (text: string) =>
   text
     .replace(/(?:https?:\/\/|www\.)\S+/giu, '…')
     .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/gu, '…')
@@ -145,8 +145,9 @@ export async function callRecord<T, R extends string>(
   schema: z.ZodType<T>,
   refused: Record<R, [ErrorCode, string?]>,
   timeoutMs: number,
+  origin = ORIGIN,
 ): Promise<T> {
-  if (!binding) throw Error('no WhatsApp binding')
+  if (!binding) throw Error('no binding')
   const stop = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
@@ -156,7 +157,7 @@ export async function callRecord<T, R extends string>(
     }, timeoutMs)
   })
   const answer = async () => {
-    const response = await binding.fetch(`${ORIGIN}/v1/${route}`, {
+    const response = await binding.fetch(`${origin}/v1/${route}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

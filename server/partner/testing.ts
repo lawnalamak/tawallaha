@@ -2,6 +2,7 @@
 import {
   identityKey,
   IDENTITY_HEADER,
+  OFFER_SEEN_PARAM,
   PartnerError,
   type PartnerRequest,
   type Session,
@@ -34,6 +35,7 @@ export function fakeData(now: number): PartnerData {
     sources: {},
     sends: {},
     identities: {},
+    proofs: {},
     receipts: {},
     holds: {},
   }
@@ -102,7 +104,7 @@ export function fakePartnerRegistry() {
   const byKey = new Map<string, RegistryPartner>()
   const registry = {
     partners: new Map<string, RegistryPartner>(),
-    /** Addresses someone typed on an account without proving them. */
+    /** Addresses an older registry would still report as typed on an account. */
     listed: new Set<string>(),
     /** Every call fails. */
     down: false,
@@ -126,7 +128,6 @@ export function fakePartnerRegistry() {
       if (!partner || partner.email !== details.email) {
         if (registry.partners.has(details.email))
           throw new PartnerError('conflict', 'already_registered')
-        if (registry.listed.has(details.email)) throw new PartnerError('conflict', 'possible_duplicate')
         partner = { id: `partner_${registry.partners.size + 1}`, ...details }
         registry.partners.set(details.email, partner)
         byKey.set(key, partner)
@@ -156,7 +157,17 @@ export function fakeMailer() {
 
 export function fakeServer(
   origin = ORIGIN,
-  { withRegistry = true, source }: { withRegistry?: boolean; source?: PartnerApiOptions['source'] } = {},
+  {
+    withRegistry = true,
+    source,
+    switchboard,
+    phone,
+  }: {
+    withRegistry?: boolean
+    source?: PartnerApiOptions['source']
+    switchboard?: PartnerApiOptions['switchboard']
+    phone?: PartnerApiOptions['phone']
+  } = {},
 ) {
   const clock = { ahead: 0 }
   const now = () => Date.now() + clock.ahead
@@ -167,6 +178,8 @@ export function fakeServer(
   const api = createPartnerApi({
     store,
     requests: registry,
+    switchboard,
+    phone,
     registry: withRegistry ? partners : undefined,
     mailer,
     now,
@@ -181,6 +194,8 @@ export type FakeServer = ReturnType<typeof fakeServer>
 type Call = {
   body?: unknown
   key?: string
+  /** The mark of the offer on the sender's screen, when one is sent. */
+  seen?: string
   /** Undefined sends the identity of the session this client last read; null sends none. */
   identity?: string | null
   origin?: string | null
@@ -215,8 +230,10 @@ export function browser(server: FakeServer, address?: string) {
       const identity = options.identity === undefined ? self.identity : options.identity
       if (identity) headers.set(IDENTITY_HEADER, identity)
       if (options.key) headers.set('Idempotency-Key', options.key)
+      const mark =
+        options.seen === undefined ? '' : `?${new URLSearchParams({ [OFFER_SEEN_PARAM]: options.seen })}`
       const response = await server.api.handle(
-        new Request(`${ORIGIN}/partner/v1${path}`, {
+        new Request(`${ORIGIN}/partner/v1${path}${mark}`, {
           method,
           headers,
           body: method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,
@@ -248,4 +265,42 @@ export function browser(server: FakeServer, address?: string) {
     },
   }
   return self
+}
+
+type Dispatch = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: string },
+) => Promise<{
+  status: number
+  headers: { get(name: string): string | null }
+  json(): Promise<unknown>
+}>
+
+/**
+ * A whole phone sign-in as a host would run it: the browser starts, then the host hands the door a
+ * proof with that browser's cookie. The proof itself is invented: nothing here proves a number.
+ */
+export async function phoneHandoff(
+  send: Dispatch,
+  body: { phone: string; account?: object },
+  headers: Record<string, string> = {},
+) {
+  const started = await send(`${ORIGIN}/partner/v1/phone/start`, {
+    method: 'POST',
+    headers: { ...headers, Origin: ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: body.phone }),
+  })
+  const flow = started.headers.get('Set-Cookie')!.split(';')[0]
+  // The stand-in's link ends with the state it was given.
+  const state = ((await started.json()) as { link: string }).link.slice(-64)
+  const proof = {
+    id: crypto.randomUUID() + crypto.randomUUID(),
+    state,
+    expiresAt: Date.now() + 300_000,
+  }
+  return send('https://portal.internal/verified-phone', {
+    method: 'POST',
+    headers: { ...headers, Cookie: flow },
+    body: JSON.stringify({ ...body, proof }),
+  })
 }

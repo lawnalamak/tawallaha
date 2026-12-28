@@ -1,6 +1,7 @@
 import { portalSource, exchange, cleanInvites } from './opportunities'
 import { partnerPortalObject } from './durable-object'
 import { bindingSource, type Binding } from './binding'
+import { bindingPhone } from './phone'
 import { bindingRegistry } from './registry'
 import { resendMailer } from './resend'
 import { emailMailer, type SendEmail } from './mail'
@@ -19,6 +20,8 @@ interface Env {
   EMAIL?: SendEmail
   PARTNER_REQUESTS?: Binding
   PARTNER_REGISTRY?: Binding
+  PARTNER_PHONE?: Binding
+  PARTNER_OTP?: string
   AUTH_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
 
@@ -28,6 +31,14 @@ export class PartnerPortal extends partnerPortalObject<Env>((env, storage) => ({
   requests: env.PARTNER_REQUESTS ? bindingSource(env.PARTNER_REQUESTS) : portalSource(storage),
   portalOffers: !env.PARTNER_REQUESTS,
   registry: env.PARTNER_REGISTRY ? bindingRegistry(env.PARTNER_REGISTRY) : undefined,
+  // Dedicated, private WhatsApp binding. The sender must validate its phone ID and template.
+  phone:
+    env.PARTNER_PHONE && env.PARTNER_OTP === 'on' && env.AUTH_LIMIT
+      ? {
+          proofs: bindingPhone(env.PARTNER_PHONE, { codes: true }),
+          home: origin + root + '/',
+        }
+      : undefined,
   mailer: env.PERSONAL
     ? {
         async sendCode({ to, code }) {
@@ -85,9 +96,10 @@ async function api(req: Request, env: Env, path: string) {
       { headers: { 'cache-control': 'no-store' } },
     )
   }
-  if (path.startsWith('/partner/v1/auth/')) {
+  const emailRoute = path.startsWith('/partner/v1/auth/')
+  if (emailRoute || (path.startsWith('/partner/v1/phone/') && req.method !== 'GET')) {
     const ip = req.headers.get('cf-connecting-ip')
-    if (!ip || !env.AUTH_LIMIT || !mailReady) return unavailable()
+    if (!ip || !env.AUTH_LIMIT || (emailRoute && !mailReady)) return unavailable()
     if (!(await env.AUTH_LIMIT.limit({ key: ip })).success)
       return Response.json({ error: 'rate_limited' }, { status: 429 })
   }

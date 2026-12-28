@@ -11,6 +11,7 @@ import { href, replace, useRoute } from '../../app/router'
 import { isLate } from '../../domain/buckets'
 import { activeOffer, offerTotal } from '../../domain/machine'
 import { fill, type Dictionary } from '../../i18n'
+import { IntakePanel } from '../Intake'
 import { Button, Empty, Loaded, PageHead, Badge } from '../../ui/core'
 import { StateBadge } from '../../ui/status'
 
@@ -67,6 +68,15 @@ export function RequestList() {
     ...patch,
   })
   const set = (patch: Record<string, string>) => replace('requests', filters(patch))
+
+  // Counts and filters would all read zero, which is not what is wrong.
+  if (data?.intake && error === undefined)
+    return (
+      <div className="page">
+        <PageHead title={t.requests.title} />
+        <IntakePanel state={data.intake} retry={retry} />
+      </div>
+    )
 
   return (
     <div className="page">
@@ -126,16 +136,18 @@ export function RequestList() {
             <div className="panel">
               <Empty
                 action={
-                  (search || city || branchId) && (
+                  search || city || branchId ? (
                     <Button onClick={() => set({ q: '', city: '', branch: '' })}>
                       {t.requests.clearSearch}
                     </Button>
+                  ) : (
+                    <Button onClick={retry}>{t.requests.refresh}</Button>
                   )
                 }
               >
                 {search || city || branchId
                   ? t.requests.emptySearch
-                  : ws.business.receiving
+                  : ws.business.receiving || ws.directRequests
                     ? t.requests.empty
                     : t.requests.emailOnly}
               </Empty>

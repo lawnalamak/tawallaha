@@ -81,10 +81,7 @@ test('resending waits, replaces the old code and is limited per hour', async () 
 test('a proven but unknown email creates nothing until the person registers, without a phone', async () => {
   const { gateway } = sim()
   const before = gateway.demoAccounts().length
-  assert.deepEqual(await prove(gateway, 'new@example.com'), {
-    outcome: 'no_partner',
-    possibleDuplicate: false,
-  })
+  assert.deepEqual(await prove(gateway, 'new@example.com'), { outcome: 'no_partner' })
   assert.equal(await gateway.session(), null)
   assert.equal(gateway.demoAccounts().length, before)
 
@@ -112,15 +109,14 @@ test('registration needs a proven email that is still fresh', async () => {
   await fails(() => gateway.emailRegister(signup, 'k2'), 'unauthorized')
 })
 
-test('a contact email on another partner is neither linked nor duplicated', async () => {
+test('an email typed on another profile reserves nothing: its owner gets a separate account', async () => {
   const { gateway } = sim()
   // demo1@example.com is typed on a profile but was never proven as a sign-in.
-  assert.deepEqual(await prove(gateway, 'demo1@example.com'), {
-    outcome: 'no_partner',
-    possibleDuplicate: true,
-  })
-  await fails(() => gateway.emailRegister(signup, 'k1'), 'conflict')
-  assert.equal(await gateway.session(), null)
+  const before = gateway.demoAccounts().map((a) => a.businessId)
+  assert.deepEqual(await prove(gateway, 'demo1@example.com'), { outcome: 'no_partner' })
+  const session = await gateway.emailRegister(signup, 'k1')
+  assert.ok(!before.includes(session.businessId))
+  assert.equal(gateway.demoAccounts().length, before.length + 1)
 })
 
 test('linking an email needs a session and its own code, and cannot take a used address', async () => {

@@ -1,3 +1,4 @@
+import { PartnerError } from '../../../../shared/contracts/partner'
 import {
   useEffect,
   useId,
@@ -121,9 +122,11 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
 
 export function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {
   const { t } = useApp()
+  const switchboard = error instanceof PartnerError && error.message === 'switchboard_unavailable'
   return (
     <div className="empty" role="alert">
       <AlertTriangle aria-hidden />
+      {switchboard && <h2>{t.intake.downTitle}</h2>}
       <p>{errorText(t, error)}</p>
       <Button variant="primary" onClick={retry}>
         {t.common.retry}

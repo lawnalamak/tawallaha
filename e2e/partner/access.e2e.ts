@@ -43,7 +43,7 @@ test('a partner cannot open another partner’s request', async ({ page }) => {
   else await press(page, 'تسجيل الخروج')
   await signIn(page, 'مطبعة المسار')
   await page.goto(url)
-  await expect(page.getByText('الطلب غير موجود')).toBeVisible()
+  await expect(page.getByText('هذا الطلب غير متاح لهذا الحساب')).toBeVisible()
   await expect(page.getByText(reference)).toHaveCount(0)
 })
 

@@ -23,7 +23,6 @@ export type PartnerRegistry = {
 
 const REFUSED: Record<RegistryRefusal, [ErrorCode, string]> = {
   already_registered: ['conflict', 'already_registered'],
-  possible_duplicate: ['conflict', 'possible_duplicate'],
   invalid: ['invalid', 'invalid'],
   rate_limited: ['rate_limited', 'rate_limited'],
 }

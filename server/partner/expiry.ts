@@ -1,5 +1,5 @@
 /** Which stored items stop mattering, and when. Both stores clean up by these rules. */
-import type { Asked, Challenge, Hold, Identity, Receipt, SessionRecord } from './store'
+import type { Asked, Challenge, Hold, Identity, Receipt, SessionRecord, UsedProof } from './store'
 
 /** Sends older than this no longer count against the hourly limit. */
 export const SEND_WINDOW_MS = 3_600_000
@@ -13,6 +13,7 @@ export const expiry = {
   identities: (value: Identity) => Date.parse(value.expiresAt),
   sends: (times: number[]) => Math.max(0, ...times) + SEND_WINDOW_MS,
   sources: (times: number[]) => Math.max(0, ...times) + SEND_WINDOW_MS,
+  proofs: (value: UsedProof) => Date.parse(value.expiresAt),
   receipts: (value: Receipt) => Date.parse(value.expiresAt),
   holds: (value: Hold) => Date.parse(value.expiresAt),
 }

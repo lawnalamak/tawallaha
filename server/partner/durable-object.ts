@@ -3,9 +3,10 @@
  * passes /partner/v1/* to it; see docs/portals/partner/SERVER.md. It creates no partner and no
  * request of its own.
  */
+import { ZodError } from 'zod'
 import { createPartnerApi, type PartnerApiOptions } from './api'
 import { durableStore, type ObjectStorage } from './durable-store'
-import type { VerifiedPartner } from './partner-record'
+import { ApiError } from './errors'
 import type { PartnerStore } from './store'
 
 export type PortalDeps = Omit<PartnerApiOptions, 'store'>
@@ -46,19 +47,30 @@ export function partnerPortalObject<Env>(deps: (env: Env, storage: ObjectStorage
       if (at === null || at > soon) await this.ctx.storage.setAlarm(soon)
     }
 
-    /** POST /verified-phone {phone, account?}: a session for a number WhatsApp has proven. */
+    /**
+     * POST /verified-phone {phone, account?, proof: {id, state, expiresAt}}, with the signing-in
+     * browser's Cookie header: one session for a number WhatsApp has proven.
+     */
     async verifiedPhone(api: ReturnType<typeof createPartnerApi>, url: URL, request: Request) {
       if (request.method !== 'POST' || url.pathname !== '/verified-phone')
         return new Response(null, { status: 404 })
-      let cookie: string | null
+      const refuse = (status: number, error: string) =>
+        Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } })
+      let body: unknown
       try {
-        const body = (await request.json()) as { phone: string; account?: VerifiedPartner }
-        cookie = await api.sessionForVerifiedPhone(body.phone, request, body.account)
+        body = await request.json()
       } catch {
-        return Response.json({ error: 'invalid' }, { status: 422 })
+        return refuse(422, 'invalid')
       }
-      if (!cookie) return Response.json({ error: 'no_partner' }, { status: 404 })
-      return Response.json({ cookie }, { headers: { 'Cache-Control': 'no-store' } })
+      try {
+        const cookie = await api.sessionForPhoneProof(request, body)
+        return Response.json({ cookie }, { headers: { 'Cache-Control': 'no-store' } })
+      } catch (error) {
+        if (error instanceof ApiError) return refuse(error.status, error.error)
+        // An account the record would not accept.
+        if (error instanceof ZodError) return refuse(422, 'invalid')
+        return refuse(500, 'internal')
+      }
     }
 
     async alarm() {

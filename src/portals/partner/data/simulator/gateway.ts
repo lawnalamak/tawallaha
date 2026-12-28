@@ -23,6 +23,8 @@ import {
   type Signup,
   type Workspace,
   type WorkspaceAction,
+  changesOffer,
+  offerMark,
 } from '../../../../../shared/contracts/partner'
 import { applyCommand } from '../../domain/commands'
 import { expire } from '../../domain/expiry'
@@ -237,13 +239,7 @@ export class SimulatorGateway implements PartnerGateway {
     }
     this.state.identity = identityFor(email, this.now())
     this.commit()
-    return { outcome: 'no_partner', possibleDuplicate: this.listedAsContact(email) }
-  }
-
-  private listedAsContact(email: string) {
-    return Object.values(this.state.businesses).some(
-      (b) => b.business.contacts.email.toLowerCase() === email,
-    )
+    return { outcome: 'no_partner' }
   }
 
   async emailRegister(input: EmailSignup, key: string): Promise<Session> {
@@ -257,7 +253,6 @@ export class SimulatorGateway implements PartnerGateway {
       throw new PartnerError('unauthorized', 'identity_expired')
     const { email } = identity
     if (this.state.emails[email]) throw new PartnerError('conflict', 'already_registered')
-    if (this.listedAsContact(email)) throw new PartnerError('conflict', 'possible_duplicate')
     const member = createPartner(this.state, data, { whatsapp: '', email }, this.now())
     this.state.emails[email] = member
     this.state.identity = null
@@ -346,19 +341,25 @@ export class SimulatorGateway implements PartnerGateway {
   async dashboard() {
     await this.wait()
     this.tick()
-    return structuredClone(
-      dashboardOf(
-        this.visible().map((r) => r.view),
-        this.now(),
-      ),
+    const figures = dashboardOf(
+      this.visible().map((r) => r.view),
+      this.now(),
     )
+    return structuredClone({ ...figures, intake: this.intake() })
+  }
+
+  /** A partner with no number has no way to be sent a request. */
+  private intake() {
+    const { session } = this.context()
+    const { whatsapp } = this.state.businesses[session.businessId].business.contacts
+    return whatsapp ? undefined : ('off' as const)
   }
 
   async list(query: ListQuery): Promise<ListResult> {
     await this.wait()
     this.tick()
     const all = this.visible().map((r) => r.view)
-    return structuredClone(listOf(all, query, this.now()))
+    return structuredClone({ ...listOf(all, query, this.now()), intake: this.intake() })
   }
 
   async get(requestId: string): Promise<PartnerRequest> {
@@ -381,7 +382,12 @@ export class SimulatorGateway implements PartnerGateway {
     return { done: true, record: () => {} }
   }
 
-  async command(requestId: string, raw: RequestCommand, key: string): Promise<PartnerRequest> {
+  async command(
+    requestId: string,
+    raw: RequestCommand,
+    key: string,
+    seen?: string,
+  ): Promise<PartnerRequest> {
     await this.wait()
     this.tick()
     const parsed = requestCommand.safeParse(raw)
@@ -393,6 +399,8 @@ export class SimulatorGateway implements PartnerGateway {
     const { view } = request
     const receipt = this.replay(key, [requestId, command])
     if (receipt.done) return structuredClone(view)
+    if (seen !== undefined && changesOffer(command.type) && seen !== offerMark(view.offers))
+      throw new PartnerError('conflict', 'offer_changed')
     if (!can(view, command.type)) {
       throw new PartnerError(view.state === 'expired' ? 'expired' : 'conflict', 'state')
     }

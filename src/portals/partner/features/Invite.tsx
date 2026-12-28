@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { PartnerError } from '../../../../shared/contracts/partner'
 import { errorText, useApp } from '../app/context'
+import { switchingAccount } from '../app/destination'
 import { href, replace } from '../app/router'
 import { Button, Empty, ErrorState, Skeleton } from '../ui/core'
 import { forgetStored } from './EmailCode'
@@ -33,6 +34,7 @@ export function Invite({ code }: { code: string }) {
 
   // Signing out keeps the address, so the next sign-in lands back on this invitation.
   async function switchAccount() {
+    switchingAccount()
     try {
       await gateway.signOut()
       forgetStored()

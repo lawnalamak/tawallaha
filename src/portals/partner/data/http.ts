@@ -2,6 +2,8 @@
 import { z } from 'zod'
 import {
   IDENTITY_HEADER,
+  OFFER_REVISION_PARAM,
+  OFFER_SEEN_PARAM,
   PartnerError,
   ROUTES,
   dashboard,
@@ -60,6 +62,8 @@ function client(
       query,
       body,
       key,
+      seen,
+      counted,
       entry,
       named404,
     }: {
@@ -67,15 +71,19 @@ function client(
       query?: ListQuery
       body?: unknown
       key?: string
+      seen?: string
+      /** Ask for the record's count of offer changes (offer-seen.ts). */
+      counted?: boolean
       entry?: boolean
       /** A 404 means "not found" only when the body says so; otherwise the route is missing. */
       named404?: boolean
     } = {},
   ): Promise<T> {
     const [method, path] = route
-    const search = query
-      ? '?' + new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))
-      : ''
+    const params = Object.entries(query ?? {}).map(([k, v]) => [k, String(v)])
+    if (seen !== undefined) params.push([OFFER_SEEN_PARAM, seen])
+    if (counted) params.push([OFFER_REVISION_PARAM, '1'])
+    const search = params.length ? '?' + new URLSearchParams(params) : ''
     let response: Response
     try {
       response = await fetcher(base + path.replace(':id', encodeURIComponent(id ?? '')) + search, {
@@ -154,9 +162,16 @@ function client(
     act: (action: WorkspaceAction, key) => noted(call(ROUTES.act, workspace, { body: action, key })),
     dashboard: () => call(ROUTES.dashboard, dashboard),
     list: (query) => call(ROUTES.list, listResult, { query }),
-    get: (id) => call(ROUTES.get, partnerRequest, { id }),
-    command: (id, command: RequestCommand, key) =>
-      noted(call(ROUTES.command, partnerRequest, { id, body: command, key })),
+    get: (id) => call(ROUTES.get, partnerRequest, { id, counted: true }),
+    async command(id, command: RequestCommand, key, seen) {
+      try {
+        return await noted(call(ROUTES.command, partnerRequest, { id, body: command, key, seen }))
+      } catch (error) {
+        // The screen is behind the record: read it again before anything else is decided.
+        if (error instanceof PartnerError && error.code === 'conflict') changed()
+        throw error
+      }
+    },
     subscribe(listener) {
       listeners.add(listener)
       const timer = setInterval(listener, pollMs)

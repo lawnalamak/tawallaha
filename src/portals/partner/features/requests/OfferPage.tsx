@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import {
+  PartnerError,
   CURRENCIES,
+  keepSeen,
+  offerMoved,
   offerInput,
   toLatinDigits,
   type Attachment,
@@ -16,22 +19,38 @@ import { fromLocalInput, toLocalInput } from '../../domain/time'
 import { fill } from '../../i18n'
 import { Button, Empty, Field, Loaded, Notice, PageHead } from '../../ui/core'
 import { FileList, FilePicker } from '../../ui/files'
-import { draftKey, Unconfirmed, useOfferSend } from './useOfferSend'
+import {
+  ChangedOffer,
+  draftKey,
+  Unconfirmed,
+  UnverifiedOffer,
+  useOfferNow,
+  useOfferSend,
+} from './useOfferSend'
 import { SIMULATOR } from '../../app/mode'
+import { NotAvailable } from '../NotAvailable'
 
 export function OfferPage({ id }: { id: string }) {
   const { data, error, retry } = useData((g) => g.get(id), [id])
+  if (error instanceof PartnerError && error.code === 'not_found') return <NotAvailable />
   return (
     <Loaded data={data} error={error} retry={retry}>
-      {(r) => <OfferScreen request={r} />}
+      {(r) => <OfferScreen request={r} recheck={retry} />}
     </Loaded>
   )
 }
 
-function OfferScreen({ request: r }: { request: PartnerRequest }) {
+function OfferScreen({
+  request: r,
+  recheck,
+}: {
+  request: PartnerRequest
+  recheck: () => Promise<void>
+}) {
   const { t } = useApp()
   const { can: permitted } = useWorkspace()
-  const offer = useOfferSend(r)
+  const offer = useOfferSend(r, recheck)
+  const now = useOfferNow()
   if (!permitted('offers.write') || !(offer.pending || can(r, 'send_offer') || can(r, 'revise_offer')))
     return (
       <Empty
@@ -42,6 +61,7 @@ function OfferScreen({ request: r }: { request: PartnerRequest }) {
         }
       >
         {t.error.conflict}
+        {r.offers.length > 0 && ` ${now(r.offers)}`}
       </Empty>
     )
   if (offer.pending)
@@ -71,15 +91,18 @@ type Values = {
   attachments: Attachment[]
 }
 
+/** A draft keeps the mark of the offer it was written over. */
+type Draft = Partial<Values> & { seen?: string }
+
 const draftStore = (key: string) => ({
-  read(): Partial<Values> | null {
+  read(): Draft | null {
     try {
       return JSON.parse(localStorage.getItem(key) ?? 'null')
     } catch {
       return null
     }
   },
-  write(values: Values) {
+  write(values: Draft) {
     try {
       localStorage.setItem(key, JSON.stringify(values))
     } catch {
@@ -94,6 +117,8 @@ const draftStore = (key: string) => ({
     }
   },
 })
+
+const DEFAULT_MINUTES = 60
 
 const toNumber = (v: string) => Number(toLatinDigits(v).replace('٫', '.').trim() || NaN)
 
@@ -121,7 +146,7 @@ function OfferForm({
         ? Math.max(Date.parse(current.startsAt), Date.now() + 3_600_000)
         : Date.now() + 24 * 3_600_000,
     ),
-    duration: String(current?.durationMinutes ?? 60),
+    duration: String(current?.durationMinutes ?? DEFAULT_MINUTES),
     terms: current?.terms ?? '',
     warranty: current?.warranty ?? '',
     validHours: 24,
@@ -129,6 +154,12 @@ function OfferForm({
     attachments: current?.attachments ?? [],
   })
   const [saved] = useState(() => draft.read())
+  const { mark } = sending
+  const [seen, setSeen] = useState(() => saved?.seen ?? mark)
+  // Not while our own write is on its way: the record moving then is that very offer arriving.
+  // TA-21: a count gone from the record comes before any review, which could not be checked either.
+  const lost = !busy && sending.unverifiable(seen)
+  const moved = !busy && !lost && offerMoved(seen, r)
   const [values, setValues] = useState<Values>(() => ({
     ...blank(),
     ...saved,
@@ -142,8 +173,19 @@ function OfferForm({
     setValues((v) => ({ ...v, [key]: value }))
   }
   useEffect(() => {
-    if (dirty) draft.write(values)
-  }, [values, dirty])
+    if (dirty) draft.write({ ...values, seen })
+  }, [values, dirty, seen])
+  // A count shown after the draft was begun is one the draft has seen, and keeps.
+  useEffect(() => {
+    setSeen((was) => keepSeen(was, mark))
+    const kept = draft.read()
+    if (kept?.seen && keepSeen(kept.seen, mark) !== kept.seen)
+      draft.write({ ...kept, seen: keepSeen(kept.seen, mark) })
+  }, [mark])
+  // A preview made over an offer that has since changed, or cannot be checked, is not one to send.
+  useEffect(() => {
+    if (moved || lost) setPreview(null)
+  }, [moved, lost])
 
   const detailed = values.form === 'detailed'
   const negotiating = r.state === 'negotiating' && current
@@ -156,7 +198,9 @@ function OfferForm({
       found.price = fill(t.offer.mustLower, { price: f.money(current.price, current.currency) })
     const startsAt = fromLocalInput(values.start)
     if (Date.parse(startsAt) <= Date.now()) found.start = t.error.start_time
-    const duration = toNumber(values.duration)
+    // Only the simulator's customer is told how long it takes. Live, the box is not shown and
+    // the contract's field carries its default, which the record drops.
+    const duration = SIMULATOR ? toNumber(values.duration) : DEFAULT_MINUTES
     if (!offerInput.shape.durationMinutes.safeParse(duration).success) found.duration = t.error.invalid
     const extras = detailed ? values.extras.filter((x) => x.label.trim() || x.amount) : []
     const parsedExtras = extras.map((x) => ({ label: x.label.trim(), amount: toNumber(x.amount) }))
@@ -191,7 +235,8 @@ function OfferForm({
 
   async function send(offer: OfferInput) {
     const command = { type: current ? 'revise_offer' : 'send_offer', offer } as const
-    if (await sending.send(command)) navigate(`requests/${r.id}`)
+    // Sent only from a preview of what is on screen now, so this is what the sender saw.
+    if (await sending.send(command, mark)) navigate(`requests/${r.id}`)
   }
 
   const head = (
@@ -200,7 +245,7 @@ function OfferForm({
     </PageHead>
   )
 
-  if (preview)
+  if (preview && !moved && !lost)
     return (
       <div className="page">
         {head}
@@ -226,10 +271,14 @@ function OfferForm({
             )}
             <dt>{t.offer.date}</dt>
             <dd>{f.dateTime(preview.startsAt)}</dd>
-            <dt>{t.offer.duration}</dt>
-            <dd>
-              {preview.durationMinutes} {t.common.minutes}
-            </dd>
+            {SIMULATOR && (
+              <>
+                <dt>{t.offer.duration}</dt>
+                <dd>
+                  {preview.durationMinutes} {t.common.minutes}
+                </dd>
+              </>
+            )}
             {preview.warranty && (
               <>
                 <dt>{t.offer.warranty}</dt>
@@ -273,6 +322,14 @@ function OfferForm({
     <div className="page">
       {head}
       <form className="panel form" onSubmit={review} noValidate>
+        {lost && <UnverifiedOffer request={r} onRecheck={sending.recheck} />}
+        {moved && (
+          <ChangedOffer request={r}>
+            <div>
+              <Button onClick={() => setSeen(mark)}>{t.offer.reviewed}</Button>
+            </div>
+          </ChangedOffer>
+        )}
         {negotiating && (
           <Notice tone="attention">
             {fill(t.offer.mustLower, { price: f.money(current.price, current.currency) })}
@@ -335,15 +392,17 @@ function OfferForm({
               onChange={(e) => set('start', e.target.value)}
             />
           </Field>
-          <Field label={`${t.offer.duration} (${t.common.minutes})`} error={errors.duration}>
-            <input
-              className="ltr"
-              inputMode="numeric"
-              value={values.duration}
-              maxLength={5}
-              onChange={(e) => set('duration', e.target.value)}
-            />
-          </Field>
+          {SIMULATOR && (
+            <Field label={`${t.offer.duration} (${t.common.minutes})`} error={errors.duration}>
+              <input
+                className="ltr"
+                inputMode="numeric"
+                value={values.duration}
+                maxLength={5}
+                onChange={(e) => set('duration', e.target.value)}
+              />
+            </Field>
+          )}
           <Field label={t.offer.validity}>
             <select
               value={values.validHours}
@@ -455,7 +514,7 @@ function OfferForm({
         )}
         <p className="muted small">{t.offer.privacy}</p>
         <div className="row between">
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={moved || lost}>
             {t.offer.preview}
           </Button>
           {(dirty || saved) && (
