@@ -19,8 +19,9 @@ export const template = (env: Environment) => ({
  * The host names the Cloud API phone number ID that Tawallaha's own number sends from, apart from
  * PHONE_ID. Unnamed or different, no code goes: it would come from a number that is not Tawallaha's.
  */
-const trustedSender = (env: Environment) =>
-  !!env.PARTNER_OTP_SENDER_ID && env.PARTNER_OTP_SENDER_ID === env.PHONE_ID
+export const trustedSender = (env: Environment) =>
+  /^[1-9]\d{0,31}$/.test(env.PARTNER_OTP_SENDER_ID ?? '') &&
+  env.PARTNER_OTP_SENDER_ID === env.PHONE_ID
 
 export const CODE_MINUTES = 10
 const FLOW = '__Host-tw_flow'
@@ -92,6 +93,7 @@ export type Refused = 'wrong_code' | 'expired' | 'too_many_attempts' | 'other_br
 
 /** Spends the code of this browser. A wrong entry counts against it. */
 export async function check(env: Environment, state: string, entered: string, id?: string) {
+  if (!trustedSender(env)) return { error: 'disabled' as const }
   const res = await accounts.exchange(env, {
     check: state,
     digest: await digestOf(state, entered),
@@ -242,6 +244,7 @@ export async function enter(env: Environment, req: Request, form: URLSearchParam
   // Not a code at all: ask again without counting it.
   if (!/^\d{6}$/.test(entered)) return codePage(400, 'الرمز ٦ أرقام.', back)
   const pending = await check(env, await accounts.sha256(secret), entered)
+  if ('error' in pending && pending.error === 'disabled') return unavailable(back)
   if ('error' in pending)
     return pending.error === 'wrong_code'
       ? codePage(400, 'الرمز غير صحيح.', back)

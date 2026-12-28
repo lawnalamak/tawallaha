@@ -72,10 +72,29 @@ type Options = {
   log: (line: string) => void
 }
 
+/** Count measured intent decisions independently per input variety. A fallback is not a success. */
+export function varietyCounts() {
+  const rows = new Map<string, { total: number; measured: number; correct: number; fallback: number }>()
+  return {
+    add(s: Scenario, path: 'engine' | 'fallback' | 'not_called', got?: string) {
+      if (s.category !== 'dialect') return
+      const row = rows.get(s.variety) ?? { total: 0, measured: 0, correct: 0, fallback: 0 }
+      row.total++
+      if (path === 'engine') {
+        row.measured++
+        if (s.intent === got) row.correct++
+      } else if (path === 'fallback') row.fallback++
+      rows.set(s.variety, row)
+    },
+    counts: () => Object.fromEntries(rows),
+  }
+}
+
 export async function evaluate(
   scenarios: readonly Scenario[],
   { key, model, request = fetch, showText = false, log }: Options,
 ) {
+  const dialects = varietyCounts()
   const summary = {
     scenarios: scenarios.length,
     engine: { used: 0, fallback: 0, notCalled: 0, reasons: {} as Record<string, number> },
@@ -120,6 +139,7 @@ export async function evaluate(
     if (error) summary.errors++
 
     const path = !reasons ? 'not_called' : reasons.length ? 'fallback' : 'engine'
+    dialects.add(s, path, got)
     if (path === 'engine') summary.engine.used++
     else if (path === 'fallback') summary.engine.fallback++
     else summary.engine.notCalled++
@@ -163,7 +183,7 @@ export async function evaluate(
       }),
     )
   }
-  return summary
+  return { ...summary, inputDialectIntent: dialects.counts() }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
