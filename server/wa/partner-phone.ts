@@ -28,6 +28,7 @@ const challengeId = z.string().regex(/^[\w-]{16,128}$/)
 const inputs = {
   start: z.strictObject({ state, phone, source }),
   claim: z.strictObject({ state, proof: z.string().regex(/^[a-f0-9]{64}$/) }),
+  'code/status': z.strictObject({ state, phone, challengeId }),
   'code/send': z.strictObject({
     state,
     phone,
@@ -119,6 +120,16 @@ async function verifyRoute(body: unknown, env: Environment) {
 }
 
 export async function phoneRoute(route: keyof typeof inputs, body: unknown, env: Environment) {
+  if (route === 'code/status') {
+    const input = inputs['code/status'].safeParse(body)
+    if (!input.success || !otp.otpOn(env)) return refuse('invalid')
+    const { state, phone, challengeId } = input.data
+    const chat = accounts.chatOf(env, phone)
+    const ticket = await accounts.sha256(state + '/' + challengeId)
+    return env.CHATS.get(env.CHATS.idFromString(chat)).fetch(
+      new Request('https://chat.internal/otp-status', { method: 'POST', body: ticket }),
+    )
+  }
   if (route === 'code/send') return sendRoute(body, env)
   if (route === 'code/verify') return verifyRoute(body, env)
   if (route === 'start') {

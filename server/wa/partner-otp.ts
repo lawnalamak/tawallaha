@@ -75,7 +75,10 @@ export async function send(
     .fetch(
       new Request('https://chat.internal/otp', {
         method: 'POST',
-        body: JSON.stringify({ phone: to.phone, code, expires }),
+        body: JSON.stringify({
+          phone: to.phone, code, expires,
+          ticket: await accounts.sha256(to.state + '/' + challenge.id),
+        }),
       }),
     )
     .catch(() => undefined)
@@ -196,7 +199,7 @@ export async function begin(env: Environment, form: URLSearchParams, origin: str
   const page = codePage(
     200,
     'sent' in sent
-      ? `أرسلنا رمزًا من ٦ أرقام على واتساب إلى الرقم المنتهي بـ ${number}. صالح ١٠ دقائق لمرة واحدة.`
+      ? `أدخل رمز واتساب للرقم المنتهي بـ ${number}. الرمز صالح ١٠ دقائق.`
       : `ما تأكدنا أن رسالة الرمز وصلت للرقم المنتهي بـ ${number}. إذا وصلك اكتبه هنا، وإلا ابدأ من جديد بعد دقيقة.`,
     accounts.goBack(origin),
   )
@@ -228,7 +231,7 @@ export async function resend(env: Environment, req: Request, ip: string) {
   const page = codePage(
     200,
     'sent' in sent
-      ? `أرسلنا رمزًا جديدًا على واتساب إلى الرقم المنتهي بـ ${number}. صالح ١٠ دقائق، والرمز السابق ما عاد يعمل.`
+      ? `أدخل أحدث رمز واتساب للرقم المنتهي بـ ${number}. الرمز صالح ١٠ دقائق.`
       : `ما تأكدنا أن الرمز الجديد وصل للرقم المنتهي بـ ${number}. إذا وصلك اكتبه هنا؛ الرمز السابق ما عاد يعمل.`,
     back,
   )

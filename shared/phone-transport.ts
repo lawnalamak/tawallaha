@@ -1,7 +1,7 @@
-// This transport is limited to the four phone-proof operations. No general proxy.
+// This transport is limited to the phone-proof operations. No general proxy.
 export const phoneOrigin = 'https://tawallaha-wa-pilot.lawnalamak.workers.dev'
 export const phonePrefix = '/bridge/partner/phone/'
-export const phoneOperation = /^(?:start|claim|code\/send|code\/verify|ready)$/
+export const phoneOperation = /^(?:start|claim|code\/send|code\/verify|code\/status|ready)$/
 const encoder = new TextEncoder()
 const bytes = (value: string) => encoder.encode(value)
 export const validKey = (value?: string): value is string => /^[a-f0-9]{64}$/.test(value ?? '')

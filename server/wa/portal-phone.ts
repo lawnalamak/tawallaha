@@ -53,6 +53,7 @@ export async function portalPhone(req: Request, env: Environment, raw: ArrayBuff
   switch (action) {
     case 'start':
     case 'claim':
+    case 'code/status':
     case 'code/send':
     case 'code/verify':
       return phoneRoute(action, data, env)

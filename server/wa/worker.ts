@@ -121,7 +121,12 @@ const day = 86400000
 /** How long the welcome waits for a partner's first message after signing in. */
 const welcomeWait = 7 * day
 /** Short-lived marks on a partner's room, kept apart from the thread so that they outlive it. */
-type Flags = { codeUntil?: number; welcomeUntil?: number }
+type CodeReceipt = { id: string; status: delivery.Receipt }
+type Flags = {
+  codeUntil?: number
+  welcomeUntil?: number
+  otp?: { ticket: string; message?: string; status?: delivery.Receipt; early?: CodeReceipt[] }
+}
 const maxAge = windowMs
 function allowed(env: Environment, item: Incoming) {
   const { from } = item
@@ -362,6 +367,21 @@ export class PilotChat {
   }
   private async receipt(req: Request) {
     const event = (await req.json()) as { id: string; status: delivery.Receipt }
+    // Authentication has no conversation entry, including for first-time partners.
+    const flags = await this.flags()
+    const proof = flags?.otp
+    if (proof && proof.message === event.id) {
+      if (delivery.advances(proof.status, event.status)) {
+        proof.status = event.status
+        await this.db.put('partner-flags', flags)
+      }
+      return response(204)
+    }
+    if (proof && !proof.message) {
+      // A signed webhook can beat Graph's HTTP acknowledgement.
+      proof.early = [...(proof.early ?? []), event].slice(-8)
+      await this.db.put('partner-flags', flags)
+    }
     const thread = await this.db.get<Thread>(key)
     if (!thread || thread.expires <= Date.now()) return response(204)
     const row = thread.deliveries?.find((e) => e.id === event.id)
@@ -513,6 +533,7 @@ export class PilotChat {
     if (!value) return
     const now = Date.now()
     for (const k of ['codeUntil', 'welcomeUntil'] as const) if ((value[k] ?? 0) <= now) delete value[k]
+    if (!value.codeUntil) delete value.otp
     if (value.codeUntil || value.welcomeUntil) return value
     await this.db.delete!('partner-flags')
   }
@@ -532,9 +553,19 @@ export class PilotChat {
     await this.mark({ welcomeUntil: undefined })
     return (copyFor(language).partnerWelcome + '\n' + reply).slice(0, 4096)
   }
+  private async codeStatus(req: Request) {
+    const ticket = await req.text()
+    const proof = (await this.flags())?.otp
+    const status = proof && proof.ticket === ticket ? proof.status : undefined
+    // Do not disclose read receipts, account membership, message IDs or provider diagnostics.
+    const result = status === 'read' || status === 'delivered' ? 'delivered'
+      : status === 'failed' ? 'failed' : 'pending'
+    return Response.json({ status: result }, { headers: { 'cache-control': 'no-store' } })
+  }
   private async sendSignInCode(req: Request) {
     const env = this.env
-    const { phone, code, expires } = (await req.json()) as {
+    const { phone, code, expires, ticket } = (await req.json()) as {
+      ticket: string
       phone: string
       code: string
       expires: number
@@ -548,14 +579,24 @@ export class PilotChat {
     }
     // The pilot audience bounds who may be messaged at all.
     if (!otp.otpOn(env) || !otp.trustedSender(env) || !allowed(env, dest)) return response(403)
-    await this.mark({ codeUntil: expires })
+    if (!/^[a-f0-9]{64}$/.test(ticket)) return response(400)
+    await this.mark({ codeUntil: expires, otp: { ticket } })
     try {
-      await sendCode(
+      const message = await sendCode(
         { phoneId: env.PHONE_ID, token: env.WA_ACCESS_TOKEN, version: env.GRAPH_VERSION },
         phone,
         otp.template(env),
         code,
       )
+      const flags = await this.flags()
+      if (flags?.otp?.ticket === ticket) {
+        let status: delivery.Receipt | undefined
+        for (const item of flags.otp.early ?? []) {
+          if (item.id === message && delivery.advances(status, item.status)) status = item.status
+        }
+        flags.otp = { ticket, message, status }
+        await this.db.put('partner-flags', flags)
+      }
     } catch (error) {
       if (error instanceof WhatsAppRejection && error.status < 500) {
         console.error(`wa_code_rejected ${error.status} ${error.code} ${error.subcode}`)
@@ -586,7 +627,7 @@ export class PilotChat {
       if (!form.details && (!saved || saved.email !== form.email)) return response(403)
     }
     const now = Date.now()
-    await this.mark({ codeUntil: undefined, welcomeUntil: now + welcomeWait })
+    await this.mark({ codeUntil: undefined, otp: undefined, welcomeUntil: now + welcomeWait })
     if (portal) {
       // A registration records a new number, and changes nothing already held for it.
       if (!saved && portal.register) {
@@ -1234,6 +1275,7 @@ export class PilotChat {
     if (url.hostname === 'chat.internal' && req.method === 'POST') {
       if (url.pathname === '/receipt') return this.receipt(req)
       if (url.pathname === '/invite-status') return this.inviteStatus(req)
+      if (url.pathname === '/otp-status') return this.codeStatus(req)
       if (url.pathname === '/otp') return this.sendSignInCode(req)
       if (url.pathname === '/verified') return this.signedIn(req)
     }
