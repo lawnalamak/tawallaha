@@ -42,3 +42,27 @@ try {
   assert.equal((await mf.dispatchFetch(start,{method:'POST',headers:{origin}})).status,503)
   console.log('PASS portal path isolation, anonymous session and unavailable mail')
 } finally { await mf.dispose() }
+
+// Exercise real workerd Request construction, with all external traffic intercepted.
+const {outputFiles: phoneFiles} = await build({
+  stdin:{contents:`
+    import { remotePhone, phoneReady } from './server/partner/remote-phone'
+    export default {fetch: async () => Response.json(await phoneReady(remotePhone('a'.repeat(64))))}
+  `,resolveDir:process.cwd()}, bundle:true, format:'esm', write:false,
+})
+let probes = 0
+const bridge = new Miniflare({
+  modules:true, script:phoneFiles[0].text, compatibilityDate:'2025-12-01',
+  outboundService:req=>{
+    probes++
+    assert.equal(req.url,'https://tawallaha-wa-pilot.lawnalamak.workers.dev/bridge/partner/phone/ready')
+    assert.equal(req.method,'POST')
+    assert.ok(req.headers.has('x-tw-auth'))
+    return Response.json({ready:true})
+  },
+})
+try {
+  assert.equal(await (await bridge.dispatchFetch(origin+'/')).json(), true)
+  assert.equal(probes,1)
+  console.log('PASS signed phone readiness in workerd')
+} finally { await bridge.dispose() }

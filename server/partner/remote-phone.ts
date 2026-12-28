@@ -13,9 +13,9 @@ export function remotePhone(secret?: string, send: typeof fetch = (input, init) 
       const at = String(Date.now())
       const nonce = crypto.randomUUID().replaceAll('-', '')
       const mac = await signature(secret, payload(action, at, nonce, init.body))
-      return send(phoneOrigin + phonePrefix + action, {
+      const response = await send(phoneOrigin + phonePrefix + action, {
         method: 'POST',
-        redirect: 'error',
+        redirect: 'manual',
         signal: init.signal,
         body: init.body,
         headers: {
@@ -25,6 +25,9 @@ export function remotePhone(secret?: string, send: typeof fetch = (input, init) 
           'x-tw-auth': mac,
         },
       })
+      // The deployed Workers compatibility date supports manual redirects. Never forward signed headers.
+      if (response.status >= 300 && response.status < 400) throw Error('phone redirect rejected')
+      return response
     },
   }
 }

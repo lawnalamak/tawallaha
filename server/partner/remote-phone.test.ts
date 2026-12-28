@@ -11,7 +11,7 @@ test('the remote phone connection only forwards signed phone operations to Tawal
   const send: typeof fetch = async (url, init) => {
     assert.equal(url, phoneOrigin + phonePrefix + 'ready')
     assert.equal(init?.method, 'POST')
-    assert.equal(init?.redirect, 'error')
+    assert.equal(init?.redirect, 'manual')
     assert.equal(init?.body, '{}')
     const headers = new Headers(init?.headers)
     const nonce = headers.get('x-tw-nonce')!
@@ -40,4 +40,10 @@ test('readiness fails closed and never echoes a provider response or exception',
   assert.equal(await probe(async () => { throw Error('private') }), 'unreachable')
   assert.equal(await probe(async () => { throw new DOMException('slow', 'TimeoutError') }), 'timeout')
   assert.equal(await probe(async () => Response.json({ready: true})), 'ready')
+})
+
+test('a redirect cannot move a signed operation to another origin', async () => {
+  const client = remotePhone('c'.repeat(64), async () => Response.redirect('https://example.org', 307))!
+  await assert.rejects(client.fetch('https://wa.internal/v1/partner/phone/ready',
+    {method: 'POST', body: '{}'}), /phone redirect rejected/)
 })
