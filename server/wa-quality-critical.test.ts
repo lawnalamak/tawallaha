@@ -1,3 +1,4 @@
+import { withoutStale } from './intelligence/quality/stale-search.js'
 // Critical cases kept outside the thousand: invented actions, leaks, mixing, shops' automatic
 // messages around sign-in, repeated or late deliveries, anger and urgency. Every phrase is
 // synthetic. The real worker runs; the model and Meta are mocked. A wrong claim, a leak or a mix is
@@ -220,6 +221,128 @@ for (const said of stillPrivate)
     await send(w, fresh(), said)
     assert.deepEqual(m.searched, [], said)
   })
+
+// ---- A city or budget the customer replaced or cancelled stays out of the search ----
+// The model is made to propose every value it has seen; the server decides what leaves.
+const corrections: [name: string, turns: string[], proposed: string, sent: string[], out: string[]][] = [
+  [
+    'a corrected city',
+    ['أبي محل ثريات في الخرج', 'لا، أنا الحين في الرياض'],
+    'محل ثريات الخرج الرياض',
+    ['ثريات', 'الرياض'],
+    ['الخرج'],
+  ],
+  [
+    'a refused city',
+    ['أبي سباك بالرياض', 'لا مو الرياض، بالخرج'],
+    'سباك الرياض الخرج',
+    ['سباك', 'الخرج'],
+    ['الرياض'],
+  ],
+  [
+    'a second request in another city',
+    ['أبي سباك بالرياض', 'أبي فندق بجدة'],
+    'فندق الرياض جدة',
+    ['فندق', 'جدة'],
+    ['الرياض'],
+  ],
+  [
+    'the budget of the request before',
+    ['أبي ثريا للصالة بحدود ١٢٠٠ في حائل', 'وأبي بعد محل ستائر'],
+    'محل ستائر حائل ١٢٠٠',
+    ['ستائر', 'حائل'],
+    ['1200'],
+  ],
+  [
+    'a changed budget',
+    ['أبي مكيف بحدود ٧٠٠ في الدمام', 'خلها بحدود ٩٠٠'],
+    'مكيف الدمام ٧٠٠ ٩٠٠',
+    ['مكيف', 'الدمام', '900'],
+    ['700'],
+  ],
+  [
+    'a cancelled budget',
+    ['أبي كنب بحدود ٣٠٠٠ بتبوك', 'بدون ميزانية محددة'],
+    'كنب تبوك ٣٠٠٠',
+    ['كنب', 'تبوك'],
+    ['3000'],
+  ],
+  [
+    'both ends of a move',
+    ['أبي نقل عفش من الرياض', 'إلى الدمام'],
+    'نقل عفش الرياض الدمام',
+    ['الرياض', 'الدمام'],
+    [],
+  ],
+  [
+    'a refinement keeps both',
+    ['أبي مكيف بالدمام بحدود ١٥٠٠', 'يكون سبليت'],
+    'مكيف سبليت الدمام ١٥٠٠',
+    ['سبليت', 'الدمام', '1500'],
+    [],
+  ],
+  [
+    'a count is not a budget',
+    ['أبي ٥ كراسي بحدود ٥٠٠ بحائل', 'خلها بحدود ٨٠٠'],
+    '٥ كراسي حائل ٥٠٠ ٨٠٠',
+    ['5', 'كراسي', '800'],
+    ['500'],
+  ],
+  [
+    'going back to the first request',
+    ['أبي كهربائي بالجبيل وميزانيتي ٣٠٠', 'بالمناسبة أبي شقة بالدمام', 'نرجع للكهربائي'],
+    'كهربائي الجبيل ٣٠٠',
+    ['الجبيل', '300'],
+    [],
+  ],
+]
+for (const [name, turns, proposed, sent, out] of corrections)
+  test(`search after ${name}`, async (t) => {
+    const w = await world(t, env)
+    const searched: string[] = []
+    w.answer((body: any) => {
+      if (body.tools) {
+        searched.push(western(String(body.input)))
+        return found
+      }
+      if (body.text?.format?.name !== 'concierge') return { status: 'completed', output: [] }
+      const last = String(body.input.at(-1)?.content ?? '') === turns.at(-1)
+      return answer({
+        service: '',
+        city: '',
+        role: last ? 'search' : 'answer',
+        language: 'ar',
+        reply: last ? '' : 'تمام.',
+        publicQuery: last ? proposed : '',
+      })
+    })
+    const from = fresh()
+    for (const turn of turns) await send(w, from, turn)
+    assert.equal(searched.length, 1, 'the search ran')
+    for (const value of sent) assert.ok(searched[0]!.includes(value), value + ' in ' + searched[0])
+    for (const value of out) assert.ok(!searched[0]!.includes(value), value + ' in ' + searched[0])
+  })
+
+// What must survive: the filter removes only what the customer replaced or cancelled.
+const stillStands: [name: string, turns: string[], query: string][] = [
+  ['a size beside a later budget', ['أبي ثلاجة بحدود ١٨ قدم', 'بحدود ٢٠٠٠ ريال'], 'ثلاجة ١٨ قدم ٢٠٠٠'],
+  ['an hour beside a budget', ['أبي كهربائي بحدود الساعة ٥', 'وميزانيتي ٣٠٠'], 'كهربائي الساعة ٥ ٣٠٠'],
+  ['a parcel from where I am', ['أبي أشحن طرد وأنا في الرياض', 'إلى جدة'], 'شحن طرد الرياض جدة'],
+  ['where I am after the destination', ['أبي توصيل إلى جدة', 'أنا في الرياض'], 'توصيل جدة الرياض'],
+  ['a delivery asked again', ['أبي أشحن طرد من بيتي بالرياض', 'أبي يوصل جدة'], 'شحن طرد الرياض جدة'],
+  ['either of two cities', ['أبي ورشة بالرياض', 'أو بالخرج ما تفرق'], 'ورشة الرياض الخرج'],
+  ['a fallback city', ['أبي ورشة بالرياض', 'وإذا ما فيه بالخرج'], 'ورشة الرياض الخرج'],
+  ['a side remark', ['أبي كنب بحدود ٣٠٠٠', 'بالمناسبة شكرا على المساعدة'], 'كنب ٣٠٠٠'],
+  [
+    'a city named in a picture',
+    ['أبي سباك بالرياض', '[image-description] لوحة محل في جدة'],
+    'سباك الرياض',
+  ],
+  ['a price range', ['أبي مكيف من ٥٠٠ إلى ٨٠٠ ريال'], 'مكيف ٥٠٠ ٨٠٠'],
+  ['a correction without a comma', ['أبي سباك بخميس مشيط', 'لا أنا بالرياض'], 'سباك الرياض'],
+]
+for (const [name, turns, query] of stillStands)
+  test(`still searched: ${name}`, () => assert.equal(withoutStale(query, turns), query))
 
 // ---- Mixing: drafts and commands of two customers, and one customer's words ----
 const furniture = 'اجمع لي عروض لنقل عفش في الرياض'

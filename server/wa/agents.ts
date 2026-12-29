@@ -1,4 +1,5 @@
 import { groundedQuery } from '../intelligence/quality/grounded-query.js'
+import { withoutStale } from '../intelligence/quality/stale-search.js'
 import { withoutIntro } from '../intelligence/quality/intro.js'
 import { holdsPrivateData } from '../intelligence/quality/private-text.js'
 import { businessNotice, speakingAsStore } from './business-notice.js'
@@ -792,7 +793,14 @@ If the user is asking about a service already in progress, do not restart the se
         )
         .flatMap((turn) => normalizeDigits(turn.content).split(/[^\p{L}\p{M}\p{N}-]+/u)),
     )
-    const grounded = groundedQuery(query, userWords, cfg.network ? ['ب', 'و', 'ل', 'ال', 'بال'] : [])
+    // A city or budget the customer has since replaced or cancelled is not searched again.
+    const current = withoutStale(
+      query,
+      input
+        .filter((turn) => turn.role === 'user' && !turn.content.includes('[image-description]'))
+        .map((turn) => turn.content),
+    )
+    const grounded = groundedQuery(current, userWords, cfg.network ? ['ب', 'و', 'ل', 'ال', 'بال'] : [])
     if (
       !cfg.search ||
       !grounded ||
