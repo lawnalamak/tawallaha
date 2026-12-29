@@ -246,7 +246,9 @@ export function Coverage() {
 
 export function Hours() {
   const { t, f } = useApp()
-  const { ws, act, busy } = useWorkspace()
+  const { ws, act, busy, performs } = useWorkspace()
+  // Time off is availability, which a server may not take even where it takes the profile.
+  const takesOff = performs('save_time_off')
   const { save } = useSaveProfile()
   const [hours, setHours] = useState<WorkingDay[]>(ws.business.hours)
   const [off, setOff] = useState({ from: '', to: '', note: '' })
@@ -302,61 +304,67 @@ export function Hours() {
           </Button>
         </div>
       </section>
-      <section className="panel stack">
-        <h2>{t.business.timeOff}</h2>
-        {ws.timeOff.length === 0 ? (
-          <p className="muted">{t.business.noTimeOff}</p>
-        ) : (
-          <ul className="list">
-            {ws.timeOff.map((item) => (
-              <li key={item.id} className="row between">
-                <span>
-                  {f.date(item.from)} – {f.date(item.to)}{' '}
-                  {item.note && <span className="muted">{item.note}</span>}
-                </span>
-                <Button
-                  compact
-                  variant="ghost"
-                  onClick={() => void act({ type: 'remove_time_off', id: item.id })}
-                >
-                  {t.common.remove}
+      {(takesOff || ws.timeOff.length > 0) && (
+        <section className="panel stack">
+          <h2>{t.business.timeOff}</h2>
+          {ws.timeOff.length === 0 ? (
+            <p className="muted">{t.business.noTimeOff}</p>
+          ) : (
+            <ul className="list">
+              {ws.timeOff.map((item) => (
+                <li key={item.id} className="row between">
+                  <span>
+                    {f.date(item.from)} – {f.date(item.to)}{' '}
+                    {item.note && <span className="muted">{item.note}</span>}
+                  </span>
+                  {takesOff && (
+                    <Button
+                      compact
+                      variant="ghost"
+                      onClick={() => void act({ type: 'remove_time_off', id: item.id })}
+                    >
+                      {t.common.remove}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {takesOff && (
+            <form className="grid2" onSubmit={addOff}>
+              <Field label={t.common.from}>
+                <input
+                  type="date"
+                  required
+                  value={off.from}
+                  onChange={(e) => setOff({ ...off, from: e.target.value })}
+                />
+              </Field>
+              <Field label={t.common.to}>
+                <input
+                  type="date"
+                  required
+                  min={off.from}
+                  value={off.to}
+                  onChange={(e) => setOff({ ...off, to: e.target.value })}
+                />
+              </Field>
+              <Field label={t.common.note} optional>
+                <input
+                  value={off.note}
+                  maxLength={120}
+                  onChange={(e) => setOff({ ...off, note: e.target.value })}
+                />
+              </Field>
+              <div style={{ alignSelf: 'end' }}>
+                <Button type="submit" busy={busy}>
+                  {t.business.addTimeOff}
                 </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form className="grid2" onSubmit={addOff}>
-          <Field label={t.common.from}>
-            <input
-              type="date"
-              required
-              value={off.from}
-              onChange={(e) => setOff({ ...off, from: e.target.value })}
-            />
-          </Field>
-          <Field label={t.common.to}>
-            <input
-              type="date"
-              required
-              min={off.from}
-              value={off.to}
-              onChange={(e) => setOff({ ...off, to: e.target.value })}
-            />
-          </Field>
-          <Field label={t.common.note} optional>
-            <input
-              value={off.note}
-              maxLength={120}
-              onChange={(e) => setOff({ ...off, note: e.target.value })}
-            />
-          </Field>
-          <div style={{ alignSelf: 'end' }}>
-            <Button type="submit" busy={busy}>
-              {t.business.addTimeOff}
-            </Button>
-          </div>
-        </form>
-      </section>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
     </>
   )
 }

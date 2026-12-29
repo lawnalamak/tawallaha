@@ -155,7 +155,7 @@ export function Settings() {
 
 export function Support() {
   const { t, f } = useApp()
-  const { ws, act, busy } = useWorkspace()
+  const { ws, act, busy, performs } = useWorkspace()
   const [v, setV] = useState({ subject: '', body: '' })
   const [errors, setErrors] = useState<{ subject?: string; body?: string }>({})
   async function submit(e: FormEvent) {
@@ -168,46 +168,59 @@ export function Support() {
     if (found.subject || found.body) return
     if (await act({ type: 'open_ticket', ...v, requestId: null })) setV({ subject: '', body: '' })
   }
+  // Where the server takes no tickets, or this role may not open one, support is by email.
+  const tickets = performs('open_ticket')
   return (
     <>
-      <form className="panel form" onSubmit={submit} noValidate>
-        <Field label={t.business.subject} error={errors.subject}>
-          <input
-            value={v.subject}
-            maxLength={100}
-            onChange={(e) => setV({ ...v, subject: e.target.value })}
-          />
-        </Field>
-        <Field label={t.business.body} error={errors.body}>
-          <textarea
-            value={v.body}
-            maxLength={1000}
-            onChange={(e) => setV({ ...v, body: e.target.value })}
-          />
-        </Field>
-        <div className="row between">
-          <Button type="submit" variant="primary" busy={busy}>
-            {t.business.openTicket}
-          </Button>
-          <a href={`mailto:${SUPPORT_EMAIL}`}>{t.auth.recoveryMail}</a>
+      {!tickets && (
+        <div>
+          <a className="btn primary" href={`mailto:${SUPPORT_EMAIL}`}>
+            {t.auth.recoveryMail}
+          </a>
         </div>
-      </form>
-      <section className="panel stack tight">
-        <h2>{t.business.tickets}</h2>
-        {ws.tickets.length === 0 ? (
-          <p className="muted">{t.business.noTickets}</p>
-        ) : (
-          <ul className="list">
-            {ws.tickets.map((tk) => (
-              <li key={tk.id}>
-                <strong>{tk.subject}</strong> <Badge tone="quiet">{t.business[`t_${tk.state}`]}</Badge>
-                <p className="small">{tk.body}</p>
-                <span className="muted small">{f.dateTime(tk.at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      )}
+      {tickets && (
+        <form className="panel form" onSubmit={submit} noValidate>
+          <Field label={t.business.subject} error={errors.subject}>
+            <input
+              value={v.subject}
+              maxLength={100}
+              onChange={(e) => setV({ ...v, subject: e.target.value })}
+            />
+          </Field>
+          <Field label={t.business.body} error={errors.body}>
+            <textarea
+              value={v.body}
+              maxLength={1000}
+              onChange={(e) => setV({ ...v, body: e.target.value })}
+            />
+          </Field>
+          <div className="row between">
+            <Button type="submit" variant="primary" busy={busy}>
+              {t.business.openTicket}
+            </Button>
+            <a href={`mailto:${SUPPORT_EMAIL}`}>{t.auth.recoveryMail}</a>
+          </div>
+        </form>
+      )}
+      {(tickets || ws.tickets.length > 0) && (
+        <section className="panel stack tight">
+          <h2>{t.business.tickets}</h2>
+          {ws.tickets.length === 0 ? (
+            <p className="muted">{t.business.noTickets}</p>
+          ) : (
+            <ul className="list">
+              {ws.tickets.map((tk) => (
+                <li key={tk.id}>
+                  <strong>{tk.subject}</strong> <Badge tone="quiet">{t.business[`t_${tk.state}`]}</Badge>
+                  <p className="small">{tk.body}</p>
+                  <span className="muted small">{f.dateTime(tk.at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </>
   )
 }

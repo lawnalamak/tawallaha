@@ -3,6 +3,7 @@ import { Bell, CircleUserRound, House, Inbox, ListChecks, LogOut } from 'lucide-
 import { useEffect, useState, type ReactNode } from 'react'
 import { Brand, LanguageButton } from '../features/Brand'
 import { forgetStored } from '../features/EmailCode'
+import { forgetDrafts } from '../features/requests/useOfferSend'
 import { SimulationBar } from '../features/SimulationBar'
 import { DutyBar, useBranchLabel } from '../features/DutyBar'
 import { clearSystemAlerts, useArrivals } from './alerts'
@@ -38,6 +39,7 @@ export function useSignOut() {
     }
     void clearSystemAlerts()
     forgetStored()
+    forgetDrafts()
     navigate('login')
     forgetDestination()
   }

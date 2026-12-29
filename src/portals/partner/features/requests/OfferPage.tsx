@@ -130,10 +130,10 @@ function OfferForm({
   offer: ReturnType<typeof useOfferSend>
 }) {
   const { t, f } = useApp()
-  const { ws } = useWorkspace()
+  const { ws, employeeId } = useWorkspace()
   const { query } = useRoute()
   const current = activeOffer(r)
-  const draft = draftStore(draftKey(ws.business.id, r.id))
+  const draft = draftStore(draftKey(ws.business.id, employeeId, r.id))
   const { busy } = sending
   const blank = (): Values => ({
     form: current?.form ?? 'quick',

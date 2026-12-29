@@ -26,8 +26,19 @@ import { fill } from '../../i18n'
 import { Button, Notice } from '../../ui/core'
 import { StateBadge } from '../../ui/status'
 
-export const draftKey = (businessId: string, requestId: string) =>
-  `tawallaha.partner.draft.${businessId}.${requestId}`
+const DRAFTS = 'tawallaha.partner.draft.'
+/** A draft belongs to the person who wrote it, not to everyone in the business on this device. */
+export const draftKey = (businessId: string, employeeId: string, requestId: string) =>
+  `${DRAFTS}${businessId}.${employeeId}.${requestId}`
+
+/** Signing out leaves nothing unsent behind on the device. */
+export function forgetDrafts() {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(DRAFTS)) localStorage.removeItem(key)
+  } catch {
+    /* nothing kept */
+  }
+}
 
 /** The offer as the record has it now, in words. */
 export function useOfferNow() {
@@ -132,7 +143,7 @@ export function useOfferSend(request: PartnerRequest, recheck: () => Promise<voi
   function sent() {
     settle()
     try {
-      localStorage.removeItem(draftKey(owner.businessId, owner.requestId))
+      localStorage.removeItem(draftKey(owner.businessId, owner.employeeId, owner.requestId))
     } catch {
       /* the draft is a convenience */
     }
