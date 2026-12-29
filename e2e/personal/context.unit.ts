@@ -4,11 +4,11 @@
  */
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
-import { snapshotSchema, type Snapshot } from '../../shared/contracts/personal'
 import { prepare } from '../../server/personal/chat'
 import type { Storage } from '../../server/personal/env'
 import type { Job, State } from '../../server/personal/state'
-import { server, signIn, until, type Client, type Fake, type Server } from './api.harness'
+import { server, signIn, type Fake, type Server } from './api.harness'
+import { snapshot, turn, type Turn } from './context.harness'
 
 // Miniflare يجلب cf.json من الإنترنت ما لم يُطفأ ذلك.
 process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'
@@ -28,44 +28,6 @@ const model: NonNullable<Fake['model']> = (message) => {
       ? [{ op: 'create', ref: 'n', goal: 'طلب ' + mark, constraints: {} }]
       : [],
   }
-}
-
-type Turn = {
-  /** ما طلبه التطبيق من النموذج في هذا الدور، بنصه الكامل. */
-  calls: string[]
-  data: { message: string; history: unknown[]; tasks: unknown[] }[]
-  reply: string
-}
-
-async function snapshot(c: Client): Promise<Snapshot> {
-  const r = await c.get('/snapshot')
-  assert.equal(r.status, 200, r.raw)
-  return snapshotSchema.parse(r.json)
-}
-
-/** يرسل رسالة، وينتظر ردها، ويجمع ما أُرسل للنموذج أثناءها وحدها. */
-async function turn(srv: Server, c: Client, text: string, requestId?: string): Promise<Turn> {
-  const from = srv.fake.ai.length
-  const id = crypto.randomUUID()
-  const sent = await c.post('/commands', {
-    id,
-    type: 'message.send',
-    text,
-    attachments: [],
-    ...(requestId ? { requestId } : {}),
-  })
-  assert.equal(sent.status, 200, sent.raw)
-  const done = await until(
-    () => snapshot(c),
-    (s) => s.messages.some((m) => m.replyTo === id),
-  )
-  const calls = srv.fake.ai.slice(from).map((call) => JSON.stringify(call.body))
-  const data = srv.fake.ai
-    .slice(from)
-    .map((call) => String(call.body.input))
-    .filter((input) => input.includes('<data>\n'))
-    .map((input) => JSON.parse(input.split('<data>\n')[1].split('\n</data>')[0]))
-  return { calls, data, reply: done.messages.find((m) => m.replyTo === id)!.text }
 }
 
 /** هل وصلت العلامة في هذا الحقل؟ غياب الاستدعاء خطأ لا «لم تصل». */
@@ -105,7 +67,7 @@ describe('ما يصل للنموذج: طلبان لحساب واحد وحساب 
       assert.equal(t.calls.length, 1, name + ': عدد استدعاءات النموذج')
       assert.equal(t.data.length, 1, name + ': حمولة الفهم')
       assert.match(t.data[0].message, new RegExp(mark), name)
-      assert.equal(t.reply, 'رد النموذج ' + mark, name)
+      assert.equal(t.reply.text, 'رد النموذج ' + mark, name)
     }
     assert.notEqual(requestA, requestB)
     // للعلم لا للحكم: رسالة بدء طلب جديد (بلا requestId) قرارها تصميمي.

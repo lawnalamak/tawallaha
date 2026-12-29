@@ -31,6 +31,10 @@ export type Fake = {
   aiDown?: boolean
   /** يقرر ما يجيب به النموذج المزيف حسب آخر رسالة. */
   model?: (message: string, data: any) => Partial<ModelAnswer>
+  /** محرك الفهم وحده يتعطل بخطأ خادم. */
+  engineDown?: boolean
+  /** رد المسار الاحتياطي حين يتعثر محرك الفهم. */
+  fallback?: () => Pick<ModelAnswer, 'role' | 'reply' | 'publicQuery' | 'language'>
 }
 export type ModelAnswer = {
   role: string
@@ -98,7 +102,10 @@ async function outbound(fake: Fake, request: MfRequest): Promise<MfResponse> {
         ]),
       ],
     })
+  if (body.text?.format?.name === 'concierge' && fake.fallback)
+    return MfResponse.json({ status: 'completed', output: [text(JSON.stringify(fake.fallback()))] })
   if (body.text?.format?.name === 'respond') {
+    if (fake.engineDown) return new MfResponse('down', { status: 500 })
     const data = JSON.parse(String(body.input).split('<data>\n')[1].split('\n</data>')[0])
     return MfResponse.json({ status: 'completed', output: [text(JSON.stringify(answer(fake, data)))] })
   }
