@@ -124,17 +124,37 @@ ${Object.entries(roles)
 const validLanguage = (tag: string) => /^[a-z]{2,3}(?:-[A-Za-z]{4})?(?:-[A-Za-z]{2})?$/u.test(tag)
 const privateTerms =
   /\b(?:my (?:name|address|phone|number)|passcode|otp|passport|email)\b|پاس ورڈ|میرا نام|میرا پتہ|میرا نمبر|मेरा नाम|मेरा पता|मेरा नंबर|पासवर्ड|আমার নাম|আমার ঠিকানা|আমার নম্বর|পাসওয়ার্ড/iu
+// Whole words, with the particles Arabic joins on: the letters inside «الياسمين» are not «اسمي».
+const word = (forms: string) => `(?<![\\p{L}\\p{M}])[وف]?[بكل]?(?:ال|ل)?(?:${forms})(?![\\p{L}\\p{M}])`
+const privateWords = [
+  word('هوي(?:[ةه]|ت(?:ي|ك|ه|ها|هم|نا|كم))|[اإأ]سمي|عنواني|[إا]قامة|بطاقة|حسابي|كود(?:ي|ك|ه)?'),
+  'كلمة المرور|رمز التحقق',
+  '(?<![a-z])(?:iban(?![a-z])|password|tokens?(?![a-z])|secrets?(?![a-z])|api[_ -]?key)',
+].join('|')
+// Set phrases that hold such a word and say nothing about the person.
+const ordinaryPhrases =
+  /هوية (?:بصرية|تجارية)|(?:تسويق|تحول|محتوى|تصميم|فن) (?:ال)?رقمي|بطاقة (?:[أا]عمال|دعوة|معايدة|هدية)|(?:ال)?كود (?:ال)?(?:برمجي|سعودي|بناء)|(?<=(?:فندق|فنادق|شقة|شقق|شاليه|شاليهات|سكن|غرفة|غرف|استراحة|منتجع)(?:\s+\p{L}+){0,2}\s+)للإقامة/gu
+const sensitive = new RegExp(
+  ['[+:@/\\\\=]', privateWords, word('جوال(?:ي|ك|ه|ها)?|هاتفي|رقمي|شارع(?:نا|ي|ه|هم|كم)?|مبنى|لوحة')].join('|'),
+  'iu',
+)
 const sensitiveText = (text: string) =>
-  sensitive.test(text) || privateTerms.test(text) || /(?:\p{Nd}[\s().،-]*){7}/u.test(text)
-const sensitive =
-  /[+:@/\\=]|(?:هوية|هويتي|جوال|هاتفي|رقمي|اسمي|عنواني|إقامة|بطاقة|حسابي|كلمة المرور|كود|رمز التحقق|iban|password|token|secret|api[_ -]?key|شارع|مبنى|لوحة)/iu
+  sensitive.test(text.replace(ordinaryPhrases, ' ')) ||
+  privateTerms.test(text) ||
+  /(?:\p{Nd}[\s().،-]*){7}/u.test(text)
+const privateSearchWords = new RegExp(['[+@\\\\=]', privateWords].join('|'), 'iu')
 
 // Allow times and ratios, but never let punctuation removal hide a credential or identifier.
 function privateSearchInput(value: string) {
   const text = normalizeDigits(value).normalize('NFKC').replace(/[\p{Cf}ـ]/gu, '')
-  const publicWords = text.replace(/\b(?:passport photo|email marketing|phone repair|my phone screen)\b|هوية بصرية|هوية تجارية|بطاقة الأحوال|بطاقة تهنئة|كود خصم|تغيير كلمة المرور|أغير كلمة المرور/giu, '')
+  const publicWords = text
+    .replace(
+      /\b(?:passport photo|email marketing|phone repair|my phone screen)\b|بطاقة الأحوال|بطاقة تهنئة|كود خصم|تغيير كلمة المرور|أغير كلمة المرور/giu,
+      '',
+    )
+    .replace(ordinaryPhrases, ' ')
   return holdsPrivateData(text) || privateTerms.test(publicWords) ||
-    /[+@\\=]|(?:هوية|هويتي|اسمي|عنواني|إقامة|بطاقة|حسابي|كلمة المرور|كود|رمز التحقق|iban|password|token|secret|api[_ -]?key)/iu.test(publicWords) ||
+    privateSearchWords.test(publicWords) ||
     /[:/]/.test(text.replace(/(\d)[:/](?=\d)/gu, '$1')) ||
     /(?:\d[\s.,،():/-]*){7}/u.test(text)
 }

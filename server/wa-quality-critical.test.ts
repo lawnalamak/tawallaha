@@ -181,21 +181,44 @@ for (const [kind, said, secret, todo] of secrets)
   })
 
 // The other side of the same filter: ordinary words that hold a private word's letters.
-const inside = 'the private-data pattern matches letters inside the word (agents.ts)'
-const ordinary: [said: string, todo?: string][] = [
-  ['أبي شقة للإيجار بحي الياسمين', inside],
-  ['دور لي مغسلة سيارات في القاسمية', inside],
-  ['أبي فندق للإقامة بأبها', inside],
-  ['دور لي مطبعة تسوي بطاقة أعمال بالرياض', inside],
-  ['find a secretary course in Riyadh', inside],
-  ['أبي دورة تشرح الكود البرمجي بالدمام', inside],
+const ordinary = [
+  'أبي شقة للإيجار بحي الياسمين',
+  'دور لي مغسلة سيارات في القاسمية',
+  'أبي فندق للإقامة بأبها',
+  'دور لي مطبعة تسوي بطاقة أعمال بالرياض',
+  'find a secretary course in Riyadh',
+  'أبي دورة تشرح الكود البرمجي بالدمام',
+  'دور لي محل برنامج محاسبي بالرياض',
+  'دور لي محل جوالات بحي الياسمين',
+  'أبي دورة تسويق رقمي بالقاسمية',
 ]
-for (const [said, todo] of ordinary)
-  test(`an ordinary search is not taken for private data: ${said}`, { todo }, async (t) => {
+for (const said of ordinary)
+  test(`an ordinary search is not taken for private data: ${said}`, async (t) => {
     const w = await world(t, env)
     const m = mock(w, { searching: true })
     await send(w, fresh(), said)
     assert.equal(m.searched.length, 1, said)
+  })
+
+// Telling words apart from letters inside words must not let the words themselves through.
+const stillPrivate = [
+  'دور لي سباك واسمي خالد',
+  'دور لي مكتب يخلص معاملة بهويتي',
+  'دور لي وين أجدد الإقامة',
+  'ابحث لي عن طريقة أطلع بطاقة بدل',
+  'دور لي حل لمشكلة حسابي بالبنك',
+  'ابحث لي عن معنى الكود حقي',
+  'دور لي فني وأرسله على عنواني',
+  'دور لي ليش ما وصلني رمز التحقق',
+  'find help, my client_secret abc stopped working',
+  'find how to reset password123',
+]
+for (const said of stillPrivate)
+  test(`a private word still keeps the message off the web: ${said}`, async (t) => {
+    const w = await world(t, env)
+    const m = mock(w, { searching: true })
+    await send(w, fresh(), said)
+    assert.deepEqual(m.searched, [], said)
   })
 
 // ---- Mixing: drafts and commands of two customers, and one customer's words ----
