@@ -198,7 +198,11 @@ export async function dispatch(tx: Tx, who: Staff, now: number, invites: boolean
       .filter((e) => colleague(me, e))
       .map(({ id, name, role, branchIds }) => ({
         id,
-        name,
+        // Assignments still need the owner's seat id, but staff only need its business label.
+        name:
+          role === 'owner' && me.role !== 'owner'
+            ? business.business.name.replace(/\s+/gu, ' ').slice(0, 60)
+            : name,
         role,
         branchIds: me.branchIds.length ? branchIds.filter((b) => me.branchIds.includes(b)) : branchIds,
         available: !offDuty.has(id),

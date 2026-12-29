@@ -145,3 +145,115 @@ test('a route this layer does not have reads as "not available", never as "not y
     (e: unknown) => e instanceof PartnerError && e.code === 'unavailable',
   )
 })
+
+test('the portal client accepts scoped staff workspaces after both reads and manager writes', async () => {
+  for (const role of ['manager', 'agent', 'technician', 'viewer'] as const) {
+    const server = fakeServer(ORIGIN, { portalOffers: true })
+    const data = server.store.data()
+    const record = data.businesses.biz_a
+    const owner = record.employees[0]
+    const me = record.employees[1]
+    const phone = record.business.contacts.whatsapp
+    owner.phone = phone
+    owner.name = 'اسم مالك خاص'
+    me.role = role
+    me.branchIds = ['br_a1']
+    const email = 'staff@example.test'
+    data.emails[email] = { businessId: record.business.id, employeeId: me.id }
+    const privateNote = 'مرجع خاص بالمالك'
+    record.business.contacts.email = EMAIL_A
+    record.business.contacts.phone = phone
+    record.business.contacts.website = 'https://example.test/' + phone
+    record.business.contacts.social = 'https://example.test/' + phone
+    record.business.verification.documents.push({
+      id: 'private-proof',
+      name: 'owner.pdf',
+      size: 42,
+      type: 'application/pdf',
+      url: 'https://example.test/private-proof',
+    })
+    record.business.verification.note = privateNote
+    record.branches[0].phone = phone
+    record.assistant.negotiationTerms = privateNote
+    record.assistant.availabilityNote = privateNote
+    record.timeOff.push({
+      id: 'a',
+      from: '2026-01-01',
+      to: '2026-01-02',
+      branchId: 'br_a1',
+      note: privateNote,
+    })
+    record.timeOff.push({
+      id: 'b',
+      from: '2026-01-01',
+      to: '2026-01-02',
+      branchId: 'br_a2',
+      note: privateNote,
+    })
+    const at = new Date().toISOString()
+    record.tickets.push({
+      id: 'owner',
+      subject: 'طلب دعم',
+      body: privateNote,
+      requestId: null,
+      state: 'open',
+      at,
+    })
+    record.decisions.push({
+      id: 'a',
+      actor: owner.name,
+      detail: privateNote,
+      requestId: null,
+      action: 'approved',
+      at,
+    })
+    const tab = browser(server)
+    await tab.signIn(email)
+    const gateway = httpGateway('', fetchFrom(server, tab), 3_600_000)
+    const client = gateway.boundTo!(identityKey(await gateway.session())!)
+    const ws = await client.workspace()
+    assert.equal(ws.loginEmail, email)
+    assert.deepEqual(ws.employees, [me])
+    assert.equal(ws.business.verification.state, record.business.verification.state)
+    assert.deepEqual(ws.business.verification.documents, [])
+    assert.deepEqual(
+      ws.branches.map((branch) => branch.id),
+      ['br_a1'],
+    )
+    assert.deepEqual(
+      ws.timeOff.map((item) => item.id),
+      ['a'],
+    )
+    assert.equal(ws.services[0].minPrice, role === 'manager' ? record.services[0].minPrice : 0)
+    assert.equal(
+      ws.assistant.maxDiscountPercent,
+      role === 'manager' ? record.assistant.maxDiscountPercent : 0,
+    )
+    const write = { type: 'set_receiving', receiving: false, reason: privateNote } as const
+    const responses = [ws]
+    if (role === 'manager') {
+      const changed = await client.act(write, 'pause')
+      assert.equal(changed.business.receiving, false)
+      responses.push(changed)
+    } else {
+      await assert.rejects(
+        client.act(write, 'pause'),
+        (e: unknown) => e instanceof PartnerError && e.code === 'forbidden',
+      )
+    }
+    for (const visible of responses) {
+      const body = JSON.stringify(visible)
+      for (const hidden of [phone, owner.name, privateNote, EMAIL_A, 'private-proof', 'br_a2'])
+        assert.ok(!body.includes(hidden), role)
+    }
+    // Redaction cannot destroy the source contact or the owner's documents.
+    const primary = await portal(server)
+    const original = await primary.gateway.workspace()
+    assert.equal(original.loginEmail, EMAIL_A)
+    assert.equal(original.business.contacts.whatsapp, phone)
+    assert.equal(original.business.verification.documents[0].id, 'private-proof')
+    assert.equal(original.employees[0].name, owner.name)
+    assert.equal(original.tickets[0].body, privateNote)
+    assert.equal(original.branches.length, 2)
+  }
+})

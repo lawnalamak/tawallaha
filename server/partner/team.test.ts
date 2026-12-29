@@ -79,6 +79,10 @@ test('only the OTP browser sees its invitations, then a single acceptance opens 
   const list = teamInvite.array().parse((await staff.get(JOIN)).body)
   assert.equal(list.length, 1)
   const [{ inviteId, role, businessName }] = list
+  const business = server.store.data().businesses.biz_a
+  for (const secret of [business.business.contacts.whatsapp, business.employees[0].name, EMAIL_A]) {
+    assert.ok(!JSON.stringify(list).includes(secret))
+  }
   assert.deepEqual(
     [role, businessName],
     ['technician', server.store.data().businesses.biz_a.business.name],
@@ -96,7 +100,9 @@ test('only the OTP browser sees its invitations, then a single acceptance opens 
   assert.deepEqual([me?.businessId, me?.role, me?.employeeId], ['biz_a', 'technician', seat.id])
   const workspaceOfStaff = workspace.parse((await staff.get('/workspace')).body)
   assert.equal(workspaceOfStaff.loginEmail, null)
-  assert.ok(workspaceOfStaff.employees.find((e) => e.role === 'owner')?.phone.startsWith('•••••'))
+  assert.deepEqual(workspaceOfStaff.employees.map((e) => e.id), [seat.id])
+  assert.equal(workspaceOfStaff.business.contacts.whatsapp, '')
+  assert.equal(joined.body, undefined)
   assert.equal((await save(staff, candidate)).status, 403)
   assert.equal((await remove(staff, seat.id)).status, 403)
   assert.equal((await owner.whoAmI())?.role, 'owner')

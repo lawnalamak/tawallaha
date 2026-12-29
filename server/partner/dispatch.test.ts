@@ -131,6 +131,13 @@ test('dispatch requires an active account and a matching screen, without exposin
   assert.ok(!snapshot.capabilities.includes('team'))
   assert.deepEqual(snapshot.items, [])
   assert.ok(snapshot.roster.every((p) => !('phone' in p)))
+  const manager = await account('biz_a_e2')
+  const staffRoster = (await manager.snapshot()).roster
+  const ownerSeat = snapshot.roster.find((e) => e.role === 'owner')!
+  const workLabel = staffRoster.find((e) => e.id === ownerSeat.id)!
+  assert.equal(workLabel.name, (await owner.call('/workspace')).body.business.name)
+  assert.notEqual(workLabel.name, ownerSeat.name)
+  assert.ok(!staffRoster.some((e) => e.branchIds.includes('br_a2')))
 })
 
 test('two claims have one winner; replay is scoped to a member and survives restart', async () => {
