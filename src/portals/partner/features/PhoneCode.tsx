@@ -17,6 +17,7 @@ import type { Dictionary } from '../i18n'
 import { fill } from '../i18n'
 import { Button, Field, Notice } from '../ui/core'
 import { CodeStep, EmailForm, forgetStored, useNow, useStored, clock, type Pending } from './EmailCode'
+import { JoinInvites } from './JoinInvites'
 
 const PHONE = '/partner/v1/phone'
 
@@ -146,6 +147,8 @@ export function PhoneCodeStep({
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  /** The number is proven and has no account of its own: an invitation may be waiting. */
+  const [joining, setJoining] = useState(false)
   const now = useNow()
   const left = pending.expiresAt - now
   const wait = pending.resendAt - now
@@ -214,6 +217,7 @@ export function PhoneCodeStep({
     // A session counts only once the server reports it, so a lost cookie never looks signed in.
     const current = typeof answer === 'string' ? null : await gateway.session().catch(() => null)
     if (typeof answer === 'string') {
+      if (answer === 'no_partner' && !pending.register) return setJoining(true)
       setBusy(false)
       return setError(failure(t, answer))
     }
@@ -253,6 +257,26 @@ export function PhoneCodeStep({
     setCode('')
     toast(t.auth.codeRenewed)
   }
+
+  async function joined() {
+    forgetStored()
+    if (await onSignedIn()) return
+    toast(t.auth.sessionNotKept, true)
+    onBack()
+  }
+
+  if (joining)
+    return (
+      <JoinInvites
+        onNone={() => {
+          setJoining(false)
+          setBusy(false)
+          setError(failure(t, 'no_partner'))
+        }}
+        onJoined={() => void joined()}
+        onLeave={onBack}
+      />
+    )
 
   return (
     <form className="panel stack" onSubmit={confirm} noValidate>

@@ -745,6 +745,9 @@ export const en: Dictionary = {
     decline: 'Decline',
     declined: 'Invitation declined.',
     back: 'Back to sign-in',
+    confirmDecline: 'Confirm decline',
+    keep: 'Go back',
+    gone: 'This invitation has ended or was cancelled.',
   },
   sim: {
     banner: 'Preview with made-up data. Nothing reaches customers or WhatsApp.',
