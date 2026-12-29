@@ -290,3 +290,59 @@ test('limits per source hold under parallel requests and a restart, and keep no 
     [],
   )
 })
+
+test('a staff invitation, its browser grant and a joined seat survive separate restarts', async () => {
+  const enableTeam = () => control('team', { on: true })
+  await enableTeam()
+  try {
+    const owner = (await verified(PHONE_A)).tab!
+    const employee = {
+      id: 'client-only',
+      phone: '966500000098',
+      name: 'فني اختبار',
+      role: 'technician',
+      branchIds: [],
+      state: 'invited',
+    }
+    const sent = await owner.call('/workspace/actions', { type: 'save_employee', employee }, 'seat')
+    assert.equal(sent.status, 200, JSON.stringify(sent.body.error))
+    await restart()
+    await enableTeam()
+    const staff = browser('198.51.100.151')
+    const login = async () => {
+      const challenge = await staff.call('/phone/code', { phone: employee.phone, consent: true })
+      return staff.call('/phone/code/verify', {
+        challengeId: challenge.body.challengeId,
+        code: await control<string>('team-code'),
+      })
+    }
+    assert.equal((await login()).body.error, 'no_partner')
+    await restart()
+    await enableTeam()
+    const offers = await staff.call('/team/join')
+    assert.equal(offers.status, 200)
+    const { inviteId } = offers.body[0]
+    const joined = await staff.call('/team/join', { inviteId, accept: true }, 'accept')
+    assert.equal(joined.status, 204)
+    const me = await staff.whoAmI()
+    assert.equal(me?.role, 'technician')
+    assert.equal(me?.businessId, (await owner.whoAmI())?.businessId)
+    await restart()
+    await enableTeam()
+    assert.equal((await staff.whoAmI())?.employeeId, me?.employeeId)
+    await staff.call('/session/end', {})
+    assert.equal((await login()).status, 200)
+    assert.equal((await staff.whoAmI())?.employeeId, me?.employeeId)
+    const revoke = await owner.call(
+      '/workspace/actions',
+      { type: 'remove_employee', id: me!.employeeId },
+      'revoke',
+    )
+    assert.equal(revoke.status, 200)
+    assert.equal(await staff.whoAmI(), null)
+    const keys = await control<string[]>('keys')
+    assert.ok(!keys.some((key) => /^(staff|staffInvites|joinProofs):/.test(key)))
+  } finally {
+    await control('team', { on: false })
+  }
+})

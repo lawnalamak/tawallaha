@@ -9,7 +9,8 @@ const clock = { ahead: 0 }
 const now = () => Date.now() + clock.ahead
 const mailer = fakeMailer()
 const registry = fakeRegistry(Date.now)
-const settings = { unconfigured: false, slowMail: 0, attempts: 0 }
+const settings = { unconfigured: false, slowMail: 0, attempts: 0, team: false }
+const teamPhone = phoneStandIn(now, { codes: true })
 const slowMailer: typeof mailer = {
   ...mailer,
   async sendCode(message) {
@@ -27,7 +28,8 @@ const Portal = partnerPortalObject((env: { WHATSAPP?: Binding }): PortalDeps => 
   mailer: slowMailer,
   requests: env?.WHATSAPP ? bindingSource(env.WHATSAPP, { timeoutMs: 2000 }) : registry,
   registry: env?.WHATSAPP ? bindingRegistry(env.WHATSAPP, { timeoutMs: 2000 }) : undefined,
-  phone: { proofs: phoneStandIn(), home: '/partners/portal/' },
+  phone: { proofs: settings.team ? teamPhone : phoneStandIn(), home: '/partners/portal/' },
+  portalOffers: settings.team,
   secret: settings.unconfigured ? '' : 'test-only-secret',
   origins: [ORIGIN],
   now,
@@ -53,6 +55,11 @@ export class TestPortal extends Portal {
     }
     const reply = (value: unknown) => Response.json(value ?? null)
     switch (url.pathname.slice('/test/'.length)) {
+      case 'team':
+        settings.team = !!body.on
+        return reply(null)
+      case 'team-code':
+        return reply(teamPhone.sent.at(-1)?.code)
       case 'code':
         return reply(mailer.sent.at(-1)?.code)
       case 'attempts':
