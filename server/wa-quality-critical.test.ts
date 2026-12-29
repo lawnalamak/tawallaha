@@ -340,9 +340,28 @@ const stillStands: [name: string, turns: string[], query: string][] = [
   ],
   ['a price range', ['أبي مكيف من ٥٠٠ إلى ٨٠٠ ريال'], 'مكيف ٥٠٠ ٨٠٠'],
   ['a correction without a comma', ['أبي سباك بخميس مشيط', 'لا أنا بالرياض'], 'سباك الرياض'],
+  ['paying online', ['أبي سباك بالرياض', 'أبي أدفع له أونلاين'], 'سباك الرياض'],
 ]
 for (const [name, turns, query] of stillStands)
   test(`still searched: ${name}`, () => assert.equal(withoutStale(query, turns), query))
+
+// Read from the thousand: two city leaks the roles alone did not catch.
+const cityGone: [name: string, turns: string[], query: string, expected: string][] = [
+  [
+    'moved online',
+    ['أبي دورة فرنسي حضورية بالدمام', 'ما يناسبني الطلعة، خلها أونلاين'],
+    'دورة فرنسي أونلاين بالدمام',
+    'دورة فرنسي أونلاين',
+  ],
+  [
+    'corrected address',
+    ['أبي أشحن كرتون من الرياض لتبوك', 'العنوان الصحيح حائل'],
+    'شحن كرتون الرياض لتبوك حائل',
+    'شحن كرتون الرياض حائل',
+  ],
+]
+for (const [name, turns, query, expected] of cityGone)
+  test(`city left behind: ${name}`, () => assert.equal(withoutStale(query, turns), expected))
 
 // ---- Mixing: drafts and commands of two customers, and one customer's words ----
 const furniture = 'اجمع لي عروض لنقل عفش في الرياض'

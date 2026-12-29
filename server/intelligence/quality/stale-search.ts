@@ -36,6 +36,11 @@ const correction = /^(?:لا )?(?:خلها|خله|خليها|صارت)(?: |$)/
 // «لا أنا بالرياض»: «no,» answers what came before, it does not refuse what follows
 const answersNo = /^(?:انا|احنا|نحن|الحين|في|ابي|ابيه|ابيها|ابغي|ابغا|ابغاها|خلها|خله|خليها)$/
 
+// «خلها أونلاين» leaves no place to search in; «العنوان الصحيح حائل» moves the far end
+const online =
+  /(?:^| )(?:خلها|خله|خليها|صارت|ابيها|ابيه|make it) (?:اونلاين|اون لاين|عن بعد|online|remote)(?: |$)/
+const corrected = /(?:^| )(?:العنوان|الوجهه) (?:الصحيح|الصحيحه|صار|هو)(?: |$)/
+
 /** Amounts said as money: marked by a budget word before or a currency after. */
 function budgets(tokens: string[], found: ReturnType<typeof amounts>) {
   return found.filter((a) => {
@@ -79,7 +84,10 @@ export function staleValues(turns: readonly string[]) {
         continue
       }
       const role = roles.get(m.start)
-      const to = role === 'to' || arrives.test(folded)
+      const to =
+        role === 'to' ||
+        arrives.test(folded) ||
+        (corrected.test(folded) && live.some((c) => c.role === 'to'))
       here.push({ id: m.city, role: role === 'from' ? 'from' : to ? 'to' : 'at' })
     }
     // A later city takes the place of an earlier one in the same part, or of any when the customer
@@ -91,6 +99,7 @@ export function staleValues(turns: readonly string[]) {
           (old) =>
             !here.some((c) => c.id === old.id) && here.some((c) => restarts || c.role === old.role),
         )
+    if (online.test(folded) && !here.length) outdated.push(...live)
     for (const old of outdated) replaced.add(old.id)
     live = [...live.filter((old) => !outdated.includes(old)), ...here]
     for (const c of here) {
