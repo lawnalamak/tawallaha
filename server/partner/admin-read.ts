@@ -6,17 +6,23 @@ import { hmac } from './secrets'
 const unavailable = () => new Response(null, { status: 503 })
 const headers = { 'cache-control': 'no-store' }
 
-// Private service binding only. Never project contacts, personal names, employee or login records.
-export async function directory(storage: ObjectStorage, secret?: string) {
+// Private service binding only. Bulk reads are masked. Single contact lookups go through the audited admin action.
+export async function directory(storage: ObjectStorage, secret?: string, contact?: string, phoneKey?: string) {
+  if (contact !== undefined && !/^pt_[a-p]{20}$/.test(contact)) return unavailable()
   if (!secret || secret.length < 32) return unavailable()
   const options = { prefix: 'business:', limit: 501 }
   const records = await storage.list<BusinessRecord>(options)
   const visible = [...records.values()].slice(0, 500).filter(r => !r.dataDeletionRequestedAt)
   const rows = await Promise.all(visible.map(async ({ business: b, branches }) => {
     const key = await hmac(secret, 'admin-partner-v1:' + b.id)
+    const id = 'pt_' + key.slice(0, 20).replace(/[0-9]/g, n => String.fromCharCode(103 + Number(n)))
+    const phone = (b.contacts?.whatsapp || '').replace(/^\+/, '')
+    const valid = /^[1-9]\d{6,14}$/.test(phone)
+    if (contact) return contact === id ? { name: b.name, phone: valid ? '+' + phone : '' } : undefined
     const company = b.type === 'company' || b.type === 'establishment'
     return {
-      id: 'pt_' + key.slice(0, 20).replace(/[0-9]/g, n => String.fromCharCode(103 + Number(n))),
+      id, phone: valid ? '•••• ' + phone.slice(-4) : undefined,
+      match: valid && validKey(phoneKey) ? await signature(phoneKey, 'admin-code-v1/phone/' + phone) : undefined,
       kind: company ? 'company' : 'individual',
       name: company ? b.name : undefined,
       status: b.verification.state === 'unverified' ? 'pending' : b.verification.state,
@@ -28,19 +34,24 @@ export async function directory(storage: ObjectStorage, secret?: string) {
       rating: b.rating.count ? b.rating.average : undefined,
     }
   }))
+  if (contact) {
+    const person = rows.find(Boolean)
+    return person ? Response.json(person, { headers }) : new Response(null, { status: 404 })
+  }
   return Response.json({ rows, asOf: Date.now(), partial: records.size > 500 }, { headers })
 }
 
 // Fixed destination, read-only purpose and short freshness window, separate from OTP proofs.
-export async function activity(secret?: string) {
+export async function activity(secret?: string, contact?: string) {
+  if (contact !== undefined && !/^wa_[a-p]{20}$/.test(contact)) return unavailable()
   if (!validKey(secret)) return unavailable()
   const at = String(Date.now())
   const nonce = crypto.randomUUID()
-  const auth = await signature(secret, ['tawallaha-admin-activity-v1', at, nonce].join('\n'))
+  const auth = await signature(secret, [contact ? 'tawallaha-admin-contact-v1/' + contact : 'tawallaha-admin-activity-v1', at, nonce].join('\n'))
   try {
     const response = await fetch(phoneOrigin + '/bridge/admin/activity', {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(5500),
-      headers: { 'x-tw-time': at, 'x-tw-nonce': nonce, 'x-tw-auth': auth },
+      headers: { 'x-tw-time': at, 'x-tw-nonce': nonce, 'x-tw-auth': auth, ...(contact ? { 'x-tw-contact': contact } : {}) },
     })
     if (response.status !== 200 || !response.headers.get('content-type')?.includes('application/json'))
       return unavailable()

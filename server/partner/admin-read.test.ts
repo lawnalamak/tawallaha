@@ -10,8 +10,13 @@ test('private directory excludes names, phones and deleted records', async () =>
     name: 'Private person', city: 'Jubail', service: 'Test', receiving: true, consentedAt: null,
   })
   const storage = { list: async () => new Map([['a', record], ['b', { ...record, dataDeletionRequestedAt: 'now' }]]) } as unknown as ObjectStorage
-  const { rows } = await (await directory(storage, 'x'.repeat(64))).json() as any
+  const { rows } = await (await directory(storage, 'x'.repeat(64), undefined, 'a'.repeat(64))).json() as any
   assert.equal(rows.length, 1)
+  assert.equal(rows[0].phone, '•••• 1111')
+  assert.match(rows[0].match, /^[a-f0-9]{64}$/)
+  const profile = await directory(storage, 'x'.repeat(64), rows[0].id)
+  assert.deepEqual(await profile.json(), { name: 'Private person', phone: '+966511111111' })
+  assert.equal((await directory(storage, 'x'.repeat(64), 'pt_'+'p'.repeat(20))).status, 404)
   assert.equal(rows[0].available, false)
   assert.equal(rows[0].city, 'Jubail')
   assert.doesNotMatch(JSON.stringify(rows), /Private person|966511111111|biz_/)
