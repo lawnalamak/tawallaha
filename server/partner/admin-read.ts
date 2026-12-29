@@ -60,3 +60,24 @@ export async function activity(secret?: string, contact?: string) {
     return unavailable()
   }
 }
+
+// One partner at a time. No phone in a URL or log, no credentials from a browser.
+export async function lastProof(storage: ObjectStorage, secret: string | undefined, phoneKey: string | undefined, id: string) {
+  if (!validKey(phoneKey) || !/^pt_[a-p]{20}$/.test(id)) return unavailable()
+  const profile = await directory(storage, secret, id)
+  if (!profile.ok) return profile
+  const { phone } = await profile.json() as { phone: string }
+  if (!phone) return Response.json({}, { headers })
+  const digits = phone.slice(1)
+  const at = String(Date.now()), nonce = crypto.randomUUID()
+  const auth = await signature(phoneKey, ['tawallaha-admin-proof-v1/' + digits, at, nonce].join('\n'))
+  try {
+    const response = await fetch(phoneOrigin + '/bridge/admin/activity', {
+      method: 'POST', body: digits, redirect: 'manual', signal: AbortSignal.timeout(4000),
+      headers: { 'x-tw-proof':'last', 'x-tw-time':at, 'x-tw-nonce':nonce, 'x-tw-auth':auth },
+    })
+    if (!response.ok) return unavailable()
+    const { lastVerifiedAt } = await response.json() as { lastVerifiedAt?: number }
+    return Response.json({ lastVerifiedAt: Number.isFinite(lastVerifiedAt) ? lastVerifiedAt : undefined }, { headers })
+  } catch { return unavailable() }
+}

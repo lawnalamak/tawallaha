@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { directory } from './admin-read'
+import { directory, lastProof } from './admin-read'
 import { newBusiness } from './partner-record'
 import type { ObjectStorage } from './durable-store'
 import host from './web-host'
@@ -20,7 +20,9 @@ test('private directory excludes names, phones and deleted records', async () =>
   assert.equal(rows[0].available, false)
   assert.equal(rows[0].city, 'Jubail')
   assert.doesNotMatch(JSON.stringify(rows), /Private person|966511111111|biz_/)
-  for (const path of ['admin-partners', 'admin-channel']) {
+  assert.equal((await lastProof(storage, 'x'.repeat(64), 'a'.repeat(64), '')).status, 503)
+  assert.equal((await lastProof(storage, 'x'.repeat(64), 'a'.repeat(64), 'pt_'+'p'.repeat(20))).status, 404)
+  for (const path of ['admin-partners', 'admin-channel', 'admin-proof']) {
     const blocked = await host.fetch(new Request('https://tawallaha.com/' + path), {} as never)
     assert.equal(blocked.status, 404)
   }

@@ -1,4 +1,4 @@
-import { directory, activity } from './admin-read'
+import { directory, activity, lastProof } from './admin-read'
 import { remotePhone, phoneStatus } from './remote-phone'
 import { portalSource, exchange, cleanInvites } from './opportunities'
 import { partnerPortalObject } from './durable-object'
@@ -60,6 +60,8 @@ export class PartnerPortal extends partnerPortalObject<Env>((env, storage) => ({
       : emailMailer(env.EMAIL, env.PARTNER_MAIL_FROM),
 })) {
   override async fetch(req: Request) {
+    if (req.method === 'GET' && req.url === 'https://tawallaha.internal/admin-proof')
+      return lastProof(this.ctx.storage, this.env.PARTNER_SECRET, this.env.PARTNER_PHONE_SECRET, req.headers.get('x-tw-contact') ?? '')
     if (req.method === 'GET' && req.url === 'https://tawallaha.internal/admin-partners')
       return directory(this.ctx.storage, this.env.PARTNER_SECRET, req.headers.get("x-tw-contact") ?? undefined, this.env.PARTNER_PHONE_SECRET)
     if (req.url === 'https://tawallaha.internal/opportunities' && req.method === 'POST') {
@@ -145,7 +147,7 @@ export default {
     const { origin: host, pathname: path } = new URL(req.url)
     const missing = () => new Response(null, { status: 404 })
     if (req.method === 'GET' && host === 'https://tawallaha.internal') {
-      if (req.url === host + '/admin-partners') {
+      if (req.url === host + '/admin-partners' || req.url === host + '/admin-proof') {
         const ns = env.PARTNER_PORTAL
         return ns.get(ns.idFromName('portal-v1')).fetch(req)
       }
