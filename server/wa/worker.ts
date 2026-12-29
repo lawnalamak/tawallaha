@@ -1,3 +1,4 @@
+import { businessNotice } from './business-notice.js'
 import * as codes from './code-log.js'
 import * as activity from './admin-activity.js'
 import { phonePrefix } from '../../shared/phone-transport.js'
@@ -121,6 +122,7 @@ export interface Environment extends voice.VoiceConfig, PersonalLinkEnv {
 }
 const day = 86400000
 /** How long the welcome waits for a partner's first message after signing in. */
+// The admin verification projection uses this exact retention interval.
 const welcomeWait = 7 * day
 /** Short-lived marks on a partner's room, kept apart from the thread so that they outlive it. */
 type CodeReceipt = { id: string; status: delivery.Receipt; serviceFailure?: boolean }
@@ -287,6 +289,8 @@ export default {
     try {
       for (const item of incoming(payload, env.PHONE_ID, env.WABA_ID)) {
         if (!allowed(env, item) || !fresh(item)) continue
+        // An automatic store response cannot initiate a chat or count as customer activity.
+        if (item.type === 'text' && businessNotice(item.text)) continue
         // Link messages never enter the assistant, including during outages and in the draft pilot.
         if (isPersonalLink(item)) {
           if (env.REPLY_MODE !== 'draft-trial') {
@@ -556,11 +560,13 @@ export class PilotChat {
     if (until && !(await this.db.get<Thread>(key)) && !(await this.db.getAlarm()))
       await this.db.setAlarm(until)
   }
-  /** The first reply after signing in carries the welcome, once. */
-  private async greeted(reply: string, text: string, language: string) {
+  /** A verified business may receive a welcome on a standalone greeting only. */
+  private async greeted(reply: string, text: string, language: string, greeting = false) {
     if (stopAlerts.test(text) || clear.test(text) || net.leave.test(text)) return reply
-    if (!(await this.flags())?.welcomeUntil) return reply
+    const until = (await this.flags())?.welcomeUntil
+    if (!until) return reply
     await this.mark({ welcomeUntil: undefined })
+    if (!greeting || Date.now() - (until - welcomeWait) > 15 * minute || !(await this.account())) return reply
     return (copyFor(language).partnerWelcome + '\n' + reply).slice(0, 4096)
   }
   private async codeStatus(req: Request) {
@@ -1763,6 +1769,11 @@ export class PilotChat {
     if (thread.outgoing) return this.flush(thread)
     const item = thread.pending[0]
     if (!item) return this.notify(thread)
+    // Drain notices already queued before this release, without touching a pending question.
+    if (item.type === 'text' && businessNotice(item.text)) {
+      thread.pending.shift()
+      return this.save(thread)
+    }
     // Whatever this message is, a question asked before it cannot be answered after it.
     const asked = thread.closeAsk
     if (asked) {
@@ -2176,14 +2187,16 @@ export class PilotChat {
       delete latest.early
       delete latest.lastFailure
     }
-    if (reply && allowed(env, item) && fresh(item)) reply = await this.greeted(reply, text, language)
-    if (reply && allowed(env, item) && fresh(item))
+    if (reply && allowed(env, item) && fresh(item)) {
+      const greeting = !!intro && intro.greeting && !next && reply.startsWith(intro.reply.split('\n')[0])
+      reply = await this.greeted(reply, text, language, greeting)
       latest.outgoing = delivery.queue(
         item.from,
         reply,
         item.timestamp,
         remember ? text.slice(0, 2000) : undefined,
       )
+    }
     await this.save(latest)
     if (latest.outgoing) await this.flush(latest)
   }

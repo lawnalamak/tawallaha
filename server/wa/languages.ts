@@ -341,6 +341,7 @@ export function welcome(
   if (phrase === 'আসসালামু আলাইকুম') hello = 'ওয়ালাইকুম আসসালাম'
   return {
     language,
+    greeting: !question,
     reply: [
       (question ? '' : hello + ' 👋 ') + m.intro,
       [options.search && m.search, m.help].filter(Boolean).join(' '),

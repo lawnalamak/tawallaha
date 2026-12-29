@@ -347,7 +347,8 @@ test('TA-23 the portal sends and verifies through the TA-PARTNER-18 contract, on
   assert.equal(done.proof.state, state('one'))
   assert.ok(!done.proof.id.includes(code))
   assert.ok(done.proof.expiresAt <= Date.now() + 10 * 60_000)
-  assert.match(await say(w, A, 'السلام عليكم'), /شركاء تولاها/)
+  // Phone proof alone does not establish a merchant identity.
+  assert.doesNotMatch(await say(w, A, 'السلام عليكم'), /شركاء تولاها/)
 })
 
 test('TA-23 asking again answers the same challenge until a new code is due', async (t) => {
@@ -511,8 +512,8 @@ test('TA-23 only a waiting code is held back from the assistant', async (t) => {
 
 test('TA-23 the welcome waits for a partner who has never written, then lapses', async (t) => {
   const w = await open(t)
-  assert.equal((await prove(w, A, 'one')).status, 200)
-  assert.equal((await prove(w, B, 'two')).status, 200)
+  assert.equal((await prove(w, A, 'one', business)).status, 200)
+  assert.equal((await prove(w, B, 'two', business)).status, 200)
   // Waking a room that holds nothing else keeps the mark.
   await w.wake(A)
   await sleep(300)
@@ -1098,4 +1099,11 @@ test('admin keeps one verified delivery after code use, without the code or raw 
   const result = await ok.json() as any
   assert.deepEqual(Object.keys(result),['lastVerifiedAt'])
   assert.ok(Math.abs(result.lastVerifiedAt - codes[0].verifiedAt) < 5000)
+})
+
+test('a partner asking as a customer gets no merchant prefix, then no delayed welcome', async (t) => {
+  const w = await open(t)
+  await signIn(w, A, join(A))
+  assert.doesNotMatch(await say(w, A, 'أحتاج مصور في جدة'), /شركاء تولاها/)
+  assert.doesNotMatch(await say(w, A, 'السلام عليكم'), /شركاء تولاها/)
 })
