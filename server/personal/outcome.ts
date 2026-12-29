@@ -41,8 +41,11 @@ export function honestReply(input: {
   refused: number
   /** أُرسلت للنموذج مهام يمكن تغييرها. */
   open: boolean
+  /** عناوين الطلبات حين لا يُعرف المقصود منها. */
+  which?: string[]
 }) {
   const copy = textFor(input.language, input.message)
+  if (input.which?.length && !input.applied.length) return copy.which(input.which.join('، '))
   if (input.refused) {
     const done = [...new Set(input.applied)].map((change) => copy.changed[change])
     return done.length ? [...done, copy.partly].join(' ') : copy.refused

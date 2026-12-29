@@ -252,7 +252,7 @@ export class PersonalAccount {
       if (!state) return
       const current = state.queue.find((j) => j.id === job.id)
       if (current) {
-        if (await settle(this.db, state, current, input.tasks, thought)) {
+        if (await settle(this.db, state, current, input.tasks, thought, input.scope)) {
           state.queue = state.queue.filter((j) => j.id !== job.id)
           state.revision++
         }

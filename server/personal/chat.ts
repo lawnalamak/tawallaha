@@ -3,11 +3,13 @@ import type { Message, Result } from '../../shared/contracts/personal/index.js'
 import type { Task } from '../intelligence/contracts/index.js'
 import { think, type Thought } from './brain.js'
 import { textFor } from './copy.js'
+import { asksToChange } from '../intelligence/quality/cancellation.js'
 import type { Env, Storage } from './env.js'
 import { readFile } from './files.js'
 import { describe } from './media.js'
 import { honestReply, type Change } from './outcome.js'
 import { append, createRequest, event, messages, now, requestMessages } from './records.js'
+import { openRequests, owner, reference, wordCount } from './scope.js'
 import type { Job, State } from './state.js'
 
 const ATTEMPTS = 2
@@ -25,15 +27,19 @@ function say(from: 'assistant' | 'system', text: string, extra: Partial<Message>
   }
 }
 
-/** طلب المهمة: المضافة داخل طلب تتبعه، وغيرها طلبها بمعرّفها. */
-const owner = (state: State, taskId: string) => state.taskRequest?.[taskId] ?? taskId
-
 /** ما يحتاجه النموذج من الحساب وقت الرد. */
 export async function prepare(db: Storage, state: State, job: Job) {
-  // رسالة داخل طلب ترى سجله ومهامه وحدها. رسالة المحادثة العامة ترى الحساب كما كانت.
-  const all = job.requestId
-    ? await requestMessages(db, job.requestId, 30)
-    : (await messages(db, 30)).map(([, m]) => m)
+  // داخل طلب (أو إشارة واضحة إليه): سجله ومهامه وحدها. وإلا: رسائل دون طلب، والمهام بعناوينها
+  // دون تفاصيلها ولا تُكتب.
+  let ref = job.requestId
+  if (!ref) {
+    const recent = (await messages(db, 200)).map(([, m]) => m)
+    const mine = recent.findIndex((m) => m.id === job.id)
+    const before = (mine < 0 ? recent : recent.slice(0, mine)).filter((m) => m.from !== 'system')
+    ref = reference(state, recent[mine], job.text, before)
+  }
+  const all = await requestMessages(db, ref, 30)
+  const open = state.tasks.filter((t) => t.status === 'open' || t.status === 'waiting')
   const at = all.findIndex((m) => m.id === job.id)
   const history = (at < 0 ? all : all.slice(0, at))
     .filter((m) => m.from !== 'system' && (m.context ?? m.text))
@@ -52,11 +58,10 @@ export async function prepare(db: Storage, state: State, job: Job) {
           .slice(-20)
           .map((m) => m.value)
       : [],
-    tasks: state.tasks.filter(
-      (t) =>
-        (t.status === 'open' || t.status === 'waiting') &&
-        (!job.requestId || owner(state, t.id) === job.requestId),
-    ),
+    tasks: ref
+      ? open.filter((t) => owner(state, t.id) === ref)
+      : open.map(({ lastAction: _, ...t }) => ({ ...t, constraints: {} })),
+    scope: { ref },
     language: state.language,
   }
 }
@@ -87,6 +92,8 @@ export async function settle(
   job: Job,
   sent: Task[],
   thought: (Thought & { context?: string }) | 'disabled',
+  /** الطلب الذي يُسمح بالكتابة عليه. */
+  scope: { ref?: string } = { ref: job.requestId },
 ): Promise<boolean> {
   const copy = textFor(state.language, job.text)
   if (thought === 'disabled' || !thought.ok) {
@@ -101,14 +108,15 @@ export async function settle(
   if (thought.language) state.language = thought.language
 
   const linked = job.requestId ? state.requests.find((r) => r.id === job.requestId) : undefined
-  let focus = linked
+  // الإشارة من المحادثة العامة تُربط بطلبها، فلا يبقى ردها في السجل العام.
+  let focus = linked ?? state.requests.find((r) => r.id === scope.ref)
   let refused = thought.refused ?? 0
   const applied: Change[] = []
   if (thought.tasks) {
     const next = thought.tasks
-    // لا يُكتب إلا على مهمة أُرسلت للنموذج، وداخل طلب على مهامه وحدها.
+    // لا يُكتب إلا على مهمة أُرسلت للنموذج من الطلب المقصود.
     const given = new Set(sent.map((t) => t.id))
-    const mine = new Set([...given].filter((id) => !job.requestId || owner(state, id) === job.requestId))
+    const mine = new Set([...given].filter((id) => owner(state, id) === scope.ref))
     for (const task of sent) {
       const after = next.find((t) => t.id === task.id)
       if (after && after.updatedAt === task.updatedAt) continue
@@ -193,12 +201,20 @@ export async function settle(
         ...(thought.context ? { context: thought.context } : {}),
       })
   }
+  // مرجع غامض: طلب تغيير قصير أو يذكر «طلب» دون أن يُعرف أيها، أو محاولة كتابة رُفضت.
+  const vague =
+    !scope.ref &&
+    asksToChange(job.text) &&
+    (wordCount(job.text) <= 4 || /طلب|request|order|booking/i.test(job.text))
+  const which =
+    !scope.ref && (refused || vague) ? openRequests(state).map((r) => '«' + r.title + '»') : []
   await append(
     db,
     state,
     say(
       'assistant',
       honestReply({
+        which,
         language: state.language,
         message: job.text,
         reply: thought.reply,
