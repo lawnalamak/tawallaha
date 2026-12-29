@@ -20,6 +20,8 @@ const B = 'BRAVO'
 const goal = (mark: string) => 'طلب ' + mark
 const noSettle = 'خلل معروف: settle() لا تقارن المهمة المعدّلة بـ requestId الرسالة'
 const noFilter = 'خلل معروف: prepare() لا تحصر السياق في requestId الرسالة'
+const lostSignal = 'خلل معروف: مخالفة unknown_task تُهمل في server/wa/agents ولا تصل للأفراد'
+const noSignal = 'لا إشارة: لم تُقترح عملية، فلا شيء رُفض'
 
 type Task = { id: string; goal: string; status: string; constraints: Record<string, unknown> }
 /** ما يقترحه النموذج على المهام في الدور القادم. */
@@ -168,6 +170,65 @@ describe('settle: رسالة داخل الطلب الأول', () => {
     t.diagnostic('رد داخل الأول: ' + got.otherCancel.turn.reply.text)
     const [actual, expected] = refused(got.otherCancel)
     assert.deepEqual(actual, expected)
+  })
+})
+
+/** العملية تُرفض في المحرك قبل settle(): معرّف مهمة لم يُرسل له. */
+describe('رفض التعديل قبل settle()', () => {
+  let srv: Server
+  type Run = { before: Pair; after: Pair; turn: Turn }
+  const got = {} as Record<'unknown' | 'mixed' | 'noOp', Run>
+  const update = (taskId: string) => ({ op: 'update', taskId, constraints: { budget: '111' } })
+
+  before(async () => {
+    srv = await server()
+    srv.fake.model = model
+    const run = async (email: string, reply: string, proposed: (a: string) => unknown[]) => {
+      ops = () => []
+      says = () => 'تمام'
+      const { c, a, b } = await account(srv, email)
+      ops = () => proposed(a.id)
+      says = () => reply
+      const acted = await turn(srv, c, 'متابعة ' + A, a.id)
+      return { before: { a, b }, after: await stored(c), turn: acted }
+    }
+    got.unknown = await run('unknown@example.com', 'تم التعديل', () => [update('no-such-task')])
+    got.mixed = await run('mixed@example.com', 'عدّلت الطلبين', (a) => [
+      update(a),
+      update('no-such-task'),
+    ])
+    got.noOp = await run('no-op@example.com', 'تم التعديل', () => [])
+  })
+  after(() => srv.stop())
+
+  test('القياس صالح: مخرج المحرك مقبول، والمرفوض لم يُخزَّن، والصحيح خُزِّن', () => {
+    for (const [name, x] of Object.entries(got)) {
+      assert.deepEqual(
+        x.turn.bodies.map((body) => body.text.format.name),
+        ['respond'],
+        name,
+      )
+      assert.deepEqual(x.after.b, x.before.b, name)
+    }
+    assert.deepEqual(got.unknown.after, got.unknown.before)
+    assert.deepEqual(got.noOp.after, got.noOp.before)
+    assert.deepEqual(types(got.mixed.after.a), [...types(got.mixed.before.a), 'edited'])
+  })
+
+  test('عملية مرفوضة: الرد لا يدّعي التعديل', { todo: lostSignal }, () => {
+    assert.deepEqual(replied(got.unknown.turn.reply.text), silent)
+  })
+
+  test('صحيح ومرفوض معًا: الرد يذكر ما تم وحده', { todo: lostSignal }, () => {
+    const { text } = got.mixed.turn.reply
+    assert.deepEqual(
+      { 'يذكر التعديل': claims(text), 'يدّعي الاثنين': text.includes('الطلبين') },
+      { 'يذكر التعديل': true, 'يدّعي الاثنين': false },
+    )
+  })
+
+  test('ادّعاء بلا عملية مقترحة لا يمر', { todo: noSignal }, () => {
+    assert.deepEqual(replied(got.noOp.turn.reply.text), silent)
   })
 })
 
