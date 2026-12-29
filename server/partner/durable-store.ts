@@ -5,7 +5,7 @@
  */
 import { EXPIRING, expiry } from './expiry'
 import { askedKey, type Asked, type BusinessRecord, type Challenge } from './store'
-import type { Member, PartnerStore, Tx } from './store'
+import type { Member, PartnerStore, StaffInvite, Tx } from './store'
 
 export type StorageOps = {
   get<T>(key: string): Promise<T | undefined>
@@ -85,6 +85,21 @@ function over(db: StorageOps): Tx {
     hold: (request) => db.get(`holds:${request}`),
     putHold: (request, hold) => put(`holds:${request}`, hold),
     deleteHold: (request) => drop(`holds:${request}`),
+    staffMember: (phone) => db.get(`staff:${phone}`),
+    setStaffMember: (phone, member) => (member ? put(`staff:${phone}`, member) : drop(`staff:${phone}`)),
+    staffInvites: async (phone) => (await db.get<StaffInvite[]>(`staffInvites:${phone}`)) ?? [],
+    putStaffInvites: (phone, invites) =>
+      invites.length ? put(`staffInvites:${phone}`, invites) : drop(`staffInvites:${phone}`),
+    joinProof: (browser) => db.get(`joinProofs:${browser}`),
+    setJoinProof: (browser, proof) =>
+      proof ? put(`joinProofs:${browser}`, proof) : drop(`joinProofs:${browser}`),
+    async unlinkEmail(member) {
+      const email = await db.get<string>(memberKey(member))
+      if (!email) return
+      const held = await db.get<Member>(`email:${email}`)
+      if (held && memberKey(held) === memberKey(member)) await drop(`email:${email}`)
+      await drop(memberKey(member))
+    },
   }
 }
 

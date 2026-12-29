@@ -11,6 +11,8 @@ import type {
   PartnerStore,
   Receipt,
   SessionRecord,
+  JoinProof,
+  StaffInvite,
   Tx,
   UsedProof,
 } from './store'
@@ -27,6 +29,9 @@ export type PartnerData = {
   proofs: Record<string, UsedProof>
   receipts: Record<string, Receipt>
   holds: Record<string, Hold>
+  staff?: Record<string, Member>
+  staffInvites?: Record<string, StaffInvite[]>
+  joinProofs?: Record<string, JoinProof>
 }
 
 const sameMember = (a: Member, b: Member) =>
@@ -82,6 +87,25 @@ function over(data: PartnerData): Tx {
     hold: async (request) => data.holds[request],
     putHold: async (request, hold) => void (data.holds[request] = hold),
     deleteHold: async (request) => void delete data.holds[request],
+    staffMember: async (phone) => data.staff?.[phone],
+    setStaffMember: async (phone, member) => {
+      if (member) (data.staff ??= {})[phone] = member
+      else delete data.staff?.[phone]
+    },
+    staffInvites: async (phone) => data.staffInvites?.[phone] ?? [],
+    putStaffInvites: async (phone, invites) => {
+      if (invites.length) (data.staffInvites ??= {})[phone] = invites
+      else delete data.staffInvites?.[phone]
+    },
+    joinProof: async (browser) => data.joinProofs?.[browser],
+    setJoinProof: async (browser, proof) => {
+      if (proof) (data.joinProofs ??= {})[browser] = proof
+      else delete data.joinProofs?.[browser]
+    },
+    unlinkEmail: async (member) => {
+      for (const [email, held] of Object.entries(data.emails))
+        if (sameMember(held, member)) delete data.emails[email]
+    },
   }
 }
 
@@ -105,9 +129,9 @@ export function memoryStore(initial: PartnerData) {
       return run(async (draft) => {
         let next: number | null = null
         for (const kind of EXPIRING)
-          for (const [key, value] of Object.entries(draft[kind])) {
+          for (const [key, value] of Object.entries(draft[kind] ?? {})) {
             const at = (expiry[kind] as (v: unknown) => number)(value)
-            if (at <= now) delete draft[kind][key]
+            if (at <= now) delete draft[kind]?.[key]
             else next = next === null ? at : Math.min(next, at)
           }
         return next

@@ -1,5 +1,15 @@
 /** Which stored items stop mattering, and when. Both stores clean up by these rules. */
-import type { Asked, Challenge, Hold, Identity, Receipt, SessionRecord, UsedProof } from './store'
+import type {
+  Asked,
+  Challenge,
+  Hold,
+  Identity,
+  Receipt,
+  SessionRecord,
+  UsedProof,
+  JoinProof,
+  StaffInvite,
+} from './store'
 
 /** Sends older than this no longer count against the hourly limit. */
 export const SEND_WINDOW_MS = 3_600_000
@@ -16,6 +26,10 @@ export const expiry = {
   proofs: (value: UsedProof) => Date.parse(value.expiresAt),
   receipts: (value: Receipt) => Date.parse(value.expiresAt),
   holds: (value: Hold) => Date.parse(value.expiresAt),
+  joinProofs: (value: JoinProof) => Date.parse(value.expiresAt),
+  // Individual expired invitations are always ignored. Drop the entire index once the last one expires.
+  staffInvites: (values: StaffInvite[]) =>
+    Math.max(0, ...values.map((value) => Date.parse(value.expiresAt))),
 }
 export type Expiring = keyof typeof expiry
 export const EXPIRING = Object.keys(expiry) as Expiring[]
