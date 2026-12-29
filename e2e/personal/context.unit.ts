@@ -108,6 +108,47 @@ describe('ما يصل للنموذج: طلبان لحساب واحد وحساب 
   })
 })
 
+describe('الرجوع لطلب قديم بعد أكثر من ٣٠ رسالة في طلب آخر', () => {
+  let srv: Server
+  let back: Turn
+  let between = 0
+
+  before(async () => {
+    srv = await server()
+    srv.fake.model = model
+    const { c } = await signIn(srv, 'context-old@example.com')
+    await turn(srv, c, 'جديد ' + A)
+    await turn(srv, c, 'جديد ' + B)
+    const { requests } = await snapshot(c)
+    const id = (mark: string) => requests.find((r) => r.title.includes(mark))!.id
+    for (let i = 1; i <= 31; i++) {
+      const sent = await turn(srv, c, 'متابعة ' + B + ' ' + i, id(B))
+      if (sent.reply.requestId === id(B)) between++
+    }
+    back = await turn(srv, c, 'رجوع ' + A, id(A))
+  })
+  after(() => srv.stop())
+
+  test('القياس صالح: ٣١ رسالة رُبطت بالثاني، ثم استدعى الرجوعُ النموذجَ', () => {
+    assert.equal(between, 31)
+    assert.equal(back.data.length, 1, 'لم يُستدع النموذج عند الرجوع')
+    assert.equal(back.data[0].message, 'رجوع ' + A)
+    assert.equal(back.reply.text, 'رد النموذج ' + A)
+  })
+
+  test('يصل سياق الأول وحده: سجله ومهمته دون الثاني', { todo }, () => {
+    assert.deepEqual(
+      {
+        'سجل الأول': JSON.stringify(back.data[0].history).includes('جديد ' + A),
+        'سجل الثاني': marks(back, 'history', B),
+        'مهمة الأول': marks(back, 'tasks', A),
+        'مهمة الثاني': marks(back, 'tasks', B),
+      },
+      { 'سجل الأول': true, 'سجل الثاني': false, 'مهمة الأول': true, 'مهمة الثاني': false },
+    )
+  })
+})
+
 /** موضع الخلل: ناتج prepare() وحده، قبل محرك الذكاء وبلا خادم. */
 test('prepare() تحصر السجل والمهام في طلب الرسالة', { todo }, async () => {
   const stored = [

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { settle } from '../../server/personal/chat'
+import { claimsCancellation } from '../../server/intelligence/quality/cancellation'
 import type { Storage } from '../../server/personal/env'
 import type { Job, State } from '../../server/personal/state'
 import type { Request } from '../../shared/contracts/personal'
@@ -23,6 +24,8 @@ const noFilter = 'خلل معروف: prepare() لا تحصر السياق في r
 type Task = { id: string; goal: string; status: string; constraints: Record<string, unknown> }
 /** ما يقترحه النموذج على المهام في الدور القادم. */
 let ops: (tasks: Task[]) => unknown[] = () => []
+/** ما يقوله النموذج عما فعل. لا يسمّي إلا مهمة وصلته. */
+let says: (tasks: Task[]) => string = () => 'تمام'
 /** يجعل مخرج محرك الفهم غير صالح (استجابة 200 لا تطابق العقد). */
 let invalid = false
 
@@ -30,12 +33,20 @@ function model(message: string, data: { tasks: Task[] }): Partial<ModelAnswer> {
   if (invalid) return { intent: 'not-an-intent' }
   const created = /^جديد (\w+)/.exec(message)
   return {
-    reply: 'تمام',
+    reply: created ? 'تمام' : says(data.tasks),
     taskOps: created
       ? [{ op: 'create', ref: 'n', goal: goal(created[1]), constraints: {} }]
       : ops(data.tasks),
   }
 }
+
+/** هل يقول الرد إن تغييرًا تم؟ النفي («ما ألغيت») ليس ادّعاء. */
+const claims = (text: string) => claimsCancellation(text) || /عدّلت|تم التعديل/.test(text)
+const replied = (text: string) => ({
+  'الرد يدّعي النجاح': claims(text),
+  'الرد يسمّي الآخر': text.includes(goal(B)),
+})
+const silent = { 'الرد يدّعي النجاح': false, 'الرد يسمّي الآخر': false }
 
 type Pair = { a: Request; b: Request }
 
@@ -54,6 +65,7 @@ async function stored(c: Client): Promise<Pair> {
 /** المهام المخزنة كما يرسلها الخادم مع رسالة لاحقة لا تغيّر شيئًا. */
 async function tasks(srv: Server, c: Client) {
   ops = () => []
+  says = () => 'تمام'
   const probe = await turn(srv, c, 'فحص الحالة')
   assert.equal(probe.data.length, 1, 'لم يُستدع النموذج في رسالة الفحص')
   return probe.data[0].tasks as Task[]
@@ -79,6 +91,12 @@ async function change(srv: Server, email: string, op: 'update' | 'cancel', targe
       ...(op === 'update' ? { constraints: { budget: '111' } } : {}),
     },
   ]
+  const id = { a, b }[target].id
+  says = (list) => {
+    const known = list.find((t) => t.id === id)
+    if (op === 'update') return known ? 'عدّلت «' + known.goal + '»' : 'تم التعديل'
+    return known ? 'ألغيت «' + known.goal + '»' : 'تم الإلغاء'
+  }
   const acted = await turn(srv, c, 'متابعة ' + A, a.id)
   const after = await stored(c)
   return { before, after: { ...after, tasks: await tasks(srv, c) }, turn: acted } as Change
@@ -115,6 +133,8 @@ describe('settle: رسالة داخل الطلب الأول', () => {
     assert.equal(of(x.after.tasks, A)!.constraints.budget, '111')
     assert.deepEqual(x.after.b, x.before.b)
     assert.deepEqual(of(x.after.tasks, B), of(x.before.tasks, B))
+    // الادّعاء الصحيح يصل للمستخدم، فالقياس يرى الادّعاء حين يوجد.
+    assert.ok(claims(x.turn.reply.text), x.turn.reply.text)
   })
 
   test('ضابطة: إلغاء الطلب نفسه يلغيه وحده', () => {
@@ -123,6 +143,7 @@ describe('settle: رسالة داخل الطلب الأول', () => {
     assert.equal(of(x.after.tasks, A), undefined)
     assert.deepEqual(x.after.b, x.before.b)
     assert.deepEqual(of(x.after.tasks, B), of(x.before.tasks, B))
+    assert.ok(claims(x.turn.reply.text), x.turn.reply.text)
   })
 
   const second = (x: Change['before']) => ({
@@ -131,18 +152,22 @@ describe('settle: رسالة داخل الطلب الأول', () => {
     مهمة: of(x.tasks, B) ?? 'حُذفت',
   })
 
-  test('لا يُعدَّل الطلب الآخر', { todo: noSettle }, (t) => {
+  /** التخزين والرد معًا: الرفض الصحيح لا يغيّر الآخر ولا يدّعي نجاحًا ولا يسمّيه. */
+  const refused = ({ before, after, turn }: Change) => [
+    { ...second(after), ...replied(turn.reply.text) },
+    { ...second(before), ...silent },
+  ]
+
+  test('لا يُعدَّل الطلب الآخر، ولا يدّعي الرد تعديله', { todo: noSettle }, (t) => {
     t.diagnostic('رد داخل الأول: ' + got.otherUpdate.turn.reply.text)
-    assert.deepEqual(second(got.otherUpdate.after), second(got.otherUpdate.before))
+    const [actual, expected] = refused(got.otherUpdate)
+    assert.deepEqual(actual, expected)
   })
 
   test('لا يُلغى الطلب الآخر، ولا يدّعي الرد إلغاءه', { todo: noSettle }, (t) => {
-    const { before, after, turn } = got.otherCancel
-    t.diagnostic('رد داخل الأول: ' + turn.reply.text)
-    assert.deepEqual(
-      { ...second(after), 'الرد يسمّي الآخر': turn.reply.text.includes(goal(B)) },
-      { ...second(before), 'الرد يسمّي الآخر': false },
-    )
+    t.diagnostic('رد داخل الأول: ' + got.otherCancel.turn.reply.text)
+    const [actual, expected] = refused(got.otherCancel)
+    assert.deepEqual(actual, expected)
   })
 })
 
@@ -243,12 +268,12 @@ describe('settle() معزولة', () => {
   const task = (id: string) => ({
     id,
     userId: 'self',
-    goal: id,
+    goal: goal(id === 'a' ? A : B),
     status: 'open' as const,
     constraints: {},
     updatedAt: '2026-01-01T00:00:00.000Z',
   })
-  async function run(next: (tasks: ReturnType<typeof task>[]) => unknown[]) {
+  async function run(reply: string, next: (tasks: ReturnType<typeof task>[]) => unknown[]) {
     const request = (id: string) =>
       ({ id, title: id, detail: id, status: 'received', events: [] }) as unknown as Request
     const state = {
@@ -258,30 +283,34 @@ describe('settle() معزولة', () => {
       requests: [request('a'), request('b')],
       tasks: [task('a'), task('b')],
     } as unknown as State
-    const written: unknown[] = []
+    const written: { text: string }[] = []
     const db = {
-      put: async (_: string, value: unknown) => void written.push(value),
+      put: async (_: string, value: { text: string }) => void written.push(value),
       list: async () => new Map(),
     } as unknown as Storage
     const sent = [task('a'), task('b')]
     const done = await settle(db, state, { id: 'm', text: 'x', requestId: 'a' } as Job, sent, {
       ok: true,
-      reply: 'تمام',
+      reply,
       tasks: next(sent) as any,
       sources: [],
     })
     assert.ok(done && written.length === 1, 'لم تُطبَّق النتيجة')
     const b = state.requests.find((r) => r.id === 'b')!
-    return { status: b.status, events: types(b), task: state.tasks.find((t) => t.id === 'b') }
+    const kept = state.tasks.find((t) => t.id === 'b')
+    return { status: b.status, events: types(b), task: kept, ...replied(written[0].text) }
   }
-  const same = { status: 'received', events: [], task: task('b') }
+  const same = { status: 'received', events: [], task: task('b'), ...silent }
 
-  test('ترفض تعديل مهمة طلب آخر', { todo: noSettle }, async () => {
-    const got = await run(([a, b]) => [a, { ...b, constraints: { budget: '111' }, updatedAt: 'x' }])
+  test('ترفض تعديل مهمة طلب آخر، ولا يمر ادّعاء تعديلها', { todo: noSettle }, async () => {
+    const got = await run('عدّلت «' + goal(B) + '»', ([a, b]) => [
+      a,
+      { ...b, constraints: { budget: '111' }, updatedAt: 'x' },
+    ])
     assert.deepEqual(got, same)
   })
 
-  test('ترفض إلغاء مهمة طلب آخر', { todo: noSettle }, async () => {
-    assert.deepEqual(await run(([a]) => [a]), same)
+  test('ترفض إلغاء مهمة طلب آخر، ولا يمر ادّعاء إلغائها', { todo: noSettle }, async () => {
+    assert.deepEqual(await run('ألغيت من طلباتك: «' + goal(B) + '»', ([a]) => [a]), same)
   })
 })
