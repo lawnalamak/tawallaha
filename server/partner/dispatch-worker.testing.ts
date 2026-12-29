@@ -29,6 +29,13 @@ export class DispatchFixture extends PartnerPortal {
     const now = Date.now()
     const { biz_a: first, biz_b: second } = seed(now).businesses
     first.employees.push({ ...first.employees[0], role: 'agent', id: 'agent', phone: '966500000011' })
+    first.employees.push({
+      ...first.employees[0],
+      role: 'agent',
+      id: 'agent_a1',
+      phone: '966500000012',
+      branchIds: ['br_a1'],
+    })
     first.employees[1].branchIds = ['br_a1']
     const cookies: Record<string, string> = {}
     await this.store.transaction(async (tx) => {

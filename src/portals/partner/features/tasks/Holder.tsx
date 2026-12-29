@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { PartnerRequest } from '../../../../../shared/contracts/partner'
 import type { WorkItem } from '../../../../../shared/contracts/partner/dispatch'
 import { useApp, useWorkspace } from '../../app/context'
+import { replace } from '../../app/router'
 import { taskActions } from '../../domain/tasks'
 import { Badge, Button, Sheet } from '../../ui/core'
 import { AssignSheet } from './AssignSheet'
@@ -64,7 +65,12 @@ function Panel({ item }: { item: WorkItem }) {
               variant="primary"
               busy={busy}
               onClick={async () => {
-                if (await move({ type: 'release', ...target })) setSheet(null)
+                const here = location.hash
+                const result = await move({ type: 'release', ...target })
+                if (!result) return
+                setSheet(null)
+                // A technician cannot read the released request, even via the Back button.
+                if (role === 'technician' && location.hash === here) replace('tasks')
               }}
             >
               {t.tasks.release}

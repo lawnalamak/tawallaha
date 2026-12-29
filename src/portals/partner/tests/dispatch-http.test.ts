@@ -78,16 +78,21 @@ test('an action carries its key and answers with the new snapshot', async () => 
   assert.equal(changes, 1)
 })
 
-test('a conflict tells the screens to read again and is never retried', async () => {
-  const { seen, fetcher } = server(json({ error: 'conflict' }, 409))
-  const dispatch = httpDispatch('', fetcher)
-  let changes = 0
-  const stop = dispatch.subscribe(() => changes++)
-  await fails(dispatch.act({ type: 'claim', requestId: 'r1', expectedRevision: 3 }, 'k'), 'conflict')
-  stop()
-  assert.equal(seen.length, 1)
-  assert.equal(changes, 1)
-})
+for (const [status, detail, code] of [
+  [409, 'claim_lost', 'conflict'],
+  [409, 'stale', 'conflict'],
+  [404, 'not_found', 'not_found'],
+] as const)
+  test(`a ${detail} response refreshes screens immediately without replaying the claim`, async () => {
+    const { seen, fetcher } = server(json({ error: detail }, status))
+    const dispatch = httpDispatch('', fetcher)
+    let changes = 0
+    const stop = dispatch.subscribe(() => changes++)
+    await fails(dispatch.act({ type: 'claim', requestId: 'r1', expectedRevision: 3 }, 'k'), code)
+    stop()
+    assert.equal(seen.length, 1)
+    assert.equal(changes, 1)
+  })
 
 test('invitations are listed after a number is proven, and answered without a role or business', async () => {
   const invite = {

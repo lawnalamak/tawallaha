@@ -201,6 +201,44 @@ test('two claims have one winner; replay is scoped to a member and survives rest
   assert.deepEqual((await owner.snapshot()).items, [])
 })
 
+test('a lost claim refreshes only the authorized prior revision without naming the winner', async () => {
+  const { owner, claim, assign, id, remove } = await invite()
+  const agent = await account('agent')
+  const restricted = await account('agent_a1')
+  const tech = await account('biz_a_e3')
+  const other = await account('biz_b_e1')
+  const hidden = { status: 404, body: { error: 'not_found' } }
+  const stale = { status: 409, body: { error: 'claim_lost' } }
+  assert.equal((await agent.snapshot()).items[0].requestId, id)
+  assert.equal((await restricted.snapshot()).items[0].requestId, id)
+  assert.equal((await owner.act(claim, 'winner')).status, 200)
+  assert.deepEqual(await agent.act(claim, 'lost'), stale)
+  assert.deepEqual(await restricted.act(claim, 'lost'), stale)
+  assert.deepEqual(await other.act(claim, 'foreign'), hidden)
+  assert.deepEqual(await tech.act(claim, 'tech'), hidden)
+  assert.deepEqual(await agent.act({ ...claim, type: 'release' }, 'release'), hidden)
+  assert.deepEqual(await agent.act({ ...claim, expectedRevision: 1 }, 'guess'), hidden)
+  assert.deepEqual((await agent.snapshot()).items, [])
+  assert.equal((await agent.call(LIST)).body.total, 0)
+  assert.deepEqual(await agent.call('/requests/' + id), hidden)
+  const reassign = { ...assign('biz_a_e3', 'br_a2'), expectedRevision: 1 }
+  assert.equal((await owner.act(reassign, 'switch')).status, 200)
+  assert.deepEqual(await agent.act({ ...claim, expectedRevision: 1 }, 'never-free'), hidden)
+  const release = { ...claim, type: 'release', expectedRevision: 2 }
+  const released = await tech.act(release, 'tech-release')
+  assert.equal(released.status, 200)
+  assert.deepEqual(released.body.items, [])
+  assert.deepEqual(await tech.call('/requests/' + id), hidden)
+  assert.equal((await tech.call(LIST)).body.total, 0)
+  const free = { ...claim, expectedRevision: 3 }
+  assert.equal((await owner.act(free, 'win-again')).status, 200)
+  assert.deepEqual(await restricted.act(free, 'wrong-branch'), hidden)
+  assert.deepEqual(await agent.act(free, 'again'), stale)
+  await fixture('state', id, 'cancelled')
+  assert.deepEqual(await agent.act(free, 'closed'), hidden)
+  await remove()
+})
+
 test('branch and employee restrictions cover assignments, lists, dashboard, detail, and commands', async () => {
   const { owner, assign, id, remove } = await invite()
   const tech = await account('biz_a_e3')

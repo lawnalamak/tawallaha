@@ -83,7 +83,8 @@ function client(
         return next
       } catch (error) {
         // Someone else changed the task: read it again, and let the person decide again.
-        if (error instanceof PartnerError && error.code === 'conflict') watch.changed()
+        if (error instanceof PartnerError && (error.code === 'conflict' || error.code === 'not_found'))
+          watch.changed()
         throw error
       }
     },

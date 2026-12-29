@@ -15,11 +15,14 @@ import { sha256 } from './secrets'
 import type { BusinessRecord, Tx } from './store'
 
 /** The assignment lives and expires with its own invitation. Never copy a customer's details. */
-export type Assignment = Pick<WorkItem, 'revision' | 'employeeId' | 'progress' | 'updatedAt'>
+export type Assignment = Pick<WorkItem, 'revision' | 'employeeId' | 'progress' | 'updatedAt'> & {
+  /** Only the immediate transition from unassigned has a prior claimable branch. Never sent. */
+  claimableBranch?: WorkItem['branchId']
+}
 export type DispatchRow = { view: PartnerRequest; assignment?: Assignment }
 export type DispatchStore = {
   rows(businessId: string, now: number): Promise<DispatchRow[]>
-  save(businessId: string, item: WorkItem): Promise<void>
+  save(businessId: string, item: WorkItem, claimableBranch?: WorkItem['branchId']): Promise<void>
   offDuty(businessId: string): Promise<string[]>
   setOffDuty(businessId: string, ids: string[]): Promise<void>
 }
@@ -74,6 +77,26 @@ export function visibleTask(
     progress: progress(view.state, released ? undefined : assignment),
     updatedAt: assignment?.updatedAt ?? view.updatedAt,
   }
+}
+
+// The winner's task stays private. Only an agent allowed to claim the previous free revision in
+// this business and still within the current branch may learn that the screen went stale.
+function lostClaim(
+  who: Staff,
+  row: DispatchRow | undefined,
+  expectedRevision: number,
+  capabilities: Capability[],
+) {
+  if (who.me.role !== 'agent' || !row || !seesBranch(who.me, row.view)) return false
+  const { assignment, view } = row
+  if (
+    assignment?.claimableBranch === undefined ||
+    assignment.revision !== expectedRevision + 1 ||
+    !assignment.employeeId
+  )
+    return false
+  const prior = visibleTask(who, { view: { ...view, branchId: assignment.claimableBranch } })
+  return !!prior && taskActions(prior, who.me, capabilities).includes('claim')
 }
 
 function colleague(me: Employee, other: Employee) {
@@ -147,7 +170,8 @@ export async function dispatch(tx: Tx, who: Staff, now: number, invites: boolean
   const serverTime = new Date(now).toISOString()
   const offDuty = new Set(await storage.offDuty(businessId))
   const items: WorkItem[] = []
-  for (const row of await storage.rows(businessId, now)) {
+  const rows = await storage.rows(businessId, now)
+  for (const row of rows) {
     expire(row.view, now)
     const item = visibleTask(who, row)
     if (item) items.push(item)
@@ -174,11 +198,18 @@ export async function dispatch(tx: Tx, who: Staff, now: number, invites: boolean
         )
       } else {
         const item = items.find((i) => i.requestId === action.requestId)
-        if (!item) throw new ApiError(404, 'not_found')
+        if (!item) {
+          if (action.type === 'claim') {
+            const row = rows.find((r) => r.view.id === action.requestId)
+            if (lostClaim(who, row, action.expectedRevision, capabilities)) throw conflict('claim_lost')
+          }
+          throw new ApiError(404, 'not_found')
+        }
         const held = await tx.hold(businessId + ':' + item.requestId)
         if (held && Date.parse(held.expiresAt) > now) throw conflict('in_progress')
+        const claimableBranch = item.employeeId === null ? item.branchId : undefined
         change(who, item, action, capabilities, serverTime)
-        await storage.save(businessId, item)
+        await storage.save(businessId, item, claimableBranch)
       }
       await tx.putReceipt(receipt, {
         print,

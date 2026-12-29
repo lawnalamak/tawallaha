@@ -78,6 +78,7 @@ export const en: Dictionary = {
     offer_changed: 'The offer changed since we showed it. Check its current state and price first.',
     offer_unverified:
       'We cannot check the version of the offer you saw right now, so nothing will be sent until we can.',
+    claim_lost: 'The request changed. It is no longer available to claim.',
     conflict: 'The request changed. Check its current details and try again.',
     expired: 'The time limit for this request has passed.',
     invalid: 'Check the details you entered.',

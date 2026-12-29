@@ -177,12 +177,12 @@ async function openTickets(db: StorageOps, businessId: string, now: number) {
 export function dispatchStore(db: StorageOps): DispatchStore {
   return {
     rows: openTickets.bind(null, db),
-    async save(businessId, item) {
+    async save(businessId, item, claimableBranch) {
       const ref = slot(businessId, item.requestId)
       const ticket = await db.get<Ticket>(ref)
       if (!ticket || ticket.view.id !== item.requestId) throw new PartnerError('not_found')
       const { revision, employeeId, progress, updatedAt } = item
-      ticket.assignment = { revision, employeeId, progress, updatedAt }
+      ticket.assignment = { revision, employeeId, progress, updatedAt, claimableBranch }
       ticket.view.branchId = item.branchId
       await db.put(ref, ticket)
     },

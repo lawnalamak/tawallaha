@@ -134,6 +134,66 @@ test.describe('a server without task distribution', () => {
   })
 })
 
+test.describe('tasks that leave an employee’s scope', () => {
+  test.beforeEach(({ server }) => {
+    server.distribution.offered = true
+  })
+
+  for (const status of [409, 404]) {
+    test(`losing a claim (${status}) refreshes the team list without waiting for polling`, async ({
+      page,
+      server,
+    }) => {
+      await signedIn(page, server, 'biz_a', await server.makeAgent())
+      await open(page, 'tasks')
+      await teamTab(page).click()
+      const row = rows(page).filter({ has: page.locator(`a[href$="/${NEW_A}"]`) })
+      await expect(row).toBeVisible()
+      await server.distribute({ type: 'claim', requestId: NEW_A, expectedRevision: 0 })
+      // Same public errors as the Worker. The local simulator only returns generic conflicts.
+      await page.route('**/partner/v1/dispatch/actions', (route) =>
+        route.fulfill({ status, json: { error: status === 409 ? 'claim_lost' : 'not_found' } }),
+      )
+      const refreshed = page.waitForResponse(/\/partner\/v1\/dispatch$/, { timeout: 4500 })
+      await row.getByRole('button', { name: 'أتولى الرد' }).click()
+      await refreshed
+      await expect(row).toHaveCount(0)
+      await expect(toast(page)).toContainText(status === 409 ? 'تغيّرت حالة الطلب' : 'غير موجود')
+      await expect(toast(page)).not.toContainText('سامي')
+    })
+  }
+
+  test('releasing a technician task replaces detail with the empty personal list', async ({
+    page,
+    server,
+  }) => {
+    await server.distribute({
+      type: 'assign',
+      requestId: NEW_A,
+      expectedRevision: 0,
+      employeeId: 'biz_a_e3',
+      branchId: 'br_a2',
+    })
+    await signedIn(page, server, 'biz_a', 'biz_a_e3')
+    await open(page, 'tasks')
+    await rows(page).getByRole('link').click()
+    const leave = page.getByRole('button', { name: 'أترك المهمة' })
+    await leave.click()
+    // The Worker denies the detail as soon as it leaves the technician’s scope.
+    await page.route('**/partner/v1/requests/' + NEW_A, (route) =>
+      route.fulfill({ status: 404, json: { error: 'not_found' } }),
+    )
+    await page.getByRole('dialog').getByRole('button', { name: 'أترك المهمة' }).click()
+    await expect(heading(page, 'مهامي')).toBeVisible()
+    await expect(page.getByText('لا توجد مهام مسندة إليك.')).toBeVisible()
+    await expect(page.getByText('ادخل بحساب آخر')).toHaveCount(0)
+    await expect(rows(page)).toHaveCount(0)
+    await expect(teamTab(page)).toHaveCount(0)
+    await page.goBack()
+    await expect(page).not.toHaveURL(new RegExp(NEW_A))
+  })
+})
+
 test.describe('a late answer after the account changed', () => {
   test.beforeEach(({ server }) => {
     server.distribution.offered = true

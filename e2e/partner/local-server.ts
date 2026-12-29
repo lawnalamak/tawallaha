@@ -16,7 +16,11 @@ import {
   OFFER_SEEN_PARAM,
   type PartnerRequest,
 } from '../../shared/contracts/partner'
-import type { Capability, DispatchSnapshot } from '../../shared/contracts/partner/dispatch'
+import type {
+  Capability,
+  DispatchAction,
+  DispatchSnapshot,
+} from '../../shared/contracts/partner/dispatch'
 import { SimulatorGateway, type CustomerEvent } from '../../src/portals/partner/data/simulator/gateway'
 import { AVAILABILITY, HOST_HEADERS } from './host'
 
@@ -213,6 +217,15 @@ export async function localServer() {
     request: (businessId: string, requestId: string): Promise<PartnerRequest> =>
       owner(businessId, () => sim.get(requestId)),
     workspace: (businessId: string) => owner(businessId, () => sim.workspace()),
+    distribute: (action: DispatchAction) => owner('biz_a', () => sim.dispatch.act(action, randomUUID())),
+    async makeAgent() {
+      const { employees } = await owner('biz_a', () => sim.workspace())
+      const manager = employees.find((e) => e.role === 'manager')!
+      await owner('biz_a', () =>
+        sim.act({ type: 'save_employee', employee: { ...manager, role: 'agent' } }, randomUUID()),
+      )
+      return manager.id
+    },
     target: (code: string) => owner('biz_a', () => sim.openInvite(code)).then((t) => t.requestId),
     customer: (businessId: string, kind: CustomerEvent, requestId: string) =>
       owner(businessId, () => void sim.simulate(kind, requestId)),
