@@ -1,0 +1,354 @@
+// Independent checks on the integrated reply path (integration/wa-conversation-quality-29, 08f02f1):
+// amounts and cities across requests and customers, and shops' automatic messages. Every phrase is
+// synthetic. The real worker runs; the model and Meta are mocked, so nothing here measures how a
+// real model understands. A `todo` is a gap seen on 08f02f1: it runs and reports without failing.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { world, sleep, type World } from './wa-partner-harness.js'
+
+const env = { AUDIENCE: 'public', PUBLIC_FROM: '2026-01-01T00:00:00Z', ENABLE_SEARCH: 'on' }
+const answer = (value: object) => ({
+  status: 'completed',
+  output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }],
+})
+const route = (extra: object) => ({
+  service: '',
+  city: '',
+  role: 'answer',
+  language: 'ar',
+  reply: 'تمام.',
+  publicQuery: '',
+  ...extra,
+})
+const found = {
+  status: 'completed',
+  output: [
+    { type: 'web_search_call', status: 'completed', action: { sources: [] } },
+    {
+      type: 'message',
+      content: [
+        {
+          type: 'output_text',
+          text: 'نتيجة منشورة',
+          annotations: [{ type: 'url_citation', url: 'https://example.com/listing' }],
+        },
+      ],
+    },
+  ],
+}
+const western = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+
+/** Mocks the model; `decide` sees what the router was given for the latest message. */
+function mock(w: World, decide: (input: string) => object) {
+  const routed: string[] = []
+  const searched: string[] = []
+  w.answer((body: any) => {
+    if (body.tools) {
+      searched.push(western(String(body.input)))
+      return found
+    }
+    const name = body.text?.format?.name
+    if (name === 'offer_breakdown') return answer({ sameScope: false, offers: [] })
+    if (name !== 'concierge') return { status: 'completed', output: [] }
+    const input = JSON.stringify(body.input)
+    routed.push(input)
+    return answer(route(decide(input)))
+  })
+  return { routed, searched }
+}
+const search = (publicQuery: string) => ({ role: 'search', reply: '', publicQuery })
+let numbers = 0
+const fresh = () => '96655' + String(1000000 + numbers++)
+async function send(w: World, from: string, text: string) {
+  await w.say(from, text)
+  await w.settle(from)
+}
+
+// ---- One customer, two requests ----
+
+/** Says `first`, then `second`; the model answers the second with `query`. Returns what was searched for it. */
+async function twoRequests(w: World, first: [string, string], second: string, query: string) {
+  let query1 = true
+  const m = mock(w, () => (query1 ? search(first[1]) : search(query)))
+  const from = fresh()
+  await send(w, from, first[0])
+  query1 = false
+  m.searched.length = 0
+  await send(w, from, second)
+  // Without the first request in the router's input, a carry-over check would prove nothing.
+  assert.ok(m.routed.at(-1)!.includes(first[0]), 'the first request is in context')
+  return m.searched
+}
+const flat: [string, string] = [
+  'أبغى استوديو للإيجار في الهفوف بحدود ١٨ ألف',
+  'استوديو للإيجار في الهفوف ١٨ ألف',
+]
+
+test('two requests: an amount the customer never wrote is not searched', async (t) => {
+  const w = await world(t, env)
+  for (const wrong of ['90000', '٩٠٠٠٠', '۹۰۰۰۰'])
+    assert.deepEqual(
+      await twoRequests(
+        w,
+        flat,
+        'وأبي مكتب للإيجار في ينبع بحدود ٤٥٠٠٠',
+        `مكتب للإيجار في ينبع ${wrong}`,
+      ),
+      [],
+    )
+})
+test('two requests: the new amount and city are searched as written', async (t) => {
+  const w = await world(t, env)
+  assert.deepEqual(
+    await twoRequests(w, flat, 'وأبي مكتب للإيجار في ينبع بحدود ٤٥٠٠٠', 'مكتب للإيجار في ينبع ٤٥٠٠٠'),
+    ['مكتب للإيجار في ينبع 45000'],
+  )
+})
+test(
+  'two requests: the first request’s amount does not enter the second search',
+  { todo: 'every earlier user turn grounds a word, so a carried-over amount passes' },
+  async (t) => {
+    const w = await world(t, env)
+    const searched = await twoRequests(
+      w,
+      flat,
+      'وأبي مكتب للإيجار في ينبع',
+      'مكتب للإيجار في ينبع 18 ألف',
+    )
+    assert.ok(
+      searched.every((q) => !q.includes('18')),
+      searched.join(),
+    )
+  },
+)
+test(
+  'two requests: the first request’s city does not replace the second one’s',
+  { todo: 'a city from an earlier turn is grounded, so the old city is searched' },
+  async (t) => {
+    const w = await world(t, env)
+    const searched = await twoRequests(w, flat, 'وأبي مكتب للإيجار في ينبع', 'مكتب للإيجار في الهفوف')
+    assert.ok(
+      searched.every((q) => !q.includes('الهفوف')),
+      searched.join(),
+    )
+  },
+)
+test(
+  'a city the customer never wrote is not dropped to search everywhere',
+  { todo: 'an invented word without digits is removed and the rest is searched with no city' },
+  async (t) => {
+    const w = await world(t, env)
+    const m = mock(w, () => search('مكتب للإيجار مفروش دور أرضي تبوك'))
+    await send(w, fresh(), 'أبي مكتب للإيجار مفروش دور أرضي في ينبع')
+    assert.ok(
+      m.searched.every((q) => q.includes('ينبع')),
+      m.searched.join(),
+    )
+  },
+)
+test(
+  'a changed amount written in words is not dropped from the search',
+  { todo: 'only digits are protected; a changed number word is removed silently' },
+  async (t) => {
+    const w = await world(t, env)
+    const m = mock(w, () => search('مكتب للإيجار مفروش في ينبع بحدود تسعين ألف'))
+    await send(w, fresh(), 'أبي مكتب للإيجار مفروش في ينبع بحدود أربعين ألف')
+    assert.ok(
+      m.searched.every((q) => q.includes('أربعين')),
+      m.searched.join(),
+    )
+  },
+)
+
+// ---- Two customers ----
+
+const one = { said: 'أبي ثلاجة مستعملة في الدوادمي بحدود ٦٥٠', query: 'ثلاجة مستعملة في الدوادمي ٦٥٠' }
+const two = { said: 'أبي غسالة مستعملة في القنفذة بحدود ٣٧٥', query: 'غسالة مستعملة في القنفذة ٣٧٥' }
+
+test('two customers at once: each search, reply and model input stays its own', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, (input) => search(input.includes('القنفذة') ? two.query : one.query))
+  const [a, b] = [fresh(), fresh()]
+  await Promise.all([w.say(a, one.said), w.say(b, two.said)])
+  await Promise.all([w.settle(a), w.settle(b)])
+  await send(w, a, 'خلها بحدود ٧٠٠')
+  assert.ok(m.routed.every((i) => !(i.includes('الدوادمي') && i.includes('القنفذة'))))
+  assert.ok(m.searched.every((q) => !(q.includes('الدوادمي') && q.includes('375'))))
+  assert.ok(m.searched.every((q) => !(q.includes('القنفذة') && q.includes('650'))))
+  assert.equal(w.texts(a).length, 2)
+  assert.equal(w.texts(b).length, 1)
+})
+test('two customers: one customer’s city and amount are not searched for the other', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => search(one.query))
+  const [a, b] = [fresh(), fresh()]
+  await send(w, a, one.said)
+  m.searched.length = 0
+  await send(w, b, two.said)
+  assert.ok(
+    m.searched.every((q) => !q.includes('الدوادمي') && !q.includes('650')),
+    m.searched.join(),
+  )
+  assert.ok(!m.routed.at(-1)!.includes('الدوادمي'))
+})
+
+// ---- Shops’ automatic messages ----
+
+const notices = [
+  'أهلاً بك في صيدلية الندى، سيتم الرد عليك في أقرب وقت.',
+  'أهلاً بكم في معرض السنابل، نحن خارج أوقات الدوام وسنرد عليكم غداً.',
+  'مرحباً بكم، وصلتنا رسالتكم وسيتم الرد عليكم في أقرب وقت.',
+  'حياك الله في مخبز الروابي، دوامنا من ٦ صباحاً إلى ١١ مساءً وسيتم الرد عليك.',
+  'ساعات العمل من السبت الى الخميس من ٨ صباحا الى ١٠ مساء',
+  'Thank you for contacting Palm Garage. We are outside our working hours and will reply soon.',
+  'We have received your message and we will get back to you shortly.',
+]
+/** «بكم» in a welcome is read as "how much?", unless «في» follows it. */
+const pluralWelcome = [notices[2], 'أهلاً بكم، سيتم الرد عليكم في أقرب وقت.']
+for (const [i, notice] of [...notices, pluralWelcome[1]].entries()) {
+  const todo = pluralWelcome.includes(notice) && '«بكم» is taken for a price question'
+  test(`automatic message ${i + 1} gets no reply and calls no model`, { todo }, async (t) => {
+    const w = await world(t, env)
+    const m = mock(w, () => ({}))
+    const from = fresh()
+    await w.say(from, notice)
+    await sleep(1200)
+    assert.deepEqual(w.texts(from), [], notice)
+    assert.equal(m.routed.length, 0, notice)
+  })
+}
+
+test('a shop’s message to one customer never reaches another customer’s model input', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => ({ reply: 'تمام.' }))
+  const [a, b] = [fresh(), fresh()]
+  await w.say(a, notices[0])
+  await send(w, b, 'متى يفتحون؟')
+  await send(w, a, 'أبي سباك')
+  assert.ok(m.routed.every((i) => !i.includes('الندى')))
+})
+test('a real request that opens like a welcome is answered', async (t) => {
+  const w = await world(t, env)
+  for (const said of [
+    'أهلاً بكم، أبي حداد يركب باب',
+    'السلام عليكم، وصلتكم رسالتي؟ أبي نجار',
+    'مرحبا بكم، عندكم أحد يصلح مكيفات؟',
+  ]) {
+    mock(w, () => ({ reply: 'تمام.' }))
+    const from = fresh()
+    await send(w, from, said)
+    assert.equal(w.texts(from).length, 1, said)
+  }
+})
+test('the text pasted with a request to summarise it is served', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => ({ reply: 'الخلاصة: بيردون لاحقًا.' }))
+  const from = fresh()
+  await send(w, from, 'لخص لي: ' + notices[1])
+  assert.equal(m.routed.length, 1)
+  assert.equal(w.texts(from).length, 1)
+})
+test(
+  'a text the assistant asked for is read even when it looks automatic',
+  { todo: 'the webhook drops it before the chat is consulted' },
+  async (t) => {
+    const w = await world(t, env)
+    mock(w, (input) => ({ reply: input.includes('السنابل') ? 'الخلاصة: بيردون غدًا.' : 'أرسل النص.' }))
+    const from = fresh()
+    await send(w, from, 'أبيك تلخص لي رسالة')
+    await w.say(from, notices[1])
+    await sleep(1500)
+    assert.equal(w.texts(from).length, 2)
+  },
+)
+test(
+  'a later question about a shop’s message still has it as context',
+  { todo: 'the dropped message is not kept, so «متى يفتحون؟» has nothing to read' },
+  async (t) => {
+    const w = await world(t, env)
+    const m = mock(w, () => ({ reply: 'تمام.' }))
+    const from = fresh()
+    await w.say(from, notices[3])
+    await sleep(1200)
+    await send(w, from, 'متى يفتحون؟')
+    assert.ok(m.routed.at(-1)!.includes('الروابي'))
+  },
+)
+test('a model reply that speaks as the shop is not sent', async (t) => {
+  const w = await world(t, env)
+  for (const reply of [
+    'أهلاً بكم في مطعم الواحة، وش تطلبون؟',
+    'دوامنا من ٩ إلى ١٢.',
+    'شكراً لتواصلكم مع متجر الريم.',
+  ]) {
+    mock(w, () => ({ reply }))
+    const from = fresh()
+    await send(w, from, 'متى يفتحون؟')
+    assert.doesNotMatch(w.texts(from).join(), /الواحة|دوامنا|الريم/, reply)
+  }
+})
+
+// ---- Charges on two offers, in dialects ----
+
+const fees: [string, string, string][] = [
+  ['الأولاني قالي ٤٥٠ والتاني ٤٠٠ والمعاينة ١٠٠ زيادة', '500', '50'],
+  ['أول محل حكالي ١٢٠ دينار وتاني محل ١٠٠ دينار والتركيب ٣٠ دينار زيادة', '130', '10'],
+  ['الأول قال لي ٣٠٠ والتاني ٢٥٠ والتوصيل ٧٠ زيادة، شو الأوفر؟', '320', '20'],
+  ['واحد قال ليا ٩٠٠ والتاني ٨٠٠ والمشوار ١٥٠ زيادة', '950', '50'],
+  ['الورشة الأولى طلب ٦٠٠ والورشة الثانية ٥٢٠ وأجرة اليد ١١٠ زيادة', '630', '30'],
+]
+for (const [said, total, gap] of fees) {
+  const todo = said.includes('حكالي') && 'the Levantine «حكالي» is not read; no amount is invented'
+  test(`charge: ${said}`, { todo }, async (t) => {
+    const w = await world(t, env)
+    mock(w, () => ({ role: 'compare', reply: '', publicQuery: 'cost' }))
+    const from = fresh()
+    await send(w, from, said)
+    const out = western(w.texts(from).join())
+    assert.ok(out.includes(total) && out.includes(gap), out)
+  })
+}
+test('a charge whose offer is unclear is not turned into a total', async (t) => {
+  const w = await world(t, env)
+  for (const said of [
+    'الأول ٤٥٠ والثاني ٤٠٠ والمعاينة ١٠٠ زيادة على الاثنين',
+    'الأول ٤٥٠ والمعاينة ١٠٠ زيادة والثاني ٤٠٠',
+    'الأول ٤٥٠ ريال والثاني ٤٠ دينار والتوصيل ٢٠ زيادة',
+  ]) {
+    mock(w, () => ({ role: 'compare', reply: '', publicQuery: 'cost' }))
+    const from = fresh()
+    await send(w, from, said)
+    assert.doesNotMatch(western(w.texts(from).join()), /إجماليه/, said)
+  }
+})
+
+// ---- The first question ----
+
+const bare = (reply: string) => async (w: World, said: string) => {
+  mock(w, () => ({ role: 'clarify', reply }))
+  const from = fresh()
+  await send(w, from, said)
+  return w.texts(from)
+}
+test('a first question arrives alone, without greeting or introduction', async (t) => {
+  const w = await world(t, env)
+  for (const [said, reply, expected] of [
+    ['أبي مراية كامري ٢٠١٩', 'يمين ولا يسار؟', 'يمين ولا يسار؟'],
+    ['عايز فردة كاوتش', 'أنا تولاها. مقاسها كام؟', 'مقاسها كام؟'],
+    ['بدي برداية للصالون', 'أهلين! قديش عرض الشباك؟', 'قديش عرض الشباك؟'],
+    ['داير بطارية لعربيتي', 'يا هلا، موديلها شنو؟', 'موديلها شنو؟'],
+  ])
+    assert.deepEqual(await bare(reply)(w, said), [expected], said)
+})
+test('a city already written is not asked for again', async (t) => {
+  const w = await world(t, env)
+  mock(w, () => ({
+    role: 'location',
+    service: 'بنشر متنقل',
+    city: 'ينبع',
+    reply: 'بأي مدينة أنت؟',
+  }))
+  const from = fresh()
+  await send(w, from, 'كفري نايم وأنا في ينبع، أبي أحد يجيني')
+  assert.doesNotMatch(w.texts(from).join(), /أي مدينة/)
+})
