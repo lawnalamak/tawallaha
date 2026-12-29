@@ -3,7 +3,7 @@
  * Requests are not among them; see source.ts. `durable-store.ts` implements this on a Durable
  * Object, `memory-store.ts` in memory for local tests.
  */
-import type { Workspace } from '../../shared/contracts/partner'
+import type { Role, Workspace } from '../../shared/contracts/partner'
 
 export type BusinessRecord = Omit<Workspace, 'loginEmail' | 'directRequests'> & {
   /** The original registry's id of a partner who registered by email. Never sent to the browser. */
@@ -51,6 +51,15 @@ export type Receipt = { print: string; done: boolean; expiresAt: string }
 /** Marks a request a write is on its way to, so a second one is not passed on beside it. */
 export type Hold = { key: string; expiresAt: string }
 
+export type StaffInvite = Member & {
+  inviteId: string
+  role: Exclude<Role, 'owner'>
+  expiresAt: string
+}
+
+/** A short-lived OTP grant, bound to one browser and the invitations open when it proved its number. */
+export type JoinProof = { phone: string; inviteIds: string[]; expiresAt: string }
+
 export type Tx = {
   business(id: string): Promise<BusinessRecord | undefined>
   businessByWhatsapp(phone: string): Promise<BusinessRecord | undefined>
@@ -90,6 +99,14 @@ export type Tx = {
   hold(request: string): Promise<Hold | undefined>
   putHold(request: string, hold: Hold): Promise<void>
   deleteHold(request: string): Promise<void>
+
+  staffMember(phone: string): Promise<Member | undefined>
+  setStaffMember(phone: string, member: Member | null): Promise<void>
+  staffInvites(phone: string): Promise<StaffInvite[]>
+  putStaffInvites(phone: string, invites: StaffInvite[]): Promise<void>
+  joinProof(browser: string): Promise<JoinProof | undefined>
+  setJoinProof(browser: string, proof: JoinProof | null): Promise<void>
+  unlinkEmail(member: Member): Promise<void>
 }
 
 export type PartnerStore = {

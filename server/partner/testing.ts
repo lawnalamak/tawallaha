@@ -162,11 +162,13 @@ export function fakeServer(
     source,
     switchboard,
     phone,
+    portalOffers,
   }: {
     withRegistry?: boolean
     source?: PartnerApiOptions['source']
     switchboard?: PartnerApiOptions['switchboard']
     phone?: PartnerApiOptions['phone']
+    portalOffers?: boolean
   } = {},
 ) {
   const clock = { ahead: 0 }
@@ -180,6 +182,7 @@ export function fakeServer(
     requests: registry,
     switchboard,
     phone,
+    portalOffers,
     registry: withRegistry ? partners : undefined,
     mailer,
     now,

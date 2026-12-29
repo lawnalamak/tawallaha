@@ -41,6 +41,7 @@ import {
   OFFER_SEEN_PARAM,
   readSeen,
 } from '../../shared/contracts/partner'
+import { answerInvite, listInvites, manageTeam, signedStaff, startJoin } from './team'
 import { registryFound, registryPartner } from '../../shared/contracts/partner/registry'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
 import { expire } from '../../src/portals/partner/domain/expiry'
@@ -227,6 +228,7 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
 export function createPartnerApi(options: PartnerApiOptions) {
   const { store, requests, switchboard, registry, mailer, origins, secret, now = Date.now } = options
   const { phone, source = connectingIp } = options
+  const teamEnabled = !!options.portalOffers && !!phone?.proofs.code
   const codes: CodeContext = { store, mailer, now, secret }
   const sourceOf = (request: Request) => sourceKey(secret, source(request))
 
@@ -246,7 +248,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
     if (!record) return null
     const business = await tx.business(record.businessId)
     const me = business?.employees.find((e) => e.id === record.employeeId)
-    if (Date.parse(record.expiresAt) <= now() || !business || !me || me.state === 'disabled') {
+    if (Date.parse(record.expiresAt) <= now() || !business || !me || me.state !== 'active') {
       await tx.deleteSession(hash)
       return null
     }
@@ -281,6 +283,8 @@ export function createPartnerApi(options: PartnerApiOptions) {
   }
 
   async function openSession(tx: Tx, member: Member, request?: Request) {
+    const browser = request && (await browserOf(request))
+    if (teamEnabled && browser) await tx.setJoinProof(browser, null)
     const old = request && tokenIn(request, COOKIE)
     if (old) await tx.deleteSession(await sha256(old))
     const token = randomToken()
@@ -327,7 +331,14 @@ export function createPartnerApi(options: PartnerApiOptions) {
   async function read<T>(request: Request, load: (who: Who) => Promise<T>) {
     const who = await signedIn(request, false, async (_tx, who) => who)
     const value = await load(who)
-    await signedIn(request, false, async () => null)
+    await signedIn(request, false, async (_tx, current) => {
+      // A branch or role change while loading must not expose a former permission's data.
+      if (
+        current.me.role !== who.me.role ||
+        JSON.stringify(current.me.branchIds) !== JSON.stringify(who.me.branchIds)
+      ) return new ApiError(409, 'account_changed')
+      return null
+    })
     return value
   }
 
@@ -522,8 +533,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
       const email = await takeCode(codes, tx, id, code, by)
       if (email instanceof ApiError) return email
       const at = await linked(tx, email)
-      if (at?.person.state === 'disabled') return new ApiError(403, 'member_disabled')
-      if (at && made?.business.id === at.member.businessId) await adopt(tx, made, email)
+      if (at && at.person.state !== 'active') return new ApiError(403, 'member_disabled')
+      if (at?.person.role === 'owner' && made?.business.id === at.member.businessId)
+        await adopt(tx, made, email)
       const member = at?.member ?? (made && (await adopt(tx, made, email)))
       if (member instanceof ApiError) return member
       if (member) {
@@ -593,7 +605,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       }
       const business = await tx.business(member.businessId)
       const me = business?.employees.find((e) => e.id === member.employeeId)
-      if (!me || me.state === 'disabled') return new ApiError(403, 'member_disabled')
+      if (!me || me.state !== 'active') return new ApiError(403, 'member_disabled')
       const { cookie: session, expiresAt } = await openSession(tx, member, request)
       return reply(200, sessionSchema.parse({ ...member, role: me.role, expiresAt }), session)
     })
@@ -622,7 +634,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
       if (email instanceof ApiError) return email
       const held = await tx.emailMember(email)
       // Said only after the address was proven, so it reveals nothing to anyone else.
-      if ((held && JSON.stringify(held) !== owner) || (theirs && theirs !== who.member.businessId))
+      if (
+        (held && JSON.stringify(held) !== owner) ||
+        (theirs && (theirs !== who.member.businessId || who.me.role !== 'owner'))
+      )
         return new ApiError(409, 'email_taken')
       await tx.linkEmail(email, who.member)
       return reply(204)
@@ -637,6 +652,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const token = tokenIn(request, FLOW_COOKIE) ?? randomToken()
     const state = await stateOf(token)
     const from = await sourceOf(request)
+    if (teamEnabled) {
+      const browser = await sha256(token)
+      await store.transaction((tx) => tx.setJoinProof(browser, null))
+    }
     const started = phoneStarted.safeParse(
       await ask(() => proofs.start({ state, phone: number, source: from })),
     )
@@ -691,8 +710,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
     // The number's own hourly allowance, whoever asks, kept under a keyed hash of it.
     const allowance = 'whatsapp:' + (await hmac(secret, 'whatsapp:' + number))
     const at = now()
+    const browser = await sha256(token)
     await store.transaction(async (tx) => {
       await countSource(tx, 'sends', from, at)
+      if (teamEnabled) await tx.setJoinProof(browser, null)
       const recent = (await tx.sends(allowance)).filter((t) => t > at - SEND_WINDOW_MS)
       if (recent.length >= MAX_SENDS_PER_HOUR) throw new ApiError(429, 'send_limit')
       await tx.putSends(allowance, [...recent, at])
@@ -767,8 +788,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const { existing, ...handoff } = answered.data
     // The account is named with its cookie: by the time the page asks, another tab may have
     // signed in as someone else.
-    const { cookie, member } = await openByProof(request, handoff)
-    return reply(200, { existing, account: member }, cookie)
+    const opened = await openByProof(request, handoff, teamEnabled && !register && !existing)
+    if (!opened.member) return reply(404, { error: 'no_partner' }, opened.cookie)
+    return reply(200, { existing, account: opened.member }, opened.cookie)
   }
 
   async function route(request: Request): Promise<Response> {
@@ -805,13 +827,32 @@ export function createPartnerApi(options: PartnerApiOptions) {
         const browser = await browserOf(request)
         await store.transaction(async (tx) => {
           if (hash) await tx.deleteSession(hash)
-          if (browser) await tx.deleteIdentity(browser)
+          if (browser) {
+            await tx.deleteIdentity(browser)
+            await tx.setJoinProof(browser, null)
+          }
         })
         return reply(204, undefined, clearSession)
       }
       // Outside auth/: the host limits those by the readiness of mail, which this does not use.
       case 'GET /phone/availability':
         return reply(200, { enabled: !!phone, ...(phone?.proofs.code ? { code: true } : {}) })
+      case 'GET /team/join':
+      case 'POST /team/join': {
+        if (!teamEnabled) throw new ApiError(404, 'no_route')
+        const browser = await browserOf(request)
+        const body = method === 'POST' ? await bodyOf(request) : null
+        const key = request.headers.get('Idempotency-Key')
+        return store.transaction(async (tx) => {
+          const signed = !!(await lookup(tx, request))
+          if (!body) {
+            if (signed) throw new ApiError(409, 'account_changed')
+            return reply(200, await listInvites(tx, browser, now()))
+          }
+          const member = await answerInvite(tx, browser, signed, body, key, now())
+          return reply(204, undefined, member ? (await openSession(tx, member, request)).cookie : undefined)
+        })
+      }
       case 'POST /phone/start':
         if (!phone) throw new ApiError(404, 'no_route')
         return phoneStart(request, phone.proofs)
@@ -845,8 +886,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
         const browser = await sha256(token)
         const from = await sourceOf(request)
         const challenge = await startCode(codes, email, from, async (tx) => {
-          // Starting again withdraws whatever address this browser had proven.
+          // Starting again withdraws any pending proof this browser held.
           await tx.deleteIdentity(browser)
+          await tx.setJoinProof(browser, null)
           return { owner: '', browser }
         })
         return reply(200, challenge, flowCookie(token, CODE_MINUTES))
@@ -910,6 +952,9 @@ export function createPartnerApi(options: PartnerApiOptions) {
             if (!b.consentAt) return new ApiError(409, 'consent_required')
             b.receiving = action.receiving
             b.pausedReason = action.receiving ? '' : action.reason
+          } else if (action.type === 'save_employee' || action.type === 'remove_employee') {
+            if (!teamEnabled) return notAvailable()
+            await manageTeam(tx, who.business, who.me, action, request.headers.get('Idempotency-Key'), now())
           } else return notAvailable()
           await tx.putBusiness(who.business)
           const { registryId: _registryId, ...shown } = who.business
@@ -958,6 +1003,10 @@ export function createPartnerApi(options: PartnerApiOptions) {
     request: Request | undefined,
   ) {
     let business = await tx.businessByWhatsapp(number)
+    if (!business && teamEnabled) {
+      const staff = await signedStaff(tx, number)
+      if (staff) return { cookie: (await openSession(tx, staff, request)).cookie, member: staff }
+    }
     if (!business && account) {
       business = await newBusiness(number, account)
       await tx.putBusiness(business)
@@ -978,7 +1027,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
   }
 
   /** The same, with the member it signed in. */
-  async function openByProof(request: Request, handoff: unknown) {
+  async function openByProof(request: Request, handoff: unknown, mayJoin = false) {
     const parsed = phoneHandoff.safeParse(handoff)
     const number = parsed.success ? normalizePhone(parsed.data.phone) : null
     if (!parsed.success || !number) throw new ApiError(422, 'invalid')
@@ -992,7 +1041,18 @@ export function createPartnerApi(options: PartnerApiOptions) {
     return commit(async (tx) => {
       if (await tx.proof(used)) return new ApiError(409, 'proof_used')
       const session = await openByPhone(tx, number, account, request)
-      if (!session) return new ApiError(404, 'no_partner')
+      if (!session) {
+        // Only a successful code challenge may leave a short-lived join grant. Rotate the
+        // browser cookie, so a flow token held before verification grants no access.
+        if (mayJoin && !(await lookup(tx, request))) {
+          const token = await startJoin(tx, number, proof.expiresAt, now())
+          if (token) {
+            await tx.putProof(used, { expiresAt: iso(proof.expiresAt) })
+            return { cookie: flowCookie(token, PHONE_MINUTES), member: null }
+          }
+        }
+        return new ApiError(404, 'no_partner')
+      }
       await tx.putProof(used, { expiresAt: iso(proof.expiresAt) })
       return session
     })
