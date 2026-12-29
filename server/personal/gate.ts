@@ -1,3 +1,4 @@
+import type { Listing } from './admin-read.js'
 /**
  * حارس صغير لكل مفتاح: رموز البريد، حدود الطلبات، ربط الأرقام، وصندوق البلاغات.
  * كل نسخة منه تعالج طلباتها بالتسلسل، فلا يُستهلك رمز مرتين ولا يُتجاوز حد بطلبين متزامنين.
@@ -23,10 +24,22 @@ export class PersonalGate {
     const db = this.state.storage
     const now = Date.now()
     switch (op) {
+      case 'directory.restore': {
+        const key = 'account/' + body.user.id
+        if (!await db.get(key)) await db.put(key, {id:body.id, at:body.at, user:body.user})
+        return json({})
+      }
+      case 'directory.list':
+        return json([...(await db.list<Listing>({prefix:'account/'})).values()])
+      case 'directory.get':
+        return json((await db.get<Listing>('account/' + body.key)) ?? null)
       case 'activity.note':
       case 'activity.recent':
       case 'activity.forget': {
-        // This gate holds only short-lived references, never copies of records.
+        // Only a masked profile projection survives the recent-activity window.
+        if (op === 'activity.note' && body.user && /^us_[a-zA-Z_-]{21}$/.test(body.user.id))
+          await db.put('account/' + body.user.id, {id:body.id, at:now, user:body.user})
+        if (op === 'activity.forget' && body.key) await db.delete('account/' + body.key)
         const active = (await db.get<{ id: string; at: number }[]>('recent') ?? [])
           .filter(entry => entry.at > now - 24 * hour && entry.id !== body.id)
         if (op === 'activity.recent') return json(active.slice(0, 40))
@@ -192,6 +205,6 @@ export class PersonalGate {
       } else await db.delete('recent')
       return
     }
-    if (!(await this.state.storage.get('identity'))) await this.state.storage.deleteAll()
+    if (!(await db.get('identity')) && !(await db.list({prefix:'account/',limit:1})).size) await db.deleteAll()
   }
 }

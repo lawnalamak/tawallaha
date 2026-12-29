@@ -44,6 +44,15 @@ export class PersonalAccount {
       const verified = record.value && profile.phoneMasked?.endsWith(record.value.slice(-4))
       return json({ name: profile.name || '', phone: verified ? record.value : profile.phoneMasked || '' })
     }
+    if (op === 'admin-index') return this.context.blockConcurrencyWhile(async () => {
+      const profile = await this.db.get<Profile>('profile')
+      const state = profile && !profile.reviewer && await this.db.get<State>('state')
+      if (profile && state && Number.isSafeInteger(body.at) && body.at > 0 && body.at <= Date.now()) {
+        const summary = await overview(profile,state)
+        if (summary) await ask(this.env.GATES,'admin-active-v1','directory.restore',{id:profile.id,user:summary.user,at:body.at})
+      }
+      return json({})
+    })
     if (op === 'admin-summary') {
       const profile = await this.db.get<Profile>('profile')
       const state = profile && !profile.reviewer && await this.db.get<State>('state')
@@ -77,7 +86,7 @@ export class PersonalAccount {
     if (!profile || !state) return fail(401, 'auth')
     const session = state.sessions.find((s) => same(s.hash, hash))
     if (!session) return fail(401, 'auth')
-    if (op === 'snapshot' || op === 'command') this.noteActive(profile)
+    if (op === 'snapshot') this.noteActive(profile, state)
 
     switch (op) {
       case 'canLink':
@@ -113,6 +122,7 @@ export class PersonalAccount {
           latest.revision++
           await this.db.put('profile', current)
           await this.db.put('state', latest)
+          this.noteActive(current, latest, true)
           return json({ state: 'verified', account: publicAccount(current) })
         })
       case 'snapshot': {
@@ -160,9 +170,10 @@ export class PersonalAccount {
           await ask(this.env.GATES, profile.phoneIdentity, 'forget', { account: profile.id })
         await ask(this.env.GATES, profile.identity, 'forget', { account: profile.id })
         await ask(this.env.GATES, 'reports', 'inbox.forget', { account: profile.id })
+        await this.publishing
+        await remember(this.env, profile, state, true)
         await this.db.deleteAlarm()
         await this.db.deleteAll()
-        this.context.waitUntil?.(remember(this.env, profile.id, true).catch(() => undefined))
         return empty()
     }
     return fail(404, 'unknown')
@@ -201,6 +212,7 @@ export class PersonalAccount {
       state.revision++
       await this.db.put('state', state)
       await this.schedule(state)
+      this.noteActive(profile, state, true)
       if (context.report) await this.report(profile.id, context.report)
     }
     return json(await this.snapshot(profile, state, current))
@@ -270,10 +282,13 @@ export class PersonalAccount {
 
   /** يُستدعى بعد إثبات ملكية البريد أو الرقم فقط. */
   private notedAt = 0
-  private noteActive(profile: Profile) {
-    if (profile.reviewer || Date.now() - this.notedAt < 300_000) return
+  private publishing = Promise.resolve()
+  private noteActive(profile: Profile, state:State, force = false) {
+    if (profile.reviewer || (!force && Date.now() - this.notedAt < 300_000)) return
     this.notedAt = Date.now()
-    this.context.waitUntil?.(remember(this.env, profile.id).catch(() => { this.notedAt = 0 }))
+    this.publishing = this.publishing.then(() => remember(this.env, profile, state))
+      .then(() => {}, () => { this.notedAt = 0 })
+    this.context.waitUntil?.(this.publishing)
   }
 
   // Only the confirmed sign-in flow supplies this value. Never put it into a snapshot.
@@ -320,7 +335,11 @@ export class PersonalAccount {
     state.revision++
     await this.db.put('state', state)
     await this.notePhone(profile, body.verifiedPhone)
-    this.noteActive(profile)
+    if (body.reviewer) {
+      await this.publishing
+      await remember(this.env, profile, state, true)
+    }
+    else this.noteActive(profile, state, true)
     return json({ secret, account: publicAccount(profile) })
   }
 
