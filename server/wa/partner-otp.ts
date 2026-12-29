@@ -1,3 +1,4 @@
+import { confirmed } from './code-log.js'
 // A sign-in code that Tawallaha itself sends to a partner's WhatsApp, in an approved Authentication
 // template. Closed unless the host sets both PARTNER_OTP=on and PARTNER_OTP_TEMPLATE; closed, the
 // earlier sign-in (the partner sends a ready message) is unchanged. The code is bound to the number
@@ -77,6 +78,7 @@ export async function send(
         method: 'POST',
         body: JSON.stringify({
           phone: to.phone, code, expires,
+          attempt: await accounts.sha256('attempt/' + challenge.id + '/' + expires),
           ticket: await accounts.sha256(to.state + '/' + challenge.id),
         }),
       }),
@@ -103,7 +105,12 @@ export async function check(env: Environment, state: string, entered: string, id
     id,
   })
   if (!res.ok) throw Error('No access')
-  return (await res.json()) as accounts.Pending | { error: Refused }
+  const result = (await res.json()) as accounts.Pending | { error: Refused }
+  if (!('error' in result)) {
+    const attempt = await accounts.sha256('attempt/' + result.id + '/' + result.expires)
+    await confirmed(env, attempt).catch(() => console.warn('code_report_unavailable'))
+  }
+  return result
 }
 
 /** Tells the number's room that its owner proved it: what was saved, or the reason it opens nothing. */

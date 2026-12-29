@@ -1,3 +1,4 @@
+import * as codes from './code-log.js'
 import * as activity from './admin-activity.js'
 import { phonePrefix } from '../../shared/phone-transport.js'
 import { portalPhone } from './portal-phone.js'
@@ -310,6 +311,7 @@ export default {
           }),
         )
         if (!stored.ok) return response(503)
+        if (ctx) ctx.waitUntil(codes.receipt(env, event.id, event.status).catch(() => console.warn('code_receipt_unavailable')))
         if (ctx && env.REPLY_MODE === 'assistant' && env.AUDIENCE === 'public')
           ctx.waitUntil(activity.seen(env, event.to).catch(() => undefined))
       }
@@ -327,6 +329,7 @@ const containsCode = (text: string) =>
 
 type InboxItem = Incoming & { codeWarningLanguage?: string }
 export interface Thread extends Tasks {
+  contact?: { phone: string; name?: string }
   pending: InboxItem[]
   seen: { id: string; at: number }[]
   history: Turn[]
@@ -573,7 +576,8 @@ export class PilotChat {
   }
   private async sendSignInCode(req: Request) {
     const env = this.env
-    const { phone, code, expires, ticket } = (await req.json()) as {
+    const { phone, code, expires, ticket, attempt } = (await req.json()) as {
+      attempt?: string
       ticket: string
       phone: string
       code: string
@@ -589,6 +593,8 @@ export class PilotChat {
     // The pilot audience bounds who may be messaged at all.
     if (!otp.otpOn(env) || !otp.trustedSender(env) || !allowed(env, dest)) return response(403)
     if (!/^[a-f0-9]{64}$/.test(ticket)) return response(400)
+    const report = (status: delivery.Delivery | 'unconfirmed', message?: string) =>
+      attempt ? codes.sent(env, attempt, phone, status, message).catch(() => console.warn('code_report_unavailable')) : Promise.resolve()
     await this.mark({ codeUntil: expires, otp: { ticket } })
     try {
       const message = await sendCode(
@@ -605,13 +611,16 @@ export class PilotChat {
         }
         flags.otp = { ticket, message, status: early?.status, serviceFailure: early?.serviceFailure }
         await this.db.put('partner-flags', flags)
-      }
+        await report(early?.status ?? 'accepted', message)
+      } else await report('accepted', message)
     } catch (error) {
       if (error instanceof WhatsAppRejection && error.status < 500) {
+        await report('failed')
         console.error(`wa_code_rejected ${error.status} ${error.code} ${error.subcode}`)
         return response(502)
       }
       // It may have arrived: it is not sent again by us.
+      await report('unconfirmed')
       console.error('wa_code_uncertain')
       return response(202)
     }
@@ -1281,6 +1290,17 @@ export class PilotChat {
   // Durable Object input gates serialize storage operations. No network I/O during enqueue.
   async fetch(req: Request) {
     const url = new URL(req.url)
+    if (url.href === 'https://chat.internal/code-log' && this.id === String(codes.logId(this.env)))
+      return codes.handle(this.db, req)
+    if (url.href === 'https://chat.internal/admin-contact' && req.method === 'GET') {
+      const thread = await this.db.get<Thread>(key)
+      if (!thread || thread.expires <= Date.now() || !thread.lastInbound ||
+          !(thread.lastInbound * 1000 >= Date.parse(this.env.PUBLIC_FROM ?? '')) || thread.profile || thread.guest)
+        return response(404)
+      const phone = thread.contact?.phone ?? thread.recipient ?? thread.pending[0]?.from
+      if (!phone || accounts.chatOf(this.env, phone) !== this.id) return response(404)
+      return Response.json({ phone, name: thread.contact?.name ?? '' }, { headers: { 'cache-control':'no-store' } })
+    }
     if (url.hostname === 'chat.internal' && url.pathname === '/admin-activity') {
       if (this.id === String(activity.indexId(this.env))) return activity.index(this.db, req)
       if (req.method !== 'GET') return response(404)
@@ -1453,7 +1473,13 @@ export class PilotChat {
       thread.history = []
       delete thread.language
       delete thread.needs
+      delete thread.contact
     }
+    if (this.env.AUDIENCE === 'public' && this.env.REPLY_MODE === 'assistant' &&
+        this.id === accounts.chatOf(this.env, item.from) && !withdraw) {
+      thread.contact = { phone: item.from, name: item.contactName ?? thread.contact?.name }
+    }
+    if (withdraw) delete thread.contact
     prune(thread, now)
     thread.lastInbound = Math.max(thread.lastInbound ?? 0, item.timestamp)
     thread.expires = now + day
@@ -1705,6 +1731,7 @@ export class PilotChat {
     await this.save(saved)
   }
   async alarm() {
+    if (this.id === String(codes.logId(this.env))) { await codes.handle(this.db); return }
     if (this.id === String(activity.indexId(this.env))) return activity.expire(this.db)
     if (admin.on(this.env) && this.id === String(admin.relayId(this.env)))
       return admin.deliver(this.env, this.db)
@@ -2142,6 +2169,7 @@ export class PilotChat {
     if (reset) delete latest.language
     else if (reply) latest.language = language
     if (reset) {
+      delete latest.contact
       delete latest.deliveries
       delete latest.early
       delete latest.lastFailure

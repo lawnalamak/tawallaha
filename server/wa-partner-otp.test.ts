@@ -3,7 +3,7 @@ import { payload, phoneOrigin, phonePrefix, signature } from '../shared/phone-tr
 // Closed unless both switches are set. Meta is simulated: nothing leaves the machine.
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { phoneCodeProof, phoneCodeSent, phoneHandoff } from './wa-partner-otp.fixtures'
 import { A, B, OUTSIDE, world, until, sleep, type World } from './wa-partner-harness'
 
@@ -613,7 +613,7 @@ test('TA-25 the code page sends a new code to the same number, for the same brow
   const again = await resend(w, started.cookie)
   const html = await again.text()
   assert.equal(again.status, 200, html)
-  assert.match(html, /أرسلنا رمزًا جديدًا/)
+  assert.match(html, /أدخل أحدث رمز واتساب/)
   assert.match(html, /name="code"/)
   assert.doesNotMatch(html, new RegExp(A))
   assert.equal(templates(w, A).length, 2)
@@ -751,7 +751,7 @@ test('TA-26 ticking the box there finishes the sign-up with one code', async (t)
   const w = await open(t)
   const [code] = forms((await begin(w, boxless(join(A)))).html)
   const sent = await confirm(w, { ...code, ...AGREED })
-  assert.match(sent.html, /أرسلنا رمزًا من ٦ أرقام/)
+  assert.match(sent.html, /أدخل رمز واتساب/)
   assert.equal(templates(w, A).length, 1)
   assert.equal((await enter(w, sent.cookie, codeSentTo(w, A))).status, 303)
   assert.equal((await w.raw(w.room(A), 'partner-account')).name, profile.name)
@@ -1057,4 +1057,35 @@ test('ready refuses missing sending credentials and a closed audience without se
       assert.equal(w.sent.length, 0)
     })
   }
+})
+
+test('admin keeps one verified delivery after code use, without the code or raw identifier', async t => {
+  const key = 'a'.repeat(64)
+  const w = await open(t, { AUDIENCE: 'public', PUBLIC_FROM: '2025-01-01', PARTNER_PHONE_SECRET:key, TASKS_ORIGIN:phoneOrigin })
+  const { challengeId } = (await send(w, A, 'privacy')).body
+  const code = codeSentTo(w, A)
+  assert.equal((await verify(w, 'privacy', challengeId, code)).status, 200)
+  for (const status of ['delivered','delivered','sent']) {
+    const body = JSON.stringify({object:'whatsapp_business_account',entry:[{id:'11',changes:[{field:'messages',value:{
+      metadata:{phone_number_id:'22'}, statuses:[{id:'wamid.1',recipient_id:A,status}],
+    }}]}]})
+    const res = await w.mf.dispatchFetch(WORKER+'/webhook',{method:'POST',body,headers:{
+      'content-type':'application/json', 'x-hub-signature-256':'sha256='+createHmac('sha256','fixture-sign').update(body).digest('hex'),
+    }})
+    assert.equal(res.status,200)
+  }
+  await sleep(150)
+  const at=String(Date.now()), nonce=crypto.randomUUID()
+  const response = await w.mf.dispatchFetch(phoneOrigin+'/bridge/admin/activity',{method:'POST',headers:{
+    'x-tw-time':at, 'x-tw-nonce':nonce,'x-tw-auth':await signature(key,['tawallaha-admin-activity-v1',at,nonce].join('\n')),
+  }})
+  assert.equal(response.status,200)
+  const { codes } = await response.json() as any
+  assert.equal(codes.length,1)
+  assert.equal(codes[0].suffix,A.slice(-4))
+  assert.equal(codes[0].status,'delivered')
+  assert.ok(codes[0].deliveredAt && codes[0].verifiedAt)
+  assert.ok(!JSON.stringify(codes).includes(A))
+  assert.equal(codes[0].message, undefined)
+  assert.equal(codes[0].code, undefined)
 })

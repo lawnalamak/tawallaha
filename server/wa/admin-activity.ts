@@ -1,3 +1,4 @@
+import { listCodes } from './code-log.js'
 import { authentic, phoneOrigin, signature, validKey } from '../../shared/phone-transport.js'
 import { look, type Storage } from './admin-events.js'
 import { directoryId, networkOn } from './network.js'
@@ -38,26 +39,35 @@ export async function index(db: Storage, req: Request) {
   return new Response(null, { status: 204 })
 }
 
+const alias = (s: string) => s.slice(0, 20).replace(/[0-9]/g, d => 'ghijklmnop'[Number(d)]!)
+const userFor = async (env: Environment, room: string) => 'wa_' + alias(await signature(env.PARTNER_PHONE_SECRET!, 'admin-user-v1/' + room))
+
 export async function project(env: Environment, room: string, thread?: Thread, flags?: Flags) {
   const now = Date.now()
   const otp = (flags?.codeUntil ?? 0) > now ? flags?.otp?.status : undefined
+  // Older deployments did not keep a receipt history. The welcome flag was only set
+  // after successful code verification. Never turn that signal into a Meta receipt.
+  const stamp = (flags?.welcomeUntil ?? 0) - 7 * day
+  const previousVerification = stamp > now - day && stamp <= now ? stamp : undefined
   if (!thread || thread.expires <= now || !thread.lastInbound ||
-      !(thread.lastInbound * 1000 >= Date.parse(env.PUBLIC_FROM ?? ''))) return Response.json({ otp })
+      !(thread.lastInbound * 1000 >= Date.parse(env.PUBLIC_FROM ?? ''))) return Response.json({ otp, previousVerification })
   const view = look(thread, now)
-  const key = await signature(env.PARTNER_PHONE_SECRET!, 'admin-user-v1/' + room)
-  const alias = (s: string) => s.slice(0, 20).replace(/[0-9]/g, d => 'ghijklmnop'[Number(d)]!)
-  const userId = 'wa_' + alias(key)
+  const userId = await userFor(env, room)
+  const phone = thread.contact?.phone ?? thread.recipient ?? thread.pending[0]?.from
+  const suffix = phone && /^[1-9]\d{6,14}$/.test(phone) ? '•••• ' + phone.slice(-4) : undefined
+  const city = thread.needs?.slice().reverse().find(t => t.status !== 'cancelled' && t.constraints?.city)?.constraints.city
+  const requestCity = city && /^[\p{L}\p{M} .'-]{2,40}$/u.test(city) ? city.trim() : undefined
   const slot = view.slot
   const entries = (thread.deliveries ?? []).filter(e => e.at >= now - day)
   return Response.json({
-    otp, incoming: thread.seen.filter(e => e.at >= now - day).length,
+    otp, previousVerification, incoming: thread.seen.filter(e => e.at >= now - day).length,
     queued: thread.pending.length, sent: entries.length,
     delivered: entries.filter(e => e.status === 'read' || e.status === 'delivered').length,
     failed: entries.filter(e => e.status === 'failed').length,
-    user: view.partner ? undefined : { id: userId, language: view.language, lastActiveAt: view.lastActiveAt },
+    user: view.partner ? undefined : { id: userId, phone: suffix, requestCity, status: 'active', requests: slot ? 1 : 0, language: view.language, lastActiveAt: view.lastActiveAt },
     request: !slot || view.partner ? undefined : {
       id: 'wr_' + alias(await signature(env.PARTNER_PHONE_SECRET!, 'admin-request-v1/' + room + '/' + slot.createdAt)),
-      status: slot.status, language: slot.language, createdAt: slot.createdAt,
+      status: slot.status, city: requestCity, language: slot.language, createdAt: slot.createdAt,
       userId, offersCount: slot.offersCount,
     },
   })
@@ -67,20 +77,32 @@ export async function read(req: Request, env: Environment) {
   const key = env.PARTNER_PHONE_SECRET
   const at = req.headers.get('x-tw-time') || ''
   const nonce = req.headers.get('x-tw-nonce') || ''
+  const contact = req.headers.get('x-tw-contact')
+  if (contact !== null && !/^wa_[a-p]{20}$/.test(contact)) return hidden()
+  const purpose = contact ? 'tawallaha-admin-contact-v1/' + contact : 'tawallaha-admin-activity-v1'
   if (req.method !== 'POST' || req.url !== phoneOrigin + '/bridge/admin/activity' ||
       !validKey(key) || !trustedSender(env) || env.TASKS_ORIGIN !== phoneOrigin ||
       !/^\d{13}$/.test(at) || Math.abs(Date.now() - Number(at)) > 30000 ||
       !/^[a-f0-9-]{36}$/.test(nonce) ||
-      !await authentic(key, ['tawallaha-admin-activity-v1', at, nonce].join('\n'), req.headers.get('x-tw-auth') || ''))
+      !await authentic(key, [purpose, at, nonce].join('\n'), req.headers.get('x-tw-auth') || ''))
     return hidden()
   const get = async (id: unknown) => {
     const r = await env.CHATS.get(id).fetch(new Request(path))
     if (!r.ok) throw Error('unavailable')
     return r.json()
   }
-  const [pointers, sender, network] = await Promise.all([
+  if (contact) {
+    const current = await get(indexId(env)) as Pointer[]
+    const ids = await Promise.all(current.map(p => userFor(env, p.room)))
+    const pointer = current[ids.indexOf(contact)]
+    if (!pointer) return hidden()
+    return env.CHATS.get(env.CHATS.idFromString(pointer.room)).fetch(new Request('https://chat.internal/admin-contact'))
+  }
+  const [pointers, sender, network, codes] = await Promise.all([
+    
     get(indexId(env)) as Promise<Pointer[]>, senderHealth(env),
     networkOn(env) ? get(directoryId(env)).catch(() => null) : null,
+    listCodes(env).catch(() => null),
   ])
   const rows: unknown[] = []
   let missed = 0
@@ -92,7 +114,7 @@ export async function read(req: Request, env: Environment) {
     }
   }
   return Response.json({
-    rows, missed, asOf: Date.now(), sender, network, otp: otpOn(env), search: env.ENABLE_SEARCH === 'on',
+    rows, missed, codes, asOf: Date.now(), sender, network, otp: otpOn(env), search: env.ENABLE_SEARCH === 'on',
     media: env.ENABLE_MEDIA === 'on', ai: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL),
     assistant: env.REPLY_MODE === 'assistant' && env.PILOT === 'on',
   }, { headers: { 'cache-control': 'no-store' } })

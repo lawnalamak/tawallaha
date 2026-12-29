@@ -24,7 +24,8 @@ test('projection and directory do not export conversation content or expired ref
   const thread = { lastInbound: Math.floor(now / 1000), expires: now + 4000, pending: [], history: ['private'],
     seen: [{ id: 'private', at: now }], deliveries: [{ id: 'private', status: 'delivered', at: now }] } as unknown as Thread
   const body = await (await project(env, 'private', thread)).text()
-  assert.doesNotMatch(body, /private|request/)
+  assert.doesNotMatch(body, /private|"request":/)
+  assert.equal(JSON.parse(body).user.requests, 0)
   assert.equal(JSON.parse(body).delivered, 1)
   const db = { get: async () => [{ room: 'private', until: now - 1 }] } as never
   assert.deepEqual(await (await index(db, new Request('https://chat.internal/admin-activity'))).json(), [])

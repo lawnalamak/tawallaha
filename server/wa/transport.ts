@@ -26,6 +26,7 @@ export type Incoming = {
   text: string
   type: string
   mediaId?: string
+  contactName?: string
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -138,6 +139,11 @@ export function incoming(payload: unknown, phoneId: string, wabaId: string): Inc
     for (const raw of value.messages) {
       const msg = parseMessage(raw)
       if (!msg || seen.has(msg.id)) continue
+      if (Array.isArray(value.contacts)) {
+        const contact = value.contacts.find(c => record(c) && c.wa_id === msg.from)
+        const name = record(contact) && record(contact.profile) ? contact.profile.name : undefined
+        if (typeof name === 'string' && /^[\p{L}\p{M} .'-]{2,60}$/u.test(name)) msg.contactName = name.trim()
+      }
       seen.add(msg.id)
       result.push(msg)
     }
