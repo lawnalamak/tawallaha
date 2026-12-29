@@ -109,7 +109,7 @@ function statusOf(c: Collection): Status {
 }
 
 /** What a chat record says now. */
-function look(thread: Thread | undefined, now: number) {
+export function look(thread: Thread | undefined, now: number) {
   const c = thread?.collection && thread.collection.expires > now ? thread.collection : undefined
   const p = thread?.proposal && thread.proposal.until > now ? thread.proposal : undefined
   return {

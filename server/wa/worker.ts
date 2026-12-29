@@ -1,3 +1,4 @@
+import * as activity from './admin-activity.js'
 import { phonePrefix } from '../../shared/phone-transport.js'
 import { portalPhone } from './portal-phone.js'
 import * as delivery from './delivery.js'
@@ -122,7 +123,7 @@ const day = 86400000
 const welcomeWait = 7 * day
 /** Short-lived marks on a partner's room, kept apart from the thread so that they outlive it. */
 type CodeReceipt = { id: string; status: delivery.Receipt; serviceFailure?: boolean }
-type Flags = {
+export type Flags = {
   codeUntil?: number
   welcomeUntil?: number
   otp?: { ticket: string; message?: string; status?: delivery.Receipt; serviceFailure?: boolean; early?: CodeReceipt[] }
@@ -182,6 +183,7 @@ async function boundedBody(body: ReadableStream<Uint8Array>, limit: number) {
 export default {
   async fetch(req: Request, env: Environment, ctx?: { waitUntil(work: Promise<unknown>): void }) {
     const url = new URL(req.url)
+    if (url.pathname === '/bridge/admin/activity') return activity.read(req, env)
     if (url.pathname.startsWith(phonePrefix)) {
       if (!env.PARTNER_PHONE_SECRET || req.method !== 'POST' || !req.body || !req.headers.has('x-tw-auth'))
         return response(404)
@@ -297,6 +299,8 @@ export default {
           new Request('https://chat.internal/inbox', { method: 'POST', body: JSON.stringify(item) }),
         )
         if (!accepted.ok) return response(503)
+        if (ctx && env.REPLY_MODE === 'assistant' && env.AUDIENCE === 'public')
+          ctx.waitUntil(activity.seen(env, item.from).catch(() => undefined))
       }
       for (const event of receipts(payload, env.PHONE_ID, env.WABA_ID)) {
         const stored = await roomFor(event.to).fetch(
@@ -306,6 +310,8 @@ export default {
           }),
         )
         if (!stored.ok) return response(503)
+        if (ctx && env.REPLY_MODE === 'assistant' && env.AUDIENCE === 'public')
+          ctx.waitUntil(activity.seen(env, event.to).catch(() => undefined))
       }
       return response(200)
     } finally {
@@ -320,7 +326,7 @@ const containsCode = (text: string) =>
   /(?:^|[^\d])\d(?:[\s-]*\d){5}(?!\d)/u.test(digits(text).replace(/\p{Cf}/gu, ''))
 
 type InboxItem = Incoming & { codeWarningLanguage?: string }
-interface Thread extends Tasks {
+export interface Thread extends Tasks {
   pending: InboxItem[]
   seen: { id: string; at: number }[]
   history: Turn[]
@@ -1275,6 +1281,17 @@ export class PilotChat {
   // Durable Object input gates serialize storage operations. No network I/O during enqueue.
   async fetch(req: Request) {
     const url = new URL(req.url)
+    if (url.hostname === 'chat.internal' && url.pathname === '/admin-activity') {
+      if (this.id === String(activity.indexId(this.env))) return activity.index(this.db, req)
+      if (req.method !== 'GET') return response(404)
+      if (this.id === String(net.directoryId(this.env))) {
+        const entries = await this.db.get<net.Candidate[]>('partners')
+        return Response.json({ count: (entries ?? []).filter(p => p.expires > Date.now()).length })
+      }
+      const thread = await this.db.get<Thread>(key)
+      const flags = await this.db.get<Flags>('partner-flags')
+      return activity.project(this.env, this.id, thread, flags)
+    }
     if (url.hostname === 'chat.internal' && req.method === 'POST') {
       if (url.pathname === '/receipt') return this.receipt(req)
       if (url.pathname === '/invite-status') return this.inviteStatus(req)
@@ -1688,6 +1705,7 @@ export class PilotChat {
     await this.save(saved)
   }
   async alarm() {
+    if (this.id === String(activity.indexId(this.env))) return activity.expire(this.db)
     if (admin.on(this.env) && this.id === String(admin.relayId(this.env)))
       return admin.deliver(this.env, this.db)
     await this.turn()

@@ -19,6 +19,11 @@ export function summarizeHealth(health?: Health) {
 }
 
 let nextCheck = 0
+let lastResult: ReturnType<typeof summarizeHealth> | 'unavailable' = 'unknown'
+export async function senderHealth(env: Environment) {
+  await reportSenderHealth(env)
+  return lastResult
+}
 export async function reportSenderHealth(env: Environment) {
   const now = Date.now()
   if (now < nextCheck) return
@@ -30,12 +35,15 @@ export async function reportSenderHealth(env: Environment) {
       headers: { Authorization: 'Bearer ' + env.WA_ACCESS_TOKEN },
     })
     if (!res.ok) {
+      lastResult = 'unavailable'
       console.info('wa_sender_health unavailable')
       return
     }
     const data = await res.json() as { health_status?: Health }
-    console.info('wa_sender_health ' + summarizeHealth(data?.health_status))
+    lastResult = summarizeHealth(data?.health_status)
+    console.info('wa_sender_health ' + lastResult)
   } catch {
+    lastResult = 'unknown'
     console.info('wa_sender_health unknown')
   }
 }
