@@ -40,6 +40,8 @@ export function RequestList() {
     const left = listPlace(account)
     return { shown, limit: left?.hash === location.hash ? left.limit : PAGE }
   })
+  // Once the filters change the longer list is over, even if the same filters come back.
+  if (longer.shown !== shown) setLonger({ shown, limit: PAGE })
   const limit = longer.shown === shown ? longer.limit : PAGE
 
   const { data, error, retry } = useData(
