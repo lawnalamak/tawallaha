@@ -14,6 +14,7 @@ import type {
 import type { Task } from '../intelligence/contracts/index.js'
 
 export type Profile = {
+  registeredAt?: number
   id: string
   /** اسم حارس الهوية (بريد أو رقم) ليُنسى عند الحذف. */
   identity: string

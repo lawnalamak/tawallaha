@@ -223,12 +223,12 @@ async function linkStatus(env: Env, request: Request, linkId: string) {
   if (status.state !== 'verified') return json(status)
   const identity = 'phone:' + (await sha256('phone:' + status.phone)).slice(0, 32)
   if (who)
-    return inAccount(env, request, 'attach', { identity, phoneMasked: '•••• ' + status.phone.slice(-4) })
+    return inAccount(env, request, 'attach', { identity, verifiedPhone: status.phone, phoneMasked: '•••• ' + status.phone.slice(-4) })
   const { account } = await ask<{ account: string }>(env.GATES, identity, 'account')
   const opened = await open(env, request, {
     account,
     identity,
-    phoneMasked: '•••• ' + status.phone.slice(-4),
+    verifiedPhone: status.phone, phoneMasked: '•••• ' + status.phone.slice(-4),
   })
   return json({ state: 'verified', account: opened.account }, 200, { 'set-cookie': opened.cookie })
 }
@@ -325,7 +325,7 @@ export default {
     const url = new URL(request.url)
     try {
       if (request.method === 'GET' && request.url === 'https://tawallaha.internal/admin-activity')
-        return await activity(env)
+        return await activity(env, request.headers.get("x-tw-contact") ?? undefined)
       if (url.origin === 'https://tawallaha.internal' && url.pathname === '/partner-code')
         return await partnerMail(env, request)
       if (url.pathname.startsWith(API + '/'))

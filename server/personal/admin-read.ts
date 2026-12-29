@@ -35,12 +35,20 @@ export async function overview(profile: Profile, state: State) {
         offersCount: offers.filter(o => !o.withdrawn).length, extras: { offers, approvals },
       }
     }))
-  return { user: { id: userId, language, requests: state.requests.length }, requests, queued: state.queue.length }
+  return { user: { id: userId, language, phone: profile.phoneMasked, city: profile.city || undefined, status: 'active', createdAt: profile.registeredAt, requests: state.requests.length }, requests, queued: state.queue.length }
 }
 
-export async function activity(env: Env) {
+export async function activity(env: Env, contact?: string) {
   const entries = await ask<{ id: string; at: number }[]>(env.GATES, gate, 'activity.recent')
   if (!Array.isArray(entries)) throw Error('activity unavailable')
+  if (contact !== undefined) {
+    if (!/^us_[a-zA-Z_-]{21}$/.test(contact)) return json(null, 404)
+    const ids = await Promise.all(entries.map(e => opaque('us_', e.id)))
+    const item = entries[ids.indexOf(contact)]
+    if (!item) return json(null, 404)
+    const result = await ask(env.ACCOUNTS, item.id, 'admin-contact')
+    return result ? json(result) : json(null, 404)
+  }
   const rows = []
   let missed = 0
   for (let i = 0; i < entries.length; i += 5) {

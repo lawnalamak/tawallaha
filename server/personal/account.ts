@@ -37,6 +37,13 @@ export class PersonalAccount {
     const body = bytes
       ? { secret: header('secret'), account: header('account') }
       : ((await request.json()) as any)
+    if (op === 'admin-contact') {
+      const profile = await this.db.get<Profile>('profile')
+      if (!profile || profile.reviewer) return json(null)
+      const record = await ask<{ value?: string }>(this.env.GATES, 'admin-contact/' + profile.id, 'record.get')
+      const verified = record.value && profile.phoneMasked?.endsWith(record.value.slice(-4))
+      return json({ name: profile.name || '', phone: verified ? record.value : profile.phoneMasked || '' })
+    }
     if (op === 'admin-summary') {
       const profile = await this.db.get<Profile>('profile')
       const state = profile && !profile.reviewer && await this.db.get<State>('state')
@@ -102,6 +109,7 @@ export class PersonalAccount {
             return json({ state: 'conflict' })
           }
           current.phoneMasked = body.phoneMasked
+          await this.notePhone(current, body.verifiedPhone)
           latest.revision++
           await this.db.put('profile', current)
           await this.db.put('state', latest)
@@ -147,6 +155,7 @@ export class PersonalAccount {
       case 'destroy':
         if (body.account !== profile.id) return fail(409, 'identity')
         await removeGroups(this.env, state)
+        await ask(this.env.GATES, 'admin-contact/' + profile.id, 'record.delete')
         if (profile.phoneIdentity)
           await ask(this.env.GATES, profile.phoneIdentity, 'forget', { account: profile.id })
         await ask(this.env.GATES, profile.identity, 'forget', { account: profile.id })
@@ -267,7 +276,17 @@ export class PersonalAccount {
     this.context.waitUntil?.(remember(this.env, profile.id).catch(() => { this.notedAt = 0 }))
   }
 
+  // Only the confirmed sign-in flow supplies this value. Never put it into a snapshot.
+  private async notePhone(profile: Profile, phone?: string) {
+    if (profile.reviewer || !phone || !/^\+?[1-9]\d{6,14}$/.test(phone)) return
+    if ((profile.phoneIdentity ?? profile.identity) !== 'phone:' + (await sha256('phone:' + phone)).slice(0,32)) return
+    await ask(this.env.GATES, 'admin-contact/' + profile.id, 'record.put', {
+      value: '+' + phone.replace(/^\+/, ''), ttl: 86400000,
+    }).catch(() => undefined)
+  }
+
   private async open(body: {
+    verifiedPhone?: string
     account: string
     identity: string
     reviewer?: boolean
@@ -282,6 +301,7 @@ export class PersonalAccount {
     if (!profile) {
       profile = {
         id: body.account,
+        registeredAt: Date.now(),
         identity: body.identity,
         ...(body.emailMasked ? { emailMasked: body.emailMasked } : {}),
         ...(body.phoneMasked ? { phoneMasked: body.phoneMasked } : {}),
@@ -299,6 +319,7 @@ export class PersonalAccount {
     ]
     state.revision++
     await this.db.put('state', state)
+    await this.notePhone(profile, body.verifiedPhone)
     this.noteActive(profile)
     return json({ secret, account: publicAccount(profile) })
   }

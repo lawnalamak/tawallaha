@@ -6,7 +6,7 @@ npx tsx --test e2e/personal/*.unit.ts
 # Exercise the actual portal contract with in-memory workers and intercepted mail/AI.
 # Extract only the pinned portal sources. Never switch the personal release checkout.
 (
-  partner_ref=06ef385b9f42da7c169fdefc7ae614882abd92c7
+  partner_ref=f8f31581ee4e7b626dca6a4d46dd0d68dca5fd81
   partner_dir=$(mktemp -d "$PWD/.partner-bridge.XXXXXXXX")
   trap 'rm -rf -- "$partner_dir"' EXIT
   if ! git cat-file -e "$partner_ref^{commit}" 2>/dev/null; then
