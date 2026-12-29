@@ -222,6 +222,14 @@ for (const said of stillPrivate)
     assert.deepEqual(m.searched, [], said)
   })
 
+// Seen only in the full run: cards the older rule knew.
+for (const card of [
+  'أهلاً بكم في معرض السنابل، نحن خارج أوقات الدوام وسنرد عليكم غداً.',
+  'حياك الله في مخبز الروابي، دوامنا من ٦ صباحاً إلى ١١ مساءً وسيتم الرد عليك.',
+  'مرحباً، سنرد عليك قريباً',
+])
+  test(`still a shop card: ${card.slice(0, 40)}`, () => assert.equal(businessNotice(card), true))
+
 // ---- A city or budget the customer replaced or cancelled stays out of the search ----
 // The model is made to propose every value it has seen; the server decides what leaves.
 const corrections: [name: string, turns: string[], proposed: string, sent: string[], out: string[]][] = [

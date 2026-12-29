@@ -22,6 +22,9 @@ const offer =
   /^(?:و)?(?:كيف |بماذا |وش )?(?:نقدر|يمكننا|ممكن) (?:نخدمك|نخدمكم|نساعدك|نساعدكم|خدمتك|مساعدتك|خدمتكم)(?: اليوم)?$|^how (?:can|may) (?:we|i) (?:help|assist|serve)(?: you)?(?: today)?$|^(?:اكتب|ارسل|اترك)(?: لنا)? (?:تفاصيل )?(?:طلبك|استفسارك|رسالتك)(?: او (?:طلبك|استفسارك))?(?: هنا)?$/u
 const welcomeCard =
   /^(?:(?:اهلا|مرحبا|اهلا وسهلا|حياك الله|حياكم الله|يا هلا) (?:بك |بكم )?(?:في|لدى) (?:متجر|محل|مؤسسة|شركة|مطعم|صيدلية|ورشة|مركز|عيادة|صالون|مغسلة|فندق|مكتب) |welcome to )/u
+// «أهلاً بكم في …» to any named place; its «بكم» is not a price question
+const welcomed =
+  /^(?:(?:اهلا|مرحبا|اهلا وسهلا|يا هلا) (?:بك|بكم)|(?:حياك|حياكم) الله) (?:في|لدى) (?=\p{L})/u
 // Wording a business uses about itself or to its customer, one entry per thing it says.
 const signs = [
   '(?:شكرا|نشكر\\p{L}*)(?: \\p{L}+)?(?: على)? ل?(?:تواصلك|تواصلكم|مراسلتنا|مراسلتك|اتصالك|اتصالكم)|thank(?:s| you) for (?:contacting|messaging|reaching out)',
@@ -52,15 +55,18 @@ export function businessNotice(text: string): boolean {
   const said = new Set<number | 'offer' | 'welcome'>()
   let card = false
   let opening = false
+  let greeted = false
   for (const part of parts(text)) {
     const line = fold(part).replace(/[؟?]/gu, '').trim()
     const words = line ? line.split(' ') : []
+    if (greeting.test(line) && !/^(?:مع|https?|www)(?: |$)/u.test(line)) greeted = true
     if (!words.length || greeting.test(line) || words.every((word) => timeWords.test(word))) continue
     if (offer.test(line)) {
       said.add('offer')
       continue
     }
-    if (/[؟?]/u.test(part) || request.test(line.replace(welcomeCard, ''))) return false
+    if (/[؟?]/u.test(part) || request.test(line.replace(welcomeCard, '').replace(welcomed, '')))
+      return false
     if (
       hours.test(line) &&
       line
@@ -72,19 +78,21 @@ export function businessNotice(text: string): boolean {
       continue
     }
     const heard = signs.flatMap((sign, i) => (sign.test(line) ? [i] : []))
-    const welcomes = welcomeCard.test(line)
+    const welcomes = welcomeCard.test(line) || welcomed.test(line)
     if (words.length > 14 || (!welcomes && !heard.length)) return false
     for (const i of heard) said.add(i)
     if (welcomes) {
       said.add('welcome')
-      if (words.length <= 7) card = true
+      if (words.length <= 7 && welcomeCard.test(line)) card = true
     }
   }
   // Opening hours alone are a card only with the times in them.
   const times = fold(text)
     .split(' ')
     .filter((word) => /^\p{N}+$/u.test(word)).length
-  return card || said.size >= 2 || (opening && times >= 2) || isStoreAutoReply(text)
+  // A greeting with «we are closed» or «we will reply» is the shop's acknowledgement
+  const acknowledged = greeted && (said.has(4) || said.has(5))
+  return card || acknowledged || said.size >= 2 || (opening && times >= 2) || isStoreAutoReply(text)
 }
 
 /** Text and captions alike: a shop's card can come as a picture or a file. */
