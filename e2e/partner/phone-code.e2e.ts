@@ -168,7 +168,8 @@ test('the code is resent on the same page after a minute', async ({ page, api })
   api.clock.ahead += 61_000
   await resend.click()
   await expect(resend).toBeDisabled()
-  expect(api.wa.sent).toHaveLength(2)
+  // The button is also disabled while the send is still on its way, so wait for it to arrive.
+  await expect.poll(() => api.wa.sent.length).toBe(2)
   await typeCode(page, code(api))
   await expect(home(page)).toBeVisible()
 })
