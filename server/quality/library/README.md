@@ -83,4 +83,3 @@ VARIANTS=1 npx tsx server/quality/library/run.ts      # التقرير في docs
 ```
 
 الصيغ الحالية ألّفها Claude ولم يراجعها متحدث أصلي. المنجز: الكهرباء فقط.
-
