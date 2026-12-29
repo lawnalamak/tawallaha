@@ -15,6 +15,14 @@ export function PriorityBadge({ value }: { value?: Priority }) {
 
 export function useRequestColumns(): Column<RequestRow>[] {
   const { L, when, duration, num } = useI18n()
+  const { session } = useApp()
+  if (session.basis === 'actual' && !session.unavailable?.system) return [
+    { key: 'id', title: L('رقم الطلب','Request'), render: r => <bdi>{r.id}</bdi> },
+    { key: 'channel', title: L('القناة','Channel'), render: r => r.id.startsWith('wr_') ? L('واتساب','WhatsApp') : L('التطبيق','App') },
+    { key: 'status', title: L('الحالة','Status'), render: r => <StatusBadge status={r.status} /> },
+    { key: 'offersCount', title: L('العروض','Offers'), render: r => num(r.offersCount), sortable: true },
+    { key: 'createdAt', title: L('وقت الطلب','Created'), render: r => when(r.createdAt), sortable: true },
+  ]
   return [
     { key: 'id', title: L('رقم الطلب', 'Request'), render: (r) => r.id },
     { key: 'status', title: L('الحالة', 'Status'), render: (r) => <StatusBadge status={r.status} /> },
@@ -39,16 +47,16 @@ export function Operations() {
       <div className="pipeline" role="navigation" aria-label={L('مراحل الطلب', 'Request stages')}>
         <a className={`stage ${!params.status ? 'on' : ''}`} href={href('/requests', rest)}>
           <b>{num(counts.data && Object.values(counts.data).reduce((a, b) => a + b, 0))}</b>
-          {L('جميع الطلبات', 'All')}
+          {L('الكل', 'All')}
         </a>
-        {statusOptions(lang).map(([key, label]) => (
+        {statusOptions(lang).filter(([key]) => !api.live || !counts.data || counts.data[key] || params.status === key).map(([key, label]) => (
           <a key={key} className={`stage ${params.status === key ? 'on' : ''} ${ATTENTION.includes(key as never) ? 'alert' : ''}`} href={href('/requests', { ...rest, status: key })}>
             <b>{num(counts.data && (counts.data[key] ?? 0))}</b>
             {label}
           </a>
         ))}
       </div>
-      <p className="muted small">{L('تتحدث القائمة تلقائيًا كل ١٠ ثوانٍ. الأعداد أعلاه لكل الفترات.', 'Refreshes every 10 seconds. Stage counts cover all time.')}</p>
+      <p className="muted small">{L('تتحدث القائمة تلقائيًا كل ١٠ ثوانٍ. الأعداد للنشاط الظاهر.', 'Refreshes every 10 seconds. Counts cover the visible activity.')}</p>
       <ListView
         resource="requests" path="/requests" columns={columns} defaultSort="createdAt" pollMs={10_000} rowLink={(r) => `#/requests/${r.id}`}
         filters={[

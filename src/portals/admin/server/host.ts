@@ -1,3 +1,4 @@
+import { operations } from './operations.js'
 import { Buffer } from 'node:buffer'
 import { audit } from './access.js'
 import { bindingSources, type ReadBinding } from './binding.js'
@@ -20,6 +21,8 @@ interface Fetcher {
   fetch(request: Request): Promise<Response>
 }
 interface Env {
+  PORTAL?: Fetcher
+  PERSONAL?: Fetcher
   ASSETS: Fetcher
   ADMIN_IDENTITY: { idFromName(key: string): unknown; get(id: unknown): Fetcher }
   ADMIN_SEAL_KEY?: string
@@ -68,7 +71,9 @@ export class AdminIdentity {
       basis: 'actual',
       clientIp: (req) => req.headers.get('cf-connecting-ip') || 'unknown',
       verifier: createNodeVerifier({ sealingKey: Buffer.from(env.ADMIN_SEAL_KEY, 'hex') }),
-      sources: bindingSources(env.ADMIN_SOURCE, env.ADMIN_SOURCE_SERVES),
+      ...(env.PORTAL && env.PERSONAL
+        ? operations(env.PORTAL, env.PERSONAL)
+        : { sources: bindingSources(env.ADMIN_SOURCE, env.ADMIN_SOURCE_SERVES) }),
     })
     state.blockConcurrencyWhile(async () => {
       await initialize(storage, env.ADMIN_OWNER_SETUP)

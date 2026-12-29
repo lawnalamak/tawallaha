@@ -60,7 +60,7 @@ export function SearchPage() {
     { resource: 'requests' as const, title: L('الطلبات', 'Requests'), path: '/requests', allowed: can('requests.view'), off: session.unavailable?.requests },
     { resource: 'users' as const, title: L('المستخدمون', 'Users'), path: '/users', allowed: can('users.view'), off: session.unavailable?.users },
     { resource: 'partners' as const, title: L('الشركاء', 'Partners'), path: '/partners', allowed: can('partners.view'), off: session.unavailable?.partners },
-    { resource: 'tickets' as const, title: L('التذاكر', 'Tickets'), path: '/support', allowed: can('support.view'), off: session.unavailable?.support },
+    { resource: 'tickets' as const, title: L('التذاكر', 'Tickets'), path: '/support', allowed: !api.live && can('support.view'), off: session.unavailable?.support },
   ].filter((g) => g.allowed)
   const skipped = groups.filter((g) => g.off)
   const state = useLoad(

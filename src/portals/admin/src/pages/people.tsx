@@ -20,7 +20,7 @@ export function Users() {
   return (
     <>
       <ListView
-        resource="users" path="/users" defaultSort="createdAt" rowLink={(u) => `#/users/${u.id}`}
+        resource="users" path="/users" defaultSort="lastActiveAt" rowLink={(u) => `#/users/${u.id}`}
         presets={[
           { label: L('طلبات الخصوصية والحذف', 'Privacy requests'), params: { status: 'deletion_requested' }, needs: ['status'] },
           { label: L('رصد إساءة الاستخدام', 'Abuse signals'), params: { abusive: 'yes' }, needs: ['abusive'] },
@@ -33,6 +33,7 @@ export function Users() {
         ]}
         columns={[
           { key: 'id', title: L('المستخدم', 'User'), render: (u) => u.id },
+          { key: 'channel', title: L('القناة','Channel'), render: (u) => u.id.startsWith('wa_') ? L('واتساب','WhatsApp') : L('التطبيق','App') },
           { key: 'status', title: L('الحالة', 'Status'), render: (u) => <UserStatusBadge status={u.status} /> },
           { key: 'city', title: L('المدينة', 'City'), render: (u) => u.city ?? '—', sortable: true },
           { key: 'language', title: L('اللغة', 'Language'), render: (u) => (u.language ? languageLabel(u.language) : '—') },
@@ -80,7 +81,7 @@ export function UserPage({ id }: { id: string }) {
   const columns = useRequestColumns()
   const state = useLoad(async () => {
     const user = (await api.list('users', { filters: { id } })).rows[0]
-    const tickets = can('support.view') && !session.unavailable?.support ? (await api.list('tickets', { filters: { subjectId: id } })).rows : undefined
+    const tickets = !api.live && can('support.view') && !session.unavailable?.support ? (await api.list('tickets', { filters: { subjectId: id } })).rows : undefined
     return { user, tickets }
   }, [api, id])
   return (

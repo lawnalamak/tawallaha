@@ -10,6 +10,10 @@
   "observability": {
     "enabled": false
   },
+  "services": [
+    { "binding": "PORTAL", "service": "tawallaha-partner" },
+    { "binding": "PERSONAL", "service": "tawallaha-personal" }
+  ],
   "assets": {
     "directory": "./dist/admin-site",
     "binding": "ASSETS",

@@ -29,6 +29,7 @@ export function httpApi(base = '/api/admin', fetcher: typeof fetch = (input, ini
     throw new ApiError(code ?? STATUS_CODES[response.status] ?? 'server')
   }
   return {
+    live: (section) => call('/live/' + section),
     session: () => call('/session'),
     login: (email, password) => call('/auth/login', { email, password }),
     verifyCode: (challengeId, code) => call('/auth/verify', { challengeId, code }),

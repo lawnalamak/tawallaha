@@ -3,7 +3,7 @@ export type ServerSupport = 'partial' | 'missing'
 
 export const REQUEST_STATUSES = [
   'new', 'understanding', 'searching', 'contacting', 'awaiting_partner', 'offers_received', 'negotiating',
-  'awaiting_approval', 'coordinated', 'in_progress', 'completed', 'stuck', 'cancelled', 'needs_human',
+  'awaiting_approval', 'coordinated', 'in_progress', 'completed', 'paused', 'stuck', 'cancelled', 'needs_human',
 ] as const
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 
@@ -25,6 +25,7 @@ export const STATUS_INFO: Record<RequestStatus, StatusInfo> = {
   coordinated: { ar: 'تم التنسيق', en: 'Coordinated', server: 'partial', note: 'appointment stage confirmed' },
   in_progress: { ar: 'قيد التنفيذ', en: 'In progress', server: 'partial', note: 'appointment stage working, reported' },
   completed: { ar: 'مكتمل', en: 'Completed', server: 'partial', note: 'appointment stage complete; engine task done' },
+  paused: { ar: 'متوقف مؤقتًا', en: 'Paused', server: 'partial', note: 'paused by app user' },
   stuck: { ar: 'متعثر', en: 'Stuck', server: 'partial', note: 'appointment stage disputed only; no timeout rule' },
   cancelled: { ar: 'ملغي', en: 'Cancelled', server: 'partial', note: 'engine task cancelled' },
   needs_human: { ar: 'يحتاج تدخل موظف', en: 'Needs staff', server: 'missing', note: '' },

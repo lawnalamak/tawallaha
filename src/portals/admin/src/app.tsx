@@ -1,3 +1,4 @@
+import { Live, LiveRequest } from './pages/live.js'
 import { createBackend } from './backend/active.js'
 import logo from './assets/friend.webp'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -6,7 +7,7 @@ import { AuthGate, type SignedIn } from './auth/gate.js'
 import type { Backend } from './backend/types.js'
 import { LangContext, useI18n, type Lang } from './lib/i18n.js'
 import { href, useRoute } from './lib/router.js'
-import { AppContext, prefs } from './lib/store.js'
+import { AppContext, prefs, useApp } from './lib/store.js'
 import { AiPage } from './pages/ai.js'
 import { Comms } from './pages/comms.js'
 import { Dashboard } from './pages/dashboard.js'
@@ -21,14 +22,14 @@ import { Closed, Off, useShortReason, SourceNotice } from './ui/base.js'
 
 /** `needs` names what the server says it has behind a screen; the overview and staff screens are always there. */
 const NAV: [string, string, string, Permission, Feature?][] = [
-  ['', 'القيادة', 'Overview', 'dashboard.view'],
+  ['', 'نظرة عامة', 'Overview', 'dashboard.view'],
   ['requests', 'العمليات المباشرة', 'Live operations', 'requests.view', 'requests'],
   ['urgent', 'يحتاج تدخلًا', 'Needs action', 'requests.view', 'urgent'],
   ['users', 'الأفراد', 'People', 'users.view', 'users'],
   ['partners', 'الشركاء', 'Partners', 'partners.view', 'partners'],
-  ['ai', 'الذكاء الاصطناعي', 'AI quality', 'ai.view', 'ai'],
+  ['ai', 'حالة المساعد', 'Assistant status', 'ai.view', 'ai'],
   ['comms', 'الاتصالات', 'Communications', 'comms.view', 'comms'],
-  ['finance', 'المالية', 'Finance', 'finance.view', 'finance'],
+  ['finance', 'أسعار العروض', 'Quoted prices', 'finance.view', 'finance'],
   ['support', 'الدعم والجودة', 'Support', 'support.view', 'support'],
   ['staff', 'الموظفون والصلاحيات', 'Staff and access', 'staff.view'],
   ['system', 'النظام', 'System', 'system.view', 'system'],
@@ -37,6 +38,13 @@ const NAV: [string, string, string, Permission, Feature?][] = [
 function Page({ parts }: { parts: string[] }) {
   const { L } = useI18n()
   const [section = '', id] = parts
+  const { session, api } = useApp()
+  if (session.basis === 'actual' && !session.unavailable?.system && api.live) {
+    if (!section) return <Live section="home" />
+    if (section === 'requests' && id) return <LiveRequest id={id} />
+    if (section === 'comms' || section === 'support' || section === 'system' || section === 'ai' || section === 'finance')
+      return <Live section={section} />
+  }
   switch (section) {
     case '': return <Dashboard />
     case 'requests': return id ? <RequestPage id={id} /> : <Operations />
@@ -95,7 +103,7 @@ function Shell({ api, session, revalidate, signOut, demo, tools }: ShellProps) {
         </div>
       )}
       {/* Where no records are read at all there is no index to ask about. */}
-      {session.role === 'owner' && !(session.unavailable?.requests && session.unavailable.users) && <SourceNotice />}
+      {session.role === 'owner' && !!session.unavailable?.system && !(session.unavailable?.requests && session.unavailable.users) && <SourceNotice />}
       <div className="layout">
         <aside className={menu ? 'open' : ''}>
           <div className="brand"><img className="logo" src={logo} alt="" width={48} height={48} /><span>{L('تولاها', 'Tawallaha')} <small>{L('الإدارة', 'Admin')}</small></span></div>

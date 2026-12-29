@@ -45,6 +45,15 @@ function route(method: string, path: string, query: URLSearchParams, body: Recor
   // Sources are read after the transaction, so a slow one never holds the store.
   if (get && path === '/snapshot') return { needs: 'dashboard.view', run: async (_tx, actor) => async () => json(ownersOnly(actor, await overview(options, actor.permissions, query, linkStates(actor.permissions, linkFor(options)), now))) }
   // Known to the contract but not connected to any data source: permission first, then `not_found`.
+  const live = options.live
+  if (get && live && path.startsWith('/live/')) {
+    const sections = { home: 'dashboard.view', system: 'system.view', comms: 'comms.view', ai: 'ai.view', support: 'support.view', finance: 'finance.view' } as const
+    const section = path.slice(6) as keyof typeof sections
+    if (Object.hasOwn(sections, section)) return {
+      needs: sections[section],
+      run: async (_tx, actor) => async () => json(await live(section, actor.permissions)),
+    }
+  }
   if (get && path === '/alerts') return { needs: 'dashboard.view' }
   if (get && path === '/system') return { needs: 'system.view' }
   // Which index is read is the owner's own setting: anyone else gets the same answer whatever it is, and unasked.

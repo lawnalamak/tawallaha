@@ -109,7 +109,16 @@ export interface PlaygroundResult { version: string; simulated: boolean; intent:
 export interface Enrollment { enrollmentId: string; email: string; secret: string; expiresInSeconds: number }
 export const MIN_PASSWORD = 12
 
+export type LiveSection = 'home' | 'system' | 'comms' | 'ai' | 'support' | 'finance'
+export interface LiveReport {
+  at: number
+  sources: { app?: boolean; channel?: boolean; portal?: boolean }
+  stats: Record<string, number | boolean | string | undefined>
+  feedback?: { kind: 'report' | 'rating'; at: number; stars?: number }[]
+  prices?: { currency: string; price: number; kind?: 'total' | 'visit'; at?: number }[]
+}
 export interface AdminApi {
+  live?(section: LiveSection): Promise<LiveReport>
   /** Rejects with `unauthenticated` when there is no live session. */
   session(): Promise<Session>
   /** First factor only: returns a challenge, never a session. */

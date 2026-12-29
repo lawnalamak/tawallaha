@@ -1,3 +1,4 @@
+import type { LiveReport, LiveSection, Permission as LivePermission } from '../../../../shared/contracts/admin/index.js'
 /**
  * What the admin server needs from the host. Bind these to real storage, a verification provider and a mail
  * sender; nothing here opens a database, a network connection or a secret store by itself.
@@ -112,6 +113,7 @@ export interface Sources {
 export type OverviewSources = Sources
 
 export interface AdminServerOptions {
+  live?: (section: LiveSection, permissions: readonly LivePermission[]) => Promise<LiveReport>
   /** Without a source, its figures answer `not_connected`. */
   sources?: OverviewSources
   /** Where business days start. Default: Riyadh (+180). */

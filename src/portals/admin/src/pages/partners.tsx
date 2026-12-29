@@ -23,14 +23,14 @@ export function Partners() {
   const gaps = session.unavailable?.coverage
   return (
     <>
-      <div className="row wrap">
+      {(!gaps || session.basis !== 'actual') && <div className="row wrap">
         {gaps ? <Off reason={why(gaps)}>{L('فجوات التغطية', 'Coverage gaps')}</Off> : <a className="chip" href="#/coverage">{L('فجوات التغطية', 'Coverage gaps')}</a>}
-      </div>
+      </div>}
       <ListView
-        resource="partners" path="/partners" defaultSort="createdAt" rowLink={(p) => `#/partners/${p.id}`}
+        resource="partners" path="/partners" defaultSort="name" rowLink={(p) => `#/partners/${p.id}`}
         presets={[
           { label: L('طلبات التسجيل', 'Registrations'), params: { status: 'pending' }, needs: ['status'] },
-          { label: L('المتاحون', 'Available'), params: { status: 'verified', available: 'true' }, needs: ['status', 'available'] },
+          { label: L('المتاحون', 'Available'), params: { available: 'true' }, needs: ['available'] },
           { label: L('المتوقفون', 'Suspended'), params: { status: 'suspended' }, needs: ['status'] },
           { label: L('غير المستجيبين', 'Unresponsive'), params: { responsive: 'no' }, needs: ['responsive'] },
           { label: L('الضيوف', 'Guests'), params: { guest: 'true' }, needs: ['guest'] },
@@ -46,6 +46,7 @@ export function Partners() {
           { key: 'status', title: L('الحالة', 'Status'), render: (p) => <PartnerBadge status={p.status} /> },
           { key: 'city', title: L('المدينة', 'City'), render: (p) => p.city ?? '—' },
           { key: 'services', title: L('الخدمات', 'Services'), render: (p) => p.services?.join('، ') ?? '—' },
+          { key: 'available', title: L('استقبال الطلبات','Receiving'), render: p => p.available === undefined ? '—' : p.available ? L('مفعّل','Enabled') : L('متوقف','Off') },
           { key: 'responseRate', title: L('الاستجابة', 'Response'), render: (p) => pct(share(p.responseRate)), sortable: true },
           { key: 'completionRate', title: L('الإنجاز', 'Completion'), render: (p) => pct(share(p.completionRate)), sortable: true },
           { key: 'rating', title: L('التقييم', 'Rating'), render: (p) => num(p.rating), sortable: true },

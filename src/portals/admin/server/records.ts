@@ -283,7 +283,7 @@ export async function listRecords(
   answerable(resource, shown, query, permissions)
   const fields = [...new Set(shown.flatMap((row) => Object.keys(row)))]
   const timeField = query.from === undefined && query.to === undefined ? query.timeField : (query.timeField ?? 'createdAt')
-  const counts = resource === 'requests' && !partial ? statusCounts(shown) : undefined
+  const counts = resource === 'requests' && (!partial || options.live) ? statusCounts(shown) : undefined
   return {
     ...runQuery<object>(shown, { ...query, timeField }, ROWS[resource].search), asOf, since, fields,
     ...(counts && { counts }), ...(partial && { partial }),
@@ -352,6 +352,13 @@ export async function indexInUse(options: AdminServerOptions): Promise<IndexInUs
 export function unavailable(options: AdminServerOptions): Partial<Record<Feature, Unavailable>> {
   const out: Partial<Record<Feature, Unavailable>> = {
     ai: 'not_built', comms: 'not_built', finance: 'not_built', support: 'not_built', system: 'not_built', coverage: 'not_built', recordActions: 'not_built', reveal: 'not_built',
+  }
+  if (options.live) {
+    delete out.system
+    delete out.comms
+    delete out.ai
+    delete out.support
+    delete out.finance
   }
   for (const resource of RECORD_LISTS) if (!options.sources?.[resource]) out[resource] = 'not_connected'
   if (out.requests) out.urgent = out.requests

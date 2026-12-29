@@ -58,6 +58,13 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
   // A server names the fields its records have; nothing else is offered for filtering or sorting.
   const fields = state.data?.fields
   const has = (key: string) => !fields || fields.includes(key)
+  const connected = !!api.live && session.basis === 'actual' && !session.unavailable?.system && ['requests','users','partners'].includes(resource)
+  if (connected) {
+    filters = filters.filter(f => has(f.key))
+    presets = presets.filter(p => p.needs.every(has))
+    columns = columns.filter(c => ['id','name','channel','status','offersCount','createdAt','city','services','available','lastActiveAt','requests','language'].includes(c.key)
+      && (!fields?.length || has(c.key) || c.key === 'name' || c.key === 'channel'))
+  }
   const since = state.data?.since
 
   const save = () => {
@@ -108,7 +115,8 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
         </p>
       )}
       {state.data?.stopped && <ImportStopped stopped={state.data.stopped} />}
-      {state.data?.partial && <Partial />}
+      {state.data?.partial && (connected && resource !== 'partners' ?
+        <p className="muted small">{L('نشاط آخر ٢٤ ساعة منذ الربط · حتى ٣٢ محادثة و٤٠ حسابًا في التطبيق و٢٥ طلبًا لكل حساب.','Activity since connection over 24h · up to 32 chats and 40 app accounts, 25 requests per account.')}</p> : <Partial />)}
       {!!since && !state.data?.partial && (query.from === undefined || query.from < since) && (
         <p className="muted small" data-testid="covered-since">
           {L('سجل المصدر يبدأ من', 'The source\'s records begin')} {when(since)}؛ {L('ما قبله غير متاح هنا.', 'nothing earlier is here.')}
@@ -154,7 +162,7 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
               <div className="empty">
                 {page.cursors?.next
                   ? L('لا مطابق فيما فُحص حتى الآن؛ تابع بالتالي.', 'Nothing matches in what was searched so far; go on with Next.')
-                  : page.partial ? <NothingRead /> : L('لا توجد سجلات مطابقة', 'No matching records')}
+                  : connected ? L('لا توجد سجلات مطابقة ضمن النشاط المقروء','No matches in the visible activity') : page.partial ? <NothingRead /> : L('لا توجد سجلات مطابقة', 'No matching records')}
               </div>
             )}
             <div className="row between pager">
