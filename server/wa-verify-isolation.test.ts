@@ -383,3 +383,13 @@ test('an invited summary never passes a code, another sender’s card, or a sear
   assert.deepEqual(m.searched, [])
   assert.doesNotMatch(JSON.stringify(await w.read(from)), /السنابل/)
 })
+
+test('a rental without a credit card can be searched but its private values cannot', async (t) => {
+  const w = await world(t, env)
+  const text = 'فيه مكتب يأجر بدون بطاقة ائتمانية بنجران'
+  const m = mock(w, () => search(text))
+  await send(w, fresh(), text + '؟')
+  assert.deepEqual(m.searched, [text])
+  await send(w, fresh(), text + ' رقمي 0501234567')
+  assert.deepEqual(m.searched, [text])
+})

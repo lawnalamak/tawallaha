@@ -32,7 +32,7 @@ const asksAgain = /^و?(?:ابي|ابغي|ابغا|احتاج|دور|ابحث|ا
 const changes =
   /(?:^| )و?(?:خلها|خله|خليها|غير|غيرها|غيره|عدل|عدلها|بدل|بدال|حولها|change|instead)(?: |$)/
 const goingBack = /(?:^| )(?:نرجع|ارجع|رجعنا|back to)(?: |$)/
-const correction = /^(?:لا )?(?:خلها|خله|خليها|صارت)(?: |$)/
+const correction = /^(?:لا )?(?:خلها|خله|خليها|صارت|اقدر اوصل|نقدر نوصل)(?: |$)/
 
 // «لا أنا بالرياض»: «no,» answers what came before, it does not refuse what follows
 const answersNo = /^(?:انا|احنا|نحن|الحين|في|ابي|ابيه|ابيها|ابغي|ابغا|ابغاها|خلها|خله|خليها)$/
@@ -40,7 +40,7 @@ const answersNo = /^(?:انا|احنا|نحن|الحين|في|ابي|ابيه|ا
 // «خلها أونلاين» leaves no place to search in; «العنوان الصحيح حائل» moves the far end
 const online =
   /(?:^| )(?:خلها|خله|خليها|صارت|ابيها|ابيه|make it) (?:اونلاين|اون لاين|عن بعد|online|remote)(?: |$)/
-const corrected = /(?:^| )(?:العنوان|الوجهه) (?:الصحيح|الصحيحه|صار|هو)(?: |$)/
+const corrected = /^لا [،,] |(?:^| )(?:العنوان|الوجهه) (?:الصحيح|الصحيحه|صار|هو)(?: |$)/
 
 /** Amounts said as money: marked by a budget word before or a currency after. */
 function budgets(tokens: string[], found: ReturnType<typeof amounts>) {
@@ -49,6 +49,7 @@ function budgets(tokens: string[], found: ReturnType<typeof amounts>) {
     if (unit.test(before.at(-1) ?? '') || unit.test(tokens[a.end + 1] ?? '')) return false
     return (
       currency.test(tokens[a.end + 1] ?? '') ||
+      (a.value >= 1000 && a.end > a.start && tokens[a.start - 1] === 'ب') ||
       (before.some((t) => budgetWord.test(t)) && !before.some((t) => /^\d/.test(t)))
     )
   })
@@ -59,6 +60,8 @@ export function staleValues(turns: readonly string[]) {
   let money: number[] = []
   const refused = new Set<number>()
   const replaced = new Set<number>()
+  const declined = new Set<string>()
+  const previous = new Set<string>()
   const dropped = new Set<number>()
   const setAside = new Set<number>()
   const heard: { tokens: string[]; money: number[] }[] = []
@@ -74,6 +77,25 @@ export function staleValues(turns: readonly string[]) {
     const written = [...tokens]
     if (tokens[0] === 'لا' && answersNo.test(tokens[1] ?? '')) tokens[0] = '،'
     const folded = tokens.join(' ')
+    // A correction ending in «مو X» removes the exact former term, even for
+    // products or brands we have never seen. Questions and negated phrases stay intact.
+    const words = written.filter((word) => /^\p{L}+$/u.test(word))
+    if (!/[?؟]/.test(turn) && !either.test(folded)) {
+      const candidate = words.at(-1)
+      const rejected =
+        /^(?:مو|مب|مش|موب|not)$/.test(words.at(-2) ?? '') &&
+        !/^(?:بس|فقط|كل|لازم|شرط|only|just|necessarily)$/.test(candidate ?? '')
+      if (candidate && rejected && previous.has(candidate) && candidate.length > 2)
+        declined.add(candidate)
+      else if (
+        changes.test(folded) ||
+        asksAgain.test(folded) ||
+        goingBack.test(folded) ||
+        /^(?:رجعها|رجعه|رجع) /.test(folded)
+      )
+        for (const word of words) declined.delete(word)
+    }
+    for (const word of words) previous.add(word)
     const mentions = cities(tokens).flatMap((m) => ('city' in m ? [m] : []))
     const roles = cityRoles(tokens, mentions)
     const here: Place[] = []
@@ -162,17 +184,26 @@ export function staleValues(turns: readonly string[]) {
   const details = staleDetails(heard, returning)
   // A figure the customer still counts by is not the old budget
   for (const d of details.live) if (d.kind === 'count') staleNumbers.delete(Number(d.value))
-  return { cities: staleCities, numbers: staleNumbers, details }
+  return { cities: staleCities, numbers: staleNumbers, details, declined }
 }
 
 /** The query without the words that name a stale city or amount. */
 export function withoutStale(query: string, turns: readonly string[], stale = staleValues(turns)) {
-  if (!stale.cities.size && !stale.numbers.size && !stale.details.stale.length) return query
+  if (
+    !stale.declined.size &&
+    !stale.cities.size &&
+    !stale.numbers.size &&
+    !stale.details.stale.length
+  )
+    return query
   const words = query.split(/\s+/).filter(Boolean)
   const said = detailWords(words, stale.details)
   const kept: string[] = []
   for (let i = 0; i < words.length; i++) {
-    if (said.has(i)) continue
+    if (said.has(i) || (stale.declined.size && stale.declined.has(tokenize(words[i]!).join(' ')))) {
+      if (/^(?:مو|مب|مش|موب|not)$/iu.test(kept.at(-1) ?? '')) kept.pop()
+      continue
+    }
     // «خميس مشيط» is one city in two words
     const size = [2, 1].find((n) => {
       const tokens = tokenize(words.slice(i, i + n).join(' '))

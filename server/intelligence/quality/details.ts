@@ -50,6 +50,37 @@ const CITIES = [
   'المنامة|manama',
   'مسقط|muscat',
   'القاهرة|cairo',
+  'القنفذة|qunfudhah',
+  'القويعية|quwayiyah',
+  'المجمعة|majmaah',
+  'رماح|rumah',
+  'الليث|al lith',
+  'المخواة|makhwah',
+  'الأفلاج|aflaj',
+  'الخرمة|khurmah',
+  'حفر الباطن|hafr al batin',
+  'الخفجي|khafji',
+  'رأس تنورة|ras tanura',
+  'بقيق|abqaiq',
+  'الدوادمي|dawadmi',
+  'الرس|rass',
+  'الزلفي|zulfi',
+  'وادي الدواسر',
+  'رابغ|rabigh',
+  'صبيا|sabya',
+  'سيهات|saihat',
+  'طبرجل|tabarjal',
+  'إسطنبول|istanbul',
+  'تبليسي|tbilisi',
+  'أنقرة|ankara',
+  'طرابزون|trabzon',
+  'لندن|london',
+  'باريس|paris',
+  'روما|rome',
+  'بيروت|beirut',
+  'الشارقة|sharjah',
+  'صلالة|salalah',
+  'الدار البيضاء|casablanca',
 ].flatMap((names, city) => names.split('|').map((name) => ({ city, words: tokenize(name) })))
 CITIES.sort((a, b) => b.words.length - a.words.length)
 
@@ -79,8 +110,11 @@ type Mention = { start: number; end: number } & ({ city: number } | Moment)
 export function cities(tokens: string[]): Mention[] {
   const found: Mention[] = []
   for (let i = 0; i < tokens.length; i++) {
-    const hit = CITIES.find((c) =>
-      c.words.every((word, k) => spellings(tokens[i + k] ?? '').includes(word)),
+    const front = spellings(tokens[i]!)
+    const hit = CITIES.find(
+      (c) =>
+        front.includes(c.words[0]!) &&
+        c.words.slice(1).every((word, k) => spellings(tokens[i + k + 1] ?? '').includes(word)),
     )
     if (!hit) continue
     found.push({ city: hit.city, start: i, end: i + hit.words.length - 1 })

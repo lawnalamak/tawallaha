@@ -31,17 +31,26 @@ export function currentSearch(query: string, turns: readonly string[]) {
 
   const heard = new Set<number>()
   const current = new Set<number>()
+  const factors = new Map<number, number>()
+  const separate = new Set<number>()
   for (const turn of turns) {
     const said = tokenize(turn)
     const text = said.join(' ')
     if (another.test(text) && !reuse.test(text)) current.clear()
     if (returning.test(text)) for (const value of heard) current.add(value)
-    for (const { value } of amounts(said)) {
+    for (const { value, start, end } of amounts(said)) {
+      if (start === end) separate.add(value)
+      else if (/^\d+$/.test(said[start]!) && known(said[end]!)?.kind === 'scale')
+        factors.set(value, Number(said[start]))
       heard.add(value)
       current.add(value)
     }
   }
   const stale = staleValues(turns)
+  // A fragment of an obsolete amount is not a new budget, unless also said on its own.
+  for (const [value, factor] of factors) {
+    if (stale.numbers.has(value) && !separate.has(factor)) stale.numbers.add(factor)
+  }
   // Give the existing word filter only the text between whole amounts. A previous budget of
   // «ألف» must not remove the multiplier from its replacement «١٨ ألف».
   const kept: string[] = []
@@ -55,7 +64,10 @@ export function currentSearch(query: string, turns: readonly string[]) {
     const first = owner[start]!
     const after = owner[end]! + 1
     // A span inside a model code or a hyphenated range cannot safely be split.
-    if (owner[start - 1] === first || owner[end + 1] === after - 1) return ''
+    const prefix = owner[start - 1] === first
+    if (prefix && (owner[start - 2] === first || !/^(?:ب|و|وب|ل)$/.test(tokens[start - 1]!)))
+      return ''
+    if (owner[end + 1] === after - 1) return ''
     ordinary(first)
     if (current.has(value) && !stale.numbers.has(value)) kept.push(...words.slice(first, after))
     from = after

@@ -1,13 +1,13 @@
 /**
  * The day, hour, count, colour and size a customer has since changed or refused, and the words of a
  * search that say them. Same promise as stale-search.ts, which calls this: words are only taken
- * out, and what is not recognised stays. Products, materials and places are not read here.
+ * out, and what is not recognised stays. Recognised choices are compared within their own group.
  */
 import { moments } from './moments.js'
 import { amounts, known } from './values.js'
 import { tokenize } from './words.js'
 
-type Kind = 'day' | 'hour' | 'colour' | 'size' | 'count'
+type Kind = 'day' | 'hour' | 'colour' | 'size' | 'count' | 'choice'
 /** `unit` names what a count counts; empty for a number on its own. */
 export type Detail = { kind: Kind; value: string; unit: string; start: number; end: number }
 
@@ -49,6 +49,29 @@ const sizes = forms([
   ['xl', 'xl'],
   ['xxl', 'xxl'],
 ])
+// Compare alternatives only within a single group and only on a correction.
+// A service can involve several materials, brands or languages at once.
+const alternatives = [
+  'خشب خشبي خشبية wood | ألمنيوم ألومنيوم aluminum | أكريليك | قماش قماشي fabric | جلد جلدي leather | بلاستيك بلاستيكية plastic | ورق ورقية ورقي paper | زجاج زجاجي | رخام | حديد | ستانلس',
+  'سبليت سبلت split | شباك window | مركزي مركزية | صحراوي | كاسيت',
+  'أصلي أصلية original | تجاري تجارية aftermarket',
+  'مستعمل مستعملة used | جديد جديدة new',
+  'أشتري شراء تمليك | إيجار للإيجار استئجار استأجر',
+  'شقة | استوديو | فيلا فلة | مكتب | محل | مستودع | أرض',
+  'تيس ماعز | خروف ذبيحة | حاشي | عجل',
+  'فراولة | شوكولاتة شوكولاته شوكلا شوكولاتا | فانيلا فانيليا | ليمون | مانجو مانجا | توت | كراميل',
+  'بلايستيشن سوني | نينتندو | إكسبوكس xbox',
+  'تريلا تريلة | دينا | سطحة | لوري | وانيت',
+  'تركيا turkey | الهند india | الصين china | إيطاليا italy | ألمانيا germany | مصر egypt | الإمارات uae | السعودية ksa',
+  'فرنسي فرنسية french | ألماني ألمانية german | عربي عربية arabic | إنجليزي إنجليزية english | صيني صينية chinese | إسباني إسبانية spanish',
+]
+const choice = new Map<string, string>()
+for (const [group, names] of alternatives.entries()) {
+  for (const [value, forms] of names.split('|').entries()) {
+    for (const name of tokenize(forms)) choice.set(name, group + ':' + value)
+  }
+}
+
 // Days, nights, weeks and months all say how long, so one replaces another
 const units = forms([
   ['room', 'غرف غرفه حجرات room rooms'],
@@ -173,6 +196,10 @@ function read(written: string[], money: readonly number[]) {
     // «وسط البلد» is downtown, not a size
     const downtown = size === 'medium' && /^(?:البلد|المدينه|السوق)$/.test(tokens[i + 1] ?? '')
     if (size && !downtown) return add('size', size, i)
+    const alternative = look(choice, token)
+    // Leave nouns available to the count reader («٣ مكاتب», «٢ شقة»).
+    if (alternative && !known(before) && !/^\d/.test(before))
+      return add('choice', alternative, i, i, alternative.split(':')[0]!)
     const dual = look(duals, token)
     if (dual) return add('count', '2', i, i, dual)
     if (alone.has(token.replace(/^و?ل?/, '')) && !known(before) && !/^\d|^كل$/.test(before))
@@ -229,7 +256,7 @@ const filler =
 
 // «وبيج» adds a second one; the «و» of «وسط», «وردي» and «واحد» is their own
 const joined = (t: string) =>
-  /^و/.test(t) && !colours.has(t) && !sizes.has(t) && !/^و(?:احد|حده)$/.test(t)
+  /^و/.test(t) && !colours.has(t) && !sizes.has(t) && !choice.has(t) && !/^و(?:احد|حده)$/.test(t)
 
 const same = (a: Detail, b: Detail) =>
   a.kind === b.kind && a.value === b.value && (!a.unit || !b.unit || a.unit === b.unit)
@@ -263,7 +290,12 @@ export function staleDetails(
       return (
         except ||
         negator.test(tokens[i] ?? '') ||
-        refusedAfter.test(tokens.slice(d.end + 1).join(' '))
+        refusedAfter.test(tokens.slice(d.end + 1).join(' ')) ||
+        (d.kind === 'choice' &&
+          /^(?:غالي|غاليه|ما يناسبني)$/.test(tokens[d.end + 1] ?? '') &&
+          found.some((x) => x.kind === 'choice' && x.unit === d.unit && x.value !== d.value) &&
+          !question.test(folded) &&
+          !additive.test(folded))
       )
     })
     const replacedHere = found.filter(
@@ -284,11 +316,26 @@ export function staleDetails(
     const dropped = new Set<Detail>()
     for (const d of said) {
       const moment = d.kind === 'day' || d.kind === 'hour'
-      if (!(changing || bare || (moment && wanted.test(folded)))) continue
+      if (d.kind === 'choice') {
+        // «خلها خشب» is a correction; «هل فيه خشب؟» and «خشب أو زجاج» keep both.
+        if (!(
+          changing ||
+          wanted.test(folded) ||
+          /(?:^| )(?:عادي|احلي|الافضل|بدلا)(?: |$)/.test(folded)
+        ))
+          continue
+        if (said.some((x) => x !== d && x.kind === 'choice' && x.unit === d.unit)) continue
+      } else if (!(changing || bare || (moment && wanted.test(folded)))) continue
       if (additive.test(folded) || another.test(folded) || question.test(folded)) continue
       if (joined(tokens[d.start]!)) continue
       for (const old of before) {
         if (old.kind !== d.kind || old.value === d.value) continue
+        if (
+          d.kind === 'choice' &&
+          (old.unit !== d.unit ||
+            before.filter((x) => x.kind === 'choice' && x.unit === d.unit).length > 1)
+        )
+          continue
         // Counts of different things both stand; a bare number replaces the only count there is
         if (d.kind === 'count' && old.unit !== d.unit) {
           if ((d.unit && old.unit) || counts.length !== 1) continue
