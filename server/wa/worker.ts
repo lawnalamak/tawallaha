@@ -1,4 +1,4 @@
-import { businessNotice } from './business-notice.js'
+import { noticeItem } from './business-notice.js'
 import * as codes from './code-log.js'
 import * as activity from './admin-activity.js'
 import { phonePrefix } from '../../shared/phone-transport.js'
@@ -290,7 +290,7 @@ export default {
       for (const item of incoming(payload, env.PHONE_ID, env.WABA_ID)) {
         if (!allowed(env, item) || !fresh(item)) continue
         // An automatic store response cannot initiate a chat or count as customer activity.
-        if (item.type === 'text' && businessNotice(item.text)) continue
+        if (noticeItem(item)) continue
         // Link messages never enter the assistant, including during outages and in the draft pilot.
         if (isPersonalLink(item)) {
           if (env.REPLY_MODE !== 'draft-trial') {
@@ -1770,7 +1770,7 @@ export class PilotChat {
     const item = thread.pending[0]
     if (!item) return this.notify(thread)
     // Drain notices already queued before this release, without touching a pending question.
-    if (item.type === 'text' && businessNotice(item.text)) {
+    if (noticeItem(item)) {
       thread.pending.shift()
       return this.save(thread)
     }

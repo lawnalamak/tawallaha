@@ -2,30 +2,99 @@ import { isStoreAutoReply } from '../intelligence/quality/auto-reply.js'
 
 // A merchant's automatic acknowledgement is not a new request. Inspect the
 // message, never the sender's profile. A business number can also be a customer.
-const fold = (s: string) => s.normalize('NFKC').toLowerCase()
-  .replace(/[\p{M}\p{Cf}ـ]/gu, '').replace(/[إأآ]/gu, 'ا')
-  .replace(/[^\p{L}\p{N}؟?]+/gu, ' ').trim()
+const fold = (s: string) =>
+  s
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{M}\p{Cf}ـ]/gu, '')
+    .replace(/[إأآ]/gu, 'ا')
+    .replace(/[^\p{L}\p{N}؟?]+/gu, ' ')
+    .trim()
 
-const hours = /^(?:(?:مرحبا|اهلا|السلام عليكم|hello|hi) )?(?:ساعات العمل|اوقات العمل|مواعيد العمل|اوقات الدوام|ساعات الدوام|(?:business|working|opening|office) hours) /u
-const timeWords = /^(?:\p{N}+|السبت|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعة|يوميا|كل|يوم|من|حتى|الى|الساعة|صباحا|مساء|ظهرا|ص|م|daily|from|to|until|am|pm|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/u
-const acknowledgement = /^(?:(?:مرحبا|اهلا|حياك الله|السلام عليكم|يا هلا) (?:بك |بكم )?(?:في |لدى )?|(?:شكرا|نشكر) (?:لك |لكم )?لتواصلك|وصلتنا رسالتك|تم استلام رسالتك|thank(?:s| you) for (?:contacting|messaging)|welcome to |we (?:have )?received your message)/u
-const welcomeCard = /^(?:اهلا (?:بك|بكم)|مرحبا (?:بك|بكم)) في (?:متجر|محل|مؤسسة|شركة|مطعم|صيدلية|ورشة) [\p{L}\p{N} ]+$/u
-const away = /(?:خارج (?:ساعات|اوقات|مواعيد) (?:العمل|الدوام)|سنرد عليك|سيتم الرد|نعتذر عن تاخر الرد|سنتواصل معك|outside (?:our )?(?:business|working|opening|office) hours|we (?:will|ll) (?:reply|get back to you))/u
-const request = /[؟?]|(?:^| )(?:ابحث|احجز|عندي|تقدر|كم|فيه|هذا|هذه|اشرح|لخص|هل|وشرايك|ابي|ابغى|ابغا|احتاج|اريد|ممكن|دور|دوري|كلم|رتب|ترجم|اكتب لي|ساعدني|وش|كيف|متى|بكم|ليش|عايز|عاوز|داير|بدي|محتاج|عاوزة|بديش|محتاجه|بغيت|ممكن|عندي طلب|وين|شو|ايش|لخصلي|صيغ|حجزت|طلبي|الغ|الغي|وقف|اوقف|احذف|i need|i want|can you|could you|please|translate|find|write|when|how|what|summarize|summarise|cancel|stop)(?: |$)/u
+const hours =
+  /^(?:(?:مرحبا|اهلا|السلام عليكم|hello|hi) )?(?:ساعات العمل|اوقات العمل|مواعيد العمل|اوقات الدوام|ساعات الدوام|(?:business|working|opening|office) hours)(?: |$)/u
+const timeWords =
+  /^(?:\p{N}+|السبت|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعة|يوميا|كل|يوم|من|حتى|الى|الساعة|صباحا|مساء|ظهرا|ص|م|daily|from|to|until|am|pm|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/u
+const greeting =
+  /^(?:(?:مرحبا|اهلا|اهلا وسهلا|السلام عليكم|حياك الله|حياكم الله|يا هلا|hello|hi)(?: (?:ورحمة الله(?: وبركاته)?|بك|بكم))?|مع (?:تحيات|خالص التحية)(?: \p{L}+){0,3}|(?:https?|www)(?: [\p{L}\p{N}]+)*)$/u
+// A shop asking how it may serve is still the shop speaking.
+const offer =
+  /^(?:و)?(?:كيف |بماذا |وش )?(?:نقدر|يمكننا|ممكن) (?:نخدمك|نخدمكم|نساعدك|نساعدكم|خدمتك|مساعدتك|خدمتكم)(?: اليوم)?$|^how (?:can|may) (?:we|i) (?:help|assist|serve)(?: you)?(?: today)?$|^(?:اكتب|ارسل|اترك)(?: لنا)? (?:تفاصيل )?(?:طلبك|استفسارك|رسالتك)(?: او (?:طلبك|استفسارك))?(?: هنا)?$/u
+const welcomeCard =
+  /^(?:(?:اهلا|مرحبا|اهلا وسهلا|حياك الله|حياكم الله|يا هلا) (?:بك |بكم )?(?:في|لدى) (?:متجر|محل|مؤسسة|شركة|مطعم|صيدلية|ورشة|مركز|عيادة|صالون|مغسلة|فندق|مكتب) |welcome to )/u
+// Wording a business uses about itself or to its customer, one entry per thing it says.
+const signs = [
+  '(?:شكرا|نشكر\\p{L}*)(?: \\p{L}+)?(?: على)? ل?(?:تواصلك|تواصلكم|مراسلتنا|مراسلتك|اتصالك|اتصالكم)|thank(?:s| you) for (?:contacting|messaging|reaching out)',
+  '(?:وصلتنا|تم استلام) (?:رسالتك|رسالتكم|طلبك|طلبكم)|(?:we )?(?:have )?received your (?:message|order|request)',
+  'تم تاكيد (?:حجزك|حجزكم|طلبك|طلبكم|موعدك|موعدكم)',
+  'عزيز(?:نا|ي|تي) العميل|عميلنا العزيز',
+  'خارج (?:(?:ساعات|اوقات|مواعيد) )?(?:العمل|الدوام)|we(?: are| re)? (?:currently )?(?:away|closed|unavailable)|outside (?:our )?(?:business|working|opening|office) hours',
+  'سنرد|سيتم الرد|سيتم التواصل|سنتواصل|نرد عليكم|سيتواصل مع(?:ك|كم)|نعتذر عن تاخر|(?:will|ll) (?:reply|respond|get back)',
+  '(?:باقاتنا|اسعارنا|عروضنا|خدماتنا) (?:تبدا|تشمل|متوفرة|متاحة)',
+  '(?:يسعدنا|نسعد) ب?(?:خدمتك|خدمتكم|تواصلك|تواصلكم)|نتمنى (?:لك|لكم) ',
+  'تواصلوا (?:على|مع|عبر)|تواصل معنا|اتصل بنا|راسلونا',
+  '^رقم (?:مراجعتك|طلبك|التذكرة|المراجعة) ',
+  '^(?:ساعات العمل|اوقات العمل|اوقات الدوام|ساعات الدوام|(?:business|working|opening|office) hours) ',
+].map((sign) => new RegExp(sign, 'u'))
+const request =
+  /(?:^| )(?:ابحث|احجز|عندي|تقدر|كم|فيه|هذا|هذه|اشرح|لخص|هل|وشرايك|ابي|ابغى|ابغا|احتاج|اريد|ممكن|دور|دوري|كلم|رتب|ترجم|اكتب لي|ساعدني|وش|كيف|متى|بكم|ليش|عايز|عاوز|داير|بدي|محتاج|عاوزة|بديش|محتاجه|بغيت|عندي طلب|وين|شو|ايش|لخصلي|صيغ|حجزت|طلبي|الغ|الغي|وقف|اوقف|احذف|i need|i want|can you|could you|translate|find|write|when|how|what|summarize|summarise|cancel|stop)(?: |$)/u
 
+// Lines and sentences, keeping the marks inside times, numbers and addresses whole.
+const parts = (text: string) =>
+  text.split(/[\n!|•*]+|\p{Extended_Pictographic}|\.(?=\s|$)|[،,؛;](?!\p{N})|(?<=[؟?])/u)
+
+/**
+ * True only when every line and sentence is a shop's own wording, and together they say at least
+ * two things a shop says (or are a short welcome, or opening hours with their times). Anything a
+ * person adds under a copied card, and a single phrase a person also uses, stays theirs.
+ */
 export function businessNotice(text: string): boolean {
-  const line = fold(text)
-  if (request.test(line.replace(/^(اهلا|مرحبا) بكم في /u, ''))) return false
-  if (hours.test(line)) {
-    const parts = line.replace(hours, '').split(' ')
-    return parts.filter(word => /^\p{N}+$/u.test(word)).length >= 2 && parts.every(word => timeWords.test(word))
+  const said = new Set<number | 'offer' | 'welcome'>()
+  let card = false
+  let opening = false
+  for (const part of parts(text)) {
+    const line = fold(part).replace(/[؟?]/gu, '').trim()
+    const words = line ? line.split(' ') : []
+    if (!words.length || greeting.test(line) || words.every((word) => timeWords.test(word))) continue
+    if (offer.test(line)) {
+      said.add('offer')
+      continue
+    }
+    if (/[؟?]/u.test(part) || request.test(line.replace(welcomeCard, ''))) return false
+    if (
+      hours.test(line) &&
+      line
+        .replace(hours, '')
+        .split(' ')
+        .every((word) => !word || timeWords.test(word))
+    ) {
+      opening = true
+      continue
+    }
+    const heard = signs.flatMap((sign, i) => (sign.test(line) ? [i] : []))
+    const welcomes = welcomeCard.test(line)
+    if (words.length > 14 || (!welcomes && !heard.length)) return false
+    for (const i of heard) said.add(i)
+    if (welcomes) {
+      said.add('welcome')
+      if (words.length <= 7) card = true
+    }
   }
-  if (welcomeCard.test(line) && line.split(' ').length <= 7) return true
-  return (acknowledgement.test(line) && away.test(line)) || isStoreAutoReply(text)
+  // Opening hours alone are a card only with the times in them.
+  const times = fold(text)
+    .split(' ')
+    .filter((word) => /^\p{N}+$/u.test(word)).length
+  return card || said.size >= 2 || (opening && times >= 2) || isStoreAutoReply(text)
 }
+
+/** Text and captions alike: a shop's card can come as a picture or a file. */
+export const noticeItem = (item: { type: string; text: string }) =>
+  ['text', 'image', 'document'].includes(item.type) && businessNotice(item.text)
 
 // An assistant reply must never speak as the merchant. Drafts and translations
 // are handled by the caller, outside this guard.
 export function speakingAsStore(text: string): boolean {
-  return /^(?:(?:شكرا (?:لك |لكم )?لتواصلك(?:م)? مع|نشكر(?:ك|كم) على تواصلك(?:م)? مع|مرحبا (?:بك|بكم) في|اهلا (?:بك|بكم) في|نحن في) (?:متجر|محل|مؤسسة|شركة|مطعم|ورشة|صيدلية|مركز)|ساعات (?:العمل لدينا|عملنا)|دوامنا من|thank(?:s| you) for (?:contacting|messaging) |our (?:business|opening|working) hours )/u.test(fold(text))
+  return /^(?:(?:شكرا (?:لك |لكم )?لتواصلك(?:م)? مع|نشكر(?:ك|كم) على تواصلك(?:م)? مع|مرحبا (?:بك|بكم) في|اهلا (?:بك|بكم) في|نحن في) (?:متجر|محل|مؤسسة|شركة|مطعم|ورشة|صيدلية|مركز)|ساعات (?:العمل لدينا|عملنا)|دوامنا من|thank(?:s| you) for (?:contacting|messaging) |our (?:business|opening|working) hours )/u.test(
+    fold(text),
+  )
 }

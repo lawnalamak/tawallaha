@@ -7,6 +7,7 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, createHmac } from 'node:crypto'
 import { claimsAction } from './intelligence/quality/action.js'
+import { businessNotice } from './wa/business-notice.js'
 import { world, sleep, until, type World } from './wa-partner-harness.js'
 
 const env = { AUDIENCE: 'public', PUBLIC_FROM: '2026-01-01T00:00:00Z', ENABLE_SEARCH: 'on' }
@@ -223,14 +224,13 @@ test('an angry correction still searches the city the customer now names', async
 })
 
 // ---- Shops' automatic messages around a sign-in code ----
-const passes = 'the message reaches the model and is answered'
 const autoReplies: [said: string, todo?: string][] = [
   ['شكرًا لتواصلكم مع شركة النظافة، أوقات العمل من ٨ إلى ٥ وسيتم الرد قريبًا'],
   ['شكراً لتواصلك مع متجر الندى، رقم مراجعتك 482913 وسيتم الرد قريباً'],
-  ['باقاتنا تبدأ من ١٢٠٠٠ ريال، للحجز تواصلوا على الإدارة', passes],
-  ['أهلاً بك في متجر العنبر للعطور، كيف نقدر نخدمك؟', passes],
-  ['عزيزنا العميل تم استلام طلبكم وسيتواصل معكم المندوب', passes],
-  ['تم تأكيد حجزكم رقم ABC123، نتمنى لكم إقامة سعيدة', passes],
+  ['باقاتنا تبدأ من ١٢٠٠٠ ريال، للحجز تواصلوا على الإدارة'],
+  ['أهلاً بك في متجر العنبر للعطور، كيف نقدر نخدمك؟'],
+  ['عزيزنا العميل تم استلام طلبكم وسيتواصل معكم المندوب'],
+  ['تم تأكيد حجزكم رقم ABC123، نتمنى لكم إقامة سعيدة'],
 ]
 for (const [said, todo] of autoReplies)
   test(`during a sign-in no reply goes back to: ${said}`, { todo }, async (t) => {
@@ -339,6 +339,11 @@ test('cards alone during a code sign-in get nothing, and the next request arrive
   assert.ok(await waiting(w, from), 'the code is still waited for')
   assert.equal((await enter()).status, 200, 'the code still signs in')
   assert.notEqual((await enter()).status, 200, 'and only once')
+  for (const card of cards) await w.say(from, card)
+  await sleep(1200)
+  await w.settle(from)
+  assert.equal(w.texts(from).length, 1, 'and nothing answers a card after the sign-in')
+  assert.equal(m.routed.length, 1)
 })
 
 for (const card of cards)
@@ -355,31 +360,26 @@ for (const card of cards)
   })
 
 // The customer adds what they need under the copied card, without a question mark.
-const swallowed = 'the whole message is dropped as a notice, with no reply'
-const underCard: [card: string, request: string, todo?: string][] = [
+const underCard: [card: string, request: string][] = [
   [thanks, 'أبي سباك بالرياض'],
-  [thanks, 'الثلاجة ما تبرد من أمس', swallowed],
-  [thanks, 'نحتاج سباك بالرياض', swallowed],
-  [englishCard, 'My fridge stopped cooling', swallowed],
-  [welcomeCard, 'المكيف خربان', swallowed],
+  [thanks, 'الثلاجة ما تبرد من أمس'],
+  [thanks, 'نحتاج سباك بالرياض'],
+  [englishCard, 'My fridge stopped cooling'],
+  [welcomeCard, 'المكيف خربان'],
   [welcomeCard, 'الثلاجة ما تبرد من أمس'],
   [hoursCard, 'الثلاجة ما تبرد من أمس'],
 ]
-for (const [card, request, todo] of underCard)
-  test(
-    `a request under a copied card arrives once: ${card.split('\n')[0]} + ${request}`,
-    { todo },
-    async (t) => {
-      const w = await world(t, codeOn)
-      const m = mock(w)
-      const from = fresh()
-      const enter = await challenge(w, from)
-      await deliver(w, from, card + '\n' + request)
-      assert.equal(w.texts(from).length, 1)
-      assert.equal(m.routed.length, 1)
-      assert.equal((await enter()).status, 200)
-    },
-  )
+for (const [card, request] of underCard)
+  test(`a request under a copied card arrives once: ${card.split('\n')[0]} + ${request}`, async (t) => {
+    const w = await world(t, codeOn)
+    const m = mock(w)
+    const from = fresh()
+    const enter = await challenge(w, from)
+    await deliver(w, from, card + '\n' + request)
+    assert.equal(w.texts(from).length, 1)
+    assert.equal(m.routed.length, 1)
+    assert.equal((await enter()).status, 200)
+  })
 
 // Six digits are held back while a code waits, whoever wrote them.
 test('a request quoting a six-digit reference waits for the code, then arrives', async (t) => {
@@ -434,17 +434,39 @@ test(
   },
 )
 
-test(
-  'a card sent as a picture with a caption gets no reply either',
-  { todo: 'only text messages are checked, not captions' },
-  async (t) => {
-    const w = await world(t, env)
-    mock(w)
-    const from = fresh()
-    await post(w, from, { type: 'image', image: { id: '87129', caption: thanks } })
-    assert.deepEqual(w.texts(from), [])
-  },
-)
+test('a card sent as a picture with a caption gets no reply either', async (t) => {
+  const w = await world(t, env)
+  mock(w)
+  const from = fresh()
+  await post(w, from, { type: 'image', image: { id: '87129', caption: thanks } })
+  assert.deepEqual(w.texts(from), [])
+})
+
+// Words a customer may well write that look a little like a shop's.
+test('a customer’s own words are never taken for a shop’s card', () => {
+  const dropped = [
+    'موقعنا حي النرجس',
+    'متجرنا يحتاج تصوير منتجات',
+    'لدينا مكيف خربان',
+    'دوامنا من ٨ إلى ٤',
+    'ساعات العمل',
+    'ساعات العمل من ٢ إلى ١٠؟',
+    'نبي واحد للحجز',
+    // One phrase a shop also uses is not enough to take a message from its writer.
+    'تواصل معنا بخصوص المكيف',
+    'قالوا سيتم التواصل وما تواصل أحد',
+    'اتصل بنا المندوب وما جاء',
+    'شكرا على تواصلكم',
+    'نتمنى لكم التوفيق',
+    'we are away until Monday, deliver after that',
+    'تم استلام طلبي ناقص',
+    thanks + '\nنحتاج سباك بالرياض',
+    hoursCard + '\nالمكيف خربان',
+    welcomeCard + ' المكيف خربان من أمس',
+    'Thanks for contacting our team. We will reply tomorrow.\nStill no answer',
+  ].filter(businessNotice)
+  assert.deepEqual(dropped, [])
+})
 
 // ---- Repeated, late and interrupting deliveries ----
 test('the same delivery twice gets one search and one reply, even while the first runs', async (t) => {
