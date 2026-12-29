@@ -11,6 +11,7 @@ type Copy = {
   refused: string
   partly: string
   unchanged: string
+  which(names: string): string
 }
 
 const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
@@ -25,6 +26,7 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     refused: 'ما غيّرت شي: التغيير المطلوب ما انطبق.',
     partly: 'وتغيير ثاني ما انطبق.',
     unchanged: 'ما تغيّر شي في طلباتك.',
+    which: (names) => `أي طلب تقصد؟ ${names}. أعد كتابتها مع اسمه، أو افتح محادثته. ما غيّرت شي.`,
   },
   en: {
     unavailable:
@@ -46,6 +48,8 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     refused: 'Nothing was changed: that change was not applied.',
     partly: 'Another change was not applied.',
     unchanged: 'Nothing in your requests has changed.',
+    which: (names) =>
+      `Which request do you mean? ${names}. Say it again with its name, or open its chat. Nothing was changed.`,
   },
   ur: {
     unavailable:
@@ -64,6 +68,8 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     refused: 'کچھ نہیں بدلا: مطلوبہ تبدیلی نافذ نہیں ہوئی۔',
     partly: 'ایک اور تبدیلی نافذ نہیں ہوئی۔',
     unchanged: 'آپ کی درخواستوں میں کچھ نہیں بدلا۔',
+    which: (names) =>
+      `آپ کی مراد کون سی درخواست ہے؟ ${names}۔ اس کے نام کے ساتھ دوبارہ لکھیں یا اس کی چیٹ کھولیں۔ کچھ نہیں بدلا۔`,
   },
   hi: {
     unavailable: 'अभी जवाब नहीं दे सका और कुछ भी नहीं किया गया। आपका संदेश सुरक्षित है, थोड़ी देर बाद फिर भेजें।',
@@ -80,6 +86,8 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     refused: 'कुछ नहीं बदला: माँगा गया बदलाव लागू नहीं हुआ।',
     partly: 'एक और बदलाव लागू नहीं हुआ।',
     unchanged: 'आपके अनुरोधों में कुछ नहीं बदला।',
+    which: (names) =>
+      `आप किस अनुरोध की बात कर रहे हैं? ${names}। नाम के साथ दोबारा लिखें या उसकी चैट खोलें। कुछ नहीं बदला।`,
   },
   bn: {
     unavailable: 'এখন উত্তর দিতে পারিনি, কিছুই করা হয়নি। আপনার বার্তা সংরক্ষিত আছে, একটু পরে আবার পাঠান।',
@@ -96,6 +104,7 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     refused: 'কিছুই বদলায়নি: চাওয়া পরিবর্তনটি হয়নি।',
     partly: 'আরেকটি পরিবর্তন হয়নি।',
     unchanged: 'আপনার অনুরোধে কিছুই বদলায়নি।',
+    which: (names) => `কোন অনুরোধটির কথা বলছেন? ${names}। নামসহ আবার লিখুন বা তার চ্যাট খুলুন। কিছুই বদলায়নি।`,
   },
 }
 

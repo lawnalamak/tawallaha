@@ -60,13 +60,17 @@ async function stored(c: Client): Promise<Pair> {
   const find = (mark: string) => requests.find((r) => r.title === goal(mark))!
   return { a: find(A), b: find(B) }
 }
-/** المهام المخزنة كما يرسلها الخادم مع رسالة لاحقة لا تغيّر شيئًا. */
+/** المهام المخزنة بتفاصيلها: تُقرأ من داخل كل طلب، فالمحادثة العامة لا ترسل التفاصيل. */
 async function tasks(srv: Server, c: Client) {
   ops = () => []
   says = () => 'تمام'
-  const probe = await turn(srv, c, 'فحص الحالة')
-  assert.equal(probe.data.length, 1, 'لم يُستدع النموذج في رسالة الفحص')
-  return probe.data[0].tasks as Task[]
+  const found: Task[] = []
+  for (const request of (await snapshot(c)).requests) {
+    const probe = await turn(srv, c, 'فحص الحالة', request.id)
+    assert.equal(probe.data.length, 1, 'لم يُستدع النموذج في رسالة الفحص')
+    found.push(...(probe.data[0].tasks as Task[]))
+  }
+  return found
 }
 const of = (list: Task[], mark: string) => list.find((t) => t.goal === goal(mark))
 const types = (r: Request) => r.events.map((e) => e.type)

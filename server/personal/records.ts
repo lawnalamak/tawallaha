@@ -25,8 +25,8 @@ export async function messages(db: Storage, limit: number) {
 
 const PAGE = 128
 
-/** آخر limit رسالة تخص الطلب: يُرشَّح قبل الحد، فلا تزيحها رسائل الطلبات الأخرى. */
-export async function requestMessages(db: Storage, requestId: string, limit: number) {
+/** آخر limit رسالة تخص الطلب (أو التي دون طلب حين لا معرّف): يُرشَّح قبل الحد، فلا تزيحها رسائل الطلبات الأخرى. */
+export async function requestMessages(db: Storage, requestId: string | undefined, limit: number) {
   const found: StoredMessage[] = []
   let end: string | undefined
   while (found.length < limit) {
