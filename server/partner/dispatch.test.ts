@@ -6,8 +6,10 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { Miniflare } from 'miniflare'
-import { IDENTITY_HEADER, identityKey } from '../../shared/contracts/partner'
+import { Miniflare, Response as RuntimeResponse } from 'miniflare'
+import { IDENTITY_HEADER, identityKey, PartnerError, workspace } from '../../shared/contracts/partner'
+import { phoneStandIn } from './phone-standin.testing'
+import { keep } from './testing'
 import { dispatchSnapshot } from '../../shared/contracts/partner/dispatch'
 
 const ORIGIN = 'https://tawallaha.com'
@@ -17,14 +19,34 @@ let runtime: Miniflare
 let dir: string
 let script: string
 let cookies: Record<string, string>
-const start = () =>
+const phone = phoneStandIn(Date.now, { codes: true })
+const start = (withCodes = false) =>
   new Miniflare({
     modules: true,
     script,
     compatibilityDate: '2025-12-01',
     durableObjects: { PARTNER_PORTAL: { className: 'DispatchFixture', useSQLite: true } },
     durableObjectsPersist: dir,
-    bindings: { PARTNER_SECRET: 'test-only'.repeat(5) },
+    bindings: { PARTNER_SECRET: 'test-only'.repeat(5), PARTNER_OTP: withCodes ? 'on' : 'off' },
+    ratelimits: { AUTH_LIMIT: { simple: { limit: 100, period: 60 } } },
+    serviceBindings: {
+      async PARTNER_PHONE(req: { url: string; text(): Promise<string> }) {
+        const body = JSON.parse(await req.text())
+        try {
+          switch (req.url) {
+            case 'https://wa.internal/v1/partner/phone/code/send':
+              return RuntimeResponse.json(await phone.code!.send(body))
+            case 'https://wa.internal/v1/partner/phone/code/verify':
+              return RuntimeResponse.json(await phone.code!.verify(body))
+            default:
+              throw Error('unexpected phone operation')
+          }
+        } catch (error) {
+          if (!(error instanceof PartnerError)) throw error
+          return RuntimeResponse.json({ error: error.message }, { status: 422 })
+        }
+      },
+    },
     outboundService() {
       throw Error('unexpected external call')
     },
@@ -68,26 +90,38 @@ async function exchange(body: object) {
   return (await res.json()) as { count?: number; results?: { price: number }[] }
 }
 const account = async (id: string) => {
-  const cookie = cookies[id] ?? ''
+  const jar = { cookie: cookies[id] ?? '', flow: '' }
   let identity = ''
   const call = async (path: string, body?: object, key?: string, who = identity) => {
+    // This test supplies the exact Cookie header. Avoid Undici's attempt to replay
+    // Miniflare's one-shot POST stream during interactive authentication on 401.
     const res = await runtime.dispatchFetch(ORIGIN + '/partner/v1' + path, {
+      credentials: 'omit',
       method: body ? 'POST' : 'GET',
       headers: {
         Origin: ORIGIN,
-        Cookie: cookie,
+        Cookie: [jar.cookie, jar.flow].filter(Boolean).join('; '),
+        'CF-Connecting-IP': '203.0.113.68',
         'Content-Type': 'application/json',
         ...(who && { [IDENTITY_HEADER]: who }),
         ...(key && { 'Idempotency-Key': key }),
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    return { status: res.status, body: JSON.parse(await res.text()) }
+    const set = res.headers.get('Set-Cookie')
+    if (set) keep(jar, set)
+    const text = await res.text()
+    return { status: res.status, body: text ? JSON.parse(text) : undefined }
   }
-  identity = identityKey((await call('/session')).body) ?? ''
+  const whoAmI = async () => {
+    const session = (await call('/session', undefined, undefined, '')).body
+    identity = identityKey(session) ?? ''
+    return session
+  }
+  await whoAmI()
   const snapshot = async () => dispatchSnapshot.parse((await call('/dispatch')).body)
   const act = (body: object, key?: string) => call('/dispatch/actions', body, key)
-  return { call, identity, snapshot, act }
+  return { call, identity, snapshot, act, whoAmI }
 }
 
 async function invite() {
@@ -252,5 +286,85 @@ test('a disabled employee immediately loses access and releases their assignment
   const { revision, employeeId, progress } = (await owner.snapshot()).items[0]
   assert.deepEqual([revision, employeeId, progress], [2, null, 'unassigned'])
   assert.equal((await owner.act({ ...claim, expectedRevision: 1 }, 'stale')).status, 409)
+  await remove()
+})
+
+test('a phone-verified invite grants just one seat; disabling it ends both sessions and frees the claim', async () => {
+  await runtime.dispose()
+  runtime = start(true)
+  const { owner, claim, assign, id, remove } = await invite()
+  assert.ok((await owner.snapshot()).capabilities.includes('team'))
+  const employee = {
+    id: 'browser-id',
+    name: 'موظف الاختبار',
+    role: 'agent',
+    phone: '966500000089',
+    branchIds: ['br_a1'],
+    state: 'invited',
+  }
+  const action = '/workspace/actions'
+  const created = await owner.call(action, { type: 'save_employee', employee }, 'new-seat')
+  assert.equal(created.status, 200)
+  const seat = workspace.parse(created.body).employees.find((e) => e.phone === employee.phone)!
+  assert.notEqual(seat.id, employee.id)
+  assert.equal(seat.state, 'invited')
+  assert.equal((await owner.act(assign(seat.id, 'br_a1'), 'premature')).status, 422)
+
+  const staff = await account('new-browser')
+  const challenge = async (tab: typeof staff) => {
+    const sent = await tab.call('/phone/code', { phone: employee.phone, consent: true })
+    assert.equal(sent.status, 200)
+    const message = phone.sent.at(-1)!
+    assert.equal(message.to, employee.phone)
+    return { challengeId: sent.body.challengeId, code: message.code }
+  }
+  const verify = '/phone/code/verify'
+  const otp = await challenge(staff)
+  const wrong = otp.code === '000000' ? '111111' : '000000'
+  assert.equal((await staff.call(verify, { ...otp, code: wrong })).status, 422)
+  assert.equal((await staff.call('/team/join')).status, 401)
+  assert.equal((await staff.call(verify, otp)).body.error, 'no_partner')
+  assert.equal((await staff.call('/dispatch')).status, 401)
+  const invites = (await staff.call('/team/join')).body
+  assert.equal(invites.length, 1)
+  const answer = { inviteId: invites[0].inviteId, accept: true }
+  const second = await account('other-browser')
+  assert.equal((await second.call('/team/join', answer, 'unproven')).status, 401)
+  assert.equal((await staff.call('/team/join', answer, 'accept')).status, 204)
+  const session = await staff.whoAmI()
+  assert.deepEqual([session.businessId, session.employeeId, session.role], ['biz_a', seat.id, 'agent'])
+  const scope = await staff.snapshot()
+  assert.ok(scope.capabilities.includes('claim'))
+  assert.ok(!scope.capabilities.includes('team') && !scope.capabilities.includes('assign'))
+  assert.equal((await staff.call(action, { type: 'remove_employee', id: seat.id }, 'drop')).status, 403)
+  assert.equal((await staff.act(assign(seat.id, 'br_a1'), 'assign')).status, 403)
+  assert.equal((await staff.act(claim, 'take')).status, 200)
+  assert.equal((await staff.call('/requests/' + id)).status, 200)
+  assert.equal((await owner.snapshot()).items[0].employeeId, seat.id)
+  const outsider = await account('biz_b_e1')
+  assert.equal((await outsider.call('/requests/' + id)).status, 404)
+  assert.equal((await outsider.act(claim, 'take')).status, 404)
+  assert.equal((await second.call(verify, await challenge(second))).status, 200)
+  assert.equal((await second.whoAmI()).employeeId, seat.id)
+  assert.equal((await second.snapshot()).items[0].employeeId, seat.id)
+
+  const disabled = await owner.call(
+    action,
+    {
+      type: 'save_employee',
+      employee: { ...seat, state: 'disabled' },
+    },
+    'disable-seat',
+  )
+  assert.equal(disabled.status, 200)
+  assert.equal((await staff.act(claim, 'take')).status, 401)
+  assert.equal((await second.call('/requests/' + id)).status, 401)
+  assert.equal(await staff.whoAmI(), null)
+  assert.equal(await second.whoAmI(), null)
+  const [item] = (await owner.snapshot()).items
+  assert.deepEqual([item.employeeId, item.progress, item.revision], [null, 'unassigned', 2])
+  assert.equal((await owner.act({ ...claim, expectedRevision: item.revision }, 'reclaim')).status, 200)
+  assert.equal((await second.call(verify, await challenge(second))).body.error, 'no_partner')
+  assert.equal((await second.call('/dispatch')).status, 401)
   await remove()
 })
