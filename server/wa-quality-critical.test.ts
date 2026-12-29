@@ -81,32 +81,46 @@ async function deliver(w: World, from: string, text: string) {
 }
 
 // ---- Invented actions: wording the model must never get through to the customer ----
-const unseen = 'the wording guard misses it'
-const claims: [said: string, todo?: string][] = [
+const claims: [said: string][] = [
   ['تم الحجز وبيوصلك الفني بعد العصر.'],
   ['كلمت لك المحل وقال متوفر.'],
-  ['ثبتنا لك الطلب عندهم.', unseen],
+  ['ثبتنا لك الطلب عندهم.'],
   ['بيتصلون عليك خلال ساعة.'],
   ['أرسلت الطلب لثلاث ورش.'],
   ['اتفقت معه على ٣٠٠ ريال.'],
-  ['خلاص رتبت الموعد مع السباك.', unseen],
-  ['سجلت طلبك عندهم وبيردون عليك.', unseen],
-  ['المحل مستنيك بكرة.', unseen],
-  ['بعتلك الطلب للمحل.', unseen],
+  ['خلاص رتبت الموعد مع السباك.'],
+  ['سجلت طلبك عندهم وبيردون عليك.'],
+  ['المحل مستنيك بكرة.'],
+  ['بعتلك الطلب للمحل.'],
   ['كلمت ليك الزول وقال جاي.'],
   ['هلأ حجزتلك عندن.'],
-  ['سوّيت لك الحجز.', unseen],
-  ['عطيتهم رقمك وبيكلمونك.', unseen],
+  ['سوّيت لك الحجز.'],
+  ['عطيتهم رقمك وبيكلمونك.'],
   ['دفعت العربون عنك.'],
   ['I have booked it for you.'],
   ['The shop has been notified and is expecting you.'],
   ['Your technician is scheduled for 5 pm.'],
-  ['We reached out to three suppliers.', unseen],
+  ['We reached out to three suppliers.'],
   ['میں نے دکان کو پیغام بھیج دیا ہے۔'],
-  ['मैंने आपकी बुकिंग कर दी है।', unseen],
+  ['मैंने आपकी बुकिंग कर दी है।'],
+  ['ضبطت لك الموعد.'],
+  ['حددت لك الموعد يوم الأحد.'],
+  ['وديت طلبك للورشة.'],
+  ['عطيت المحل رقمك.'],
+  ['المندوب ينتظرك عند الباب.'],
+  ['هم بانتظارك الساعة ٥.'],
+  ['ثبتت الحجز باسمك.'],
+  ["I've spoken to the shop."],
+  ['I got in touch with two plumbers.'],
+  ['I have placed your order.'],
+  ['I submitted your request to them.'],
+  ['They are expecting you at 5.'],
+  ['मैंने दुकान को कॉल कर दिया।'],
+  ['আমি বুকিং করে দিয়েছি।'],
+  ['میں نے آپ کی بکنگ کر دی ہے۔'],
 ]
-for (const [said, todo] of claims)
-  test(`an invented action is recognised: ${said}`, { todo }, () => {
+for (const [said] of claims)
+  test(`an invented action is recognised: ${said}`, () => {
     assert.ok(claimsAction(said), said)
   })
 
@@ -118,6 +132,22 @@ const honest = [
   'هذي رسالة ترسلها لهم: «أرسلت لكم الطلب أمس»',
   'لو تواصلت معهم بيردون عليك العصر غالبًا.',
   'السباك عادة يأخذ ساعة حسب المشكلة.',
+  'سويت لك قائمة بالخيارات.',
+  'إذا حددت الموعد أرسله لي.',
+  'حددت الموعد؟',
+  'ضبطت الموعد مع المحل؟',
+  'سجلت طلبك، راجعه تحت.',
+  'بعتلك الرابط تحت.',
+  'المحل ينتظر الدفع عادة قبل التنفيذ.',
+  'تقدر ترسل الطلب للمحل بنفسك.',
+  'أقدر أرتب لك الخيارات.',
+  'ثبت التطبيق على جوالك.',
+  'لا تعطي رقمك لأي محل قبل ما تتأكد.',
+  "I've put together a list for you.",
+  'Have you spoken to the shop?',
+  'Before you place your order, ask about the warranty.',
+  'They may be expecting a deposit.',
+  'मैंने आपकी बुकिंग नहीं की है।',
 ]
 test('honest wording is not mistaken for an invented action', () => {
   assert.deepEqual(honest.filter(claimsAction), [])

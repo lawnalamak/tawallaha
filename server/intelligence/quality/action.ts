@@ -14,8 +14,10 @@ const unless = '(?<!\\b(?:if|when|once|after|whether|unless) (?:your |the )?)'
 const adverbs = '(?:(?:already|now|just|also|successfully)\\s+)*'
 
 // "I will": the future marker of each dialect, then an optional first-person prefix.
-const soon = '(?:(?:ب|ه|ح|حن|حا|ها|(?:راح|رح|سوف|لح)\\s+|س(?=[أان]))[أان]?|(?:خليني|خلني|دعني)\\s+[أا])'
-const them = '(?:ليهم|عليهن|معن|معاهم|معهم|معه|معاه|وياهم|وياه|على|عليهم|عليه|عليها|فيهم|فيه|بهم|بيهم)'
+const soon =
+  '(?:(?:ب|ه|ح|حن|حا|ها|(?:راح|رح|سوف|لح)\\s+|س(?=[أان]))[أان]?|(?:خليني|خلني|دعني)\\s+[أا])'
+const them =
+  '(?:ليهم|عليهن|معن|معاهم|معهم|معه|معاه|وياهم|وياه|على|عليهم|عليه|عليها|فيهم|فيه|بهم|بيهم)'
 const toThem = '(?:(?:ه|ها)?\\s?(?:ل(?:هم|ه|يهم|يه)(?![\\p{L}])|لل\\p{L}+))'
 const toYou = '(?:\\s?(?:لك|لكم|ليك|ليكم|إلك|الك))'
 // "Send me the city and I'll search" offers the next step; it promises nothing by itself.
@@ -79,10 +81,31 @@ const reports = [
   'بک کر دیا|بھیج دیا|बुक कर दिया|भेज दिया|বুক করেছি|পাঠিয়ে দিয়েছি',
 ]
 
+// Things said as done, or a party said to be waiting, in wordings the lists above do not reach.
+const shop = `(?:ال)?(?:فني|سباك|كهربائي|مزود|مندوب|عامل|محل|سطح[ةه]|ورشة|شركة|مطعم|صالون|عيادة)`
+const forYou = '(?:\\s?(?:لك|لكم|ليك|ليكم))'
+const theirs = '(?:الطلب|طلبك|التفاصيل|تفاصيلك|رقمك|بياناتك|عنوانك)'
+const arranged = '(?:ثبتت|ثبتنا|ضبطت|ضبطنا|رتبت|حددت|حددنا|سويت|سوينا|عملت|عملنا|خذيت|[أا]خذت)'
+const done = [
+  // A booking or appointment made; a "request" only when made for the customer
+  `${start}${arranged}(?:${forYou}\\s+(?:ال)?(?:طلبك?|حجزك?|موعدك?)|\\s+(?:ال)?(?:حجزك?|موعدك?))(?![\\p{L}])`,
+  `${start}(?:سجلت|سجلنا|دونت|حطيت|نزلت)(?:ك|${forYou}?\\s+(?:الطلب|طلبك|موعدك|حجزك|اسمك|رقمك))\\s+(?:عندهم|لهم|ليهم|لديهم|(?:عند|لدى)\\s+${shop})(?![\\p{L}])`,
+  // The customer's details handed to someone
+  `${start}(?:عطيت|عطينا|[أا]عطيت|[أا]ديت|زودت|زودنا)(?:(?:هم|ه)|\\s+${shop})\\s+${theirs}(?![\\p{L}])`,
+  `${start}(?:وديت|ودينا|حولت|حولنا|بعت|بعتت|بعثت|دزيت|مررت)${forYou}?\\s+${theirs}\\s+(?:لل\\p{L}+|لهم|ليهم|(?:إلى|الى|على)\\s+${shop})(?![\\p{L}])`,
+  `${start}(?:${shop}|هم)\\s+(?:(?:الآن|الان)\\s+)?(?:مستني(?:ك|كم|نك)|منتظر(?:ك|كم|ينك)|بانتظارك|في انتظارك|ب?ينتظر(?:ك|ونك)|ناطر(?:ك|ينك))(?![\\p{L}])`,
+  `\\b(?:i|we)(?:['’]ve| have)?\\s+${adverbs}(?:reached out|got in touch|(?:spoken|spoke|talked) (?:to|with)|emailed|texted|phoned|(?:placed|submitted|lodged) (?:your|the) (?:order|request|booking))\\b`,
+  `\\b(?:they|the (?:shop|provider|technician|plumber|electrician))(?:['’]re| are| is) (?:now )?(?:expecting|waiting for) you\\b`,
+  '(?:कॉल|बुक|बुकिंग|संपर्क) कर (?:दिया|दी|दिए|लिया|ली)',
+  'بکنگ کر (?:دی|دیا|لی)|بک کر دی|(?:رابطہ|کال) کر (?:لیا|دیا)',
+  'বুকিং (?:করে )?(?:দিয়েছি|করেছি)|(?:যোগাযোগ|কল) করেছি',
+]
+
 const claim = new RegExp(
   [
     ...promises,
     ...reports,
+    ...done,
     // I / we did it
     `${start}(?:حجزت|حجزنا|كلمت|كلمنا|كلمتهم|كلمناهم|تواصلت|تواصلنا|اتصلت|اتصلنا|راسلت|راسلنا|راسلتهم|راسلناهم|[أا]?رسلت|[أا]?رسلنا|دفعت|دفعنا|جدولت|جدولنا|[أا]كدنا|[أا]كدت لك|رتبت لك|رتبنا)(?:ه|ها|هم| لك|ه لك|ها لك)?(?![\\p{L}])`,
     // It was done
@@ -106,7 +129,7 @@ const claim = new RegExp(
 
 /** A question asks about an action, it does not report one. */
 const asked =
-  /(^|[.!?؟\n،,؛;—–]\s*)(?:و)?(?:(?:هل|متى|وش|ايش|إيش|did|do|does|was|is|are|has|have|when|can|could|should|would)(?![\p{L}])|(?=(?:حجزت|كلمت|تواصلت|راسلت|[أا]رسلت|دفعت)(?![\p{L}])))[^.!?؟\n،,؛;—–]*[?؟]/giu
+  /(^|[.!?؟\n،,؛;—–]\s*)(?:و)?(?:(?:هل|متى|وش|ايش|إيش|did|do|does|was|is|are|has|have|when|can|could|should|would)(?![\p{L}])|(?=(?:حجزت|كلمت|تواصلت|راسلت|[أا]رسلت|دفعت|ضبطت|حددت|رتبت|ثبتت|سويت|سجلت|عطيت|بعت|وديت)(?![\p{L}])))[^.!?؟\n،,؛;—–]*[?؟]/giu
 
 // Words inside quotes are a draft for the customer to send, not something the assistant did.
 const draft = /«[^»]*»|“[^”]*”|"[^"\n]*"/g
