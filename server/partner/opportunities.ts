@@ -1,11 +1,12 @@
 import { z } from 'zod'
-import { changesOffer, PartnerError, partnerRequest, type PartnerRequest } from '../../shared/contracts/partner'
+import { changesOffer, PartnerError, partnerRequest } from '../../shared/contracts/partner'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
 import { can } from '../../src/portals/partner/domain/machine'
 import { expire } from '../../src/portals/partner/domain/expiry'
 import type { BusinessRecord } from './store'
 import type { ObjectStorage, StorageOps } from './durable-store'
-import type { RequestSource } from './source'
+import type { PartnerRef, RequestSource } from './source'
+import { visibleTask, type DispatchRow, type DispatchStore } from './dispatch'
 
 const tag = z
   .string()
@@ -46,7 +47,7 @@ const serviceKey = (s: string) =>
     .join(' ')
 const slot = (biz: string, id: string) => 'invitation:' + biz + ':' + id
 type Batch = { until: number; slots: string[] }
-type Ticket = { view: PartnerRequest; company: string; verified: boolean; keys: string[]; until: number }
+type Ticket = DispatchRow & { company: string; verified: boolean; keys: string[]; until: number }
 const week = 7 * 86400000
 
 async function remove(db: StorageOps, key: string, group: Batch) {
@@ -167,22 +168,71 @@ export async function exchange(db: ObjectStorage, raw: unknown) {
   return Response.json(result)
 }
 
+async function openTickets(db: StorageOps, businessId: string, now: number) {
+  const rows = await db.list<Ticket>({ prefix: slot(businessId, '') })
+  return [...rows.values()].filter((t) => t.until > now)
+}
+
+/** Reuse the invitation's lifetime, key and transaction; the customer's view never includes a roster. */
+export function dispatchStore(db: StorageOps): DispatchStore {
+  return {
+    rows: openTickets.bind(null, db),
+    async save(businessId, item) {
+      const ref = slot(businessId, item.requestId)
+      const ticket = await db.get<Ticket>(ref)
+      if (!ticket || ticket.view.id !== item.requestId) throw new PartnerError('not_found')
+      const { revision, employeeId, progress, updatedAt } = item
+      ticket.assignment = { revision, employeeId, progress, updatedAt }
+      ticket.view.branchId = item.branchId
+      await db.put(ref, ticket)
+    },
+    offDuty: async (businessId) => (await db.get<string[]>('off-duty:' + businessId)) ?? [],
+    async setOffDuty(businessId, ids) {
+      if (ids.length) await db.put('off-duty:' + businessId, ids)
+      else await db.delete('off-duty:' + businessId)
+    },
+  }
+}
+
+/** Membership can change between an API authorization and the source's own transaction. */
+async function staff(db: StorageOps, { businessId, actor }: PartnerRef) {
+  const business = await db.get<BusinessRecord>('business:' + businessId)
+  const me = business?.employees.find((e) => e.id === actor?.id)
+  if (
+    !business ||
+    business.dataDeletionRequestedAt ||
+    !me ||
+    me.state !== 'active' ||
+    me.role !== actor?.role
+  )
+    throw new PartnerError('forbidden')
+  return { business, me }
+}
+
 export function portalSource(db: ObjectStorage): RequestSource {
   return {
-    async list({ businessId }) {
-      const rows = await db.list<Ticket>({ prefix: slot(businessId, '') })
-      return [...rows.values()].filter((t) => t.until > Date.now()).map((t) => t.view)
-    },
-    async get({ businessId }, id) {
-      const t = await db.get<Ticket>(slot(businessId, id))
-      return t && t.until > Date.now() ? t.view : null
-    },
-    async apply({ businessId }, id, command, key, expectedRevision) {
+    async list(partner) {
       return db.transaction(async (tx) => {
-        const ref = slot(businessId, id),
+        const who = await staff(tx, partner)
+        const rows = await openTickets(tx, partner.businessId, Date.now())
+        return rows.filter((t) => visibleTask(who, t)).map((t) => t.view)
+      })
+    },
+    async get(partner, id) {
+      return db.transaction(async (tx) => {
+        const who = await staff(tx, partner)
+        const t = await tx.get<Ticket>(slot(partner.businessId, id))
+        return t && t.until > Date.now() && visibleTask(who, t) ? t.view : null
+      })
+    },
+    async apply(partner, id, command, key, expectedRevision) {
+      return db.transaction(async (tx) => {
+        const who = await staff(tx, partner)
+        const ref = slot(partner.businessId, id),
           ticket = await tx.get<Ticket>(ref),
           now = Date.now()
-        if (!ticket || ticket.until <= now) throw new PartnerError('not_found')
+        if (!ticket || ticket.until <= now || !visibleTask(who, ticket))
+          throw new PartnerError('not_found')
         const { view, keys } = ticket
         if (keys.includes(key)) return view
         const updatesOffer = changesOffer(command.type)

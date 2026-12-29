@@ -52,6 +52,8 @@ export type Receipt = { print: string; done: boolean; expiresAt: string }
 export type Hold = { key: string; expiresAt: string }
 
 export type Tx = {
+  /** Available for the portal's own invitations, in the same transaction as membership. */
+  dispatch?: import('./dispatch').DispatchStore
   business(id: string): Promise<BusinessRecord | undefined>
   businessByWhatsapp(phone: string): Promise<BusinessRecord | undefined>
   putBusiness(record: BusinessRecord): Promise<void>
