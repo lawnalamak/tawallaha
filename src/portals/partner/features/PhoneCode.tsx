@@ -12,6 +12,7 @@ import {
 import { TAWALLAHA_NUMBER } from '../../../../shared/contracts/partner/registration'
 import { useApp, useWorkspace } from '../app/context'
 import { href } from '../app/router'
+import { API_BASE } from '../data/apiBase'
 import type { Dictionary } from '../i18n'
 import { fill } from '../i18n'
 import { Button, Field, Notice } from '../ui/core'
@@ -56,8 +57,9 @@ const failure = (t: Dictionary, code: Failure) => t.auth.codeError[code]
 async function post(path: string, body: unknown): Promise<Record<string, unknown> | Failure> {
   let response: Response
   try {
-    response = await fetch(PHONE + path, {
+    response = await fetch(API_BASE + PHONE + path, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),

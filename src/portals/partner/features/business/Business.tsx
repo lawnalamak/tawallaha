@@ -22,7 +22,7 @@ import { Services } from './catalog'
 import { Calendar, Reports } from './insights'
 import { Branches, Team } from './org'
 import { Coverage, Hours, Profile, Verification } from './profile'
-import type { Permission } from '../../../../../shared/contracts/partner'
+import type { Permission, WorkspaceAction } from '../../../../../shared/contracts/partner'
 
 type Key =
   | 'profile'
@@ -36,14 +36,16 @@ type Key =
   | 'reports'
   | 'settings'
   | 'support'
-const SECTIONS: [Key, LucideIcon, () => ReactNode, Permission | null][] = [
-  ['profile', Store, () => <Profile />, 'business.write'],
-  ['coverage', MapPin, () => <Coverage />, 'business.write'],
-  ['hours', Clock, () => <Hours />, 'business.write'],
-  ['verification', BadgeCheck, () => <Verification />, 'business.write'],
-  ['services', Tags, () => <Services />, 'catalog.write'],
-  ['branches', Warehouse, () => <Branches />, 'business.write'],
-  ['team', Users, () => <Team />, 'team.manage'],
+type Edit = { needs: Permission; saves: WorkspaceAction['type'] }
+const edits = (needs: Permission, saves: WorkspaceAction['type']): Edit => ({ needs, saves })
+const SECTIONS: [Key, LucideIcon, () => ReactNode, Edit | null][] = [
+  ['profile', Store, () => <Profile />, edits('business.write', 'update_business')],
+  ['coverage', MapPin, () => <Coverage />, edits('business.write', 'update_business')],
+  ['hours', Clock, () => <Hours />, edits('business.write', 'update_business')],
+  ['verification', BadgeCheck, () => <Verification />, edits('business.write', 'submit_verification')],
+  ['services', Tags, () => <Services />, edits('catalog.write', 'save_service')],
+  ['branches', Warehouse, () => <Branches />, edits('business.write', 'save_branch')],
+  ['team', Users, () => <Team />, edits('team.manage', 'save_employee')],
   ['calendar', CalendarDays, () => <Calendar />, null],
   ['reports', BarChart3, () => <Reports />, null],
   ['settings', Settings, () => <SettingsPage />, null],
@@ -52,17 +54,18 @@ const SECTIONS: [Key, LucideIcon, () => ReactNode, Permission | null][] = [
 
 export function Business({ section }: { section?: string }) {
   const { t } = useApp()
-  const { ws, can } = useWorkspace()
+  const { ws, can, performs } = useWorkspace()
   const found = SECTIONS.find(([key]) => key === section)
   if (found) {
-    const [key, , render, needs] = found
+    const [key, , render, edit] = found
     if (key === 'reports' && !can('reports.view')) return <Forbidden title={t.business[key]} />
+    const readOnly = edit !== null && !performs(edit.saves)
     return (
       <div className="page">
         <PageHead title={t.business[key]} back={href('business')} />
-        {needs && !can(needs) && <Notice>{t.common.readOnly}</Notice>}
-        {/* A disabled fieldset makes every control in a section read-only for this role. */}
-        <fieldset disabled={Boolean(needs) && !can(needs!)} className="stack">
+        {edit && readOnly && <Notice>{can(edit.needs) ? t.common.notYet : t.common.readOnly}</Notice>}
+        {/* A disabled fieldset makes every control read-only, and its buttons are not shown. */}
+        <fieldset disabled={readOnly} className={readOnly ? 'stack readonly' : 'stack'}>
           {render()}
         </fieldset>
       </div>
@@ -75,7 +78,7 @@ export function Business({ section }: { section?: string }) {
         <Badge tone={state === 'verified' ? 'good' : 'quiet'}>{t.business[`v_${state}`]}</Badge>
       </PageHead>
       <ul className="menu">
-        {SECTIONS.map(([key, Icon]) => (
+        {SECTIONS.filter(([key]) => key !== 'reports' || can('reports.view')).map(([key, Icon]) => (
           <li key={key}>
             <a href={href(`business/${key}`)}>
               <Icon size={22} aria-hidden />

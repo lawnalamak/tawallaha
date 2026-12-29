@@ -16,6 +16,7 @@ import {
   OFFER_SEEN_PARAM,
   type PartnerRequest,
 } from '../../shared/contracts/partner'
+import type { Capability, DispatchSnapshot } from '../../shared/contracts/partner/dispatch'
 import { SimulatorGateway, type CustomerEvent } from '../../src/portals/partner/data/simulator/gateway'
 import { AVAILABILITY, HOST_HEADERS } from './host'
 
@@ -43,7 +44,18 @@ export async function localServer() {
   let ahead = 0
   const sim = new SimulatorGateway({ now: () => Date.now() + ahead })
   const clients = new Map<string, Client>()
-  const links = new Map<string, string>()
+  const links = new Map<string, { businessId: string; employeeId?: string }>()
+  /**
+   * Task distribution is not deployed, so it is off unless a test turns it on; then `capabilities`
+   * names what this server claims to do, and null means everything the simulator does.
+   */
+  const distribution = { offered: false, capabilities: null as Capability[] | null }
+  const named = async (answer: Promise<DispatchSnapshot | null>) => {
+    const snapshot = await answer
+    return snapshot && distribution.capabilities
+      ? { ...snapshot, capabilities: distribution.capabilities }
+      : snapshot
+  }
   const codes: string[] = []
   /** Cuts offer commands: before they are applied, or after, so the answer is lost. */
   const faults = { cut: null as 'before' | 'after' | null }
@@ -94,6 +106,10 @@ export async function localServer() {
           limit: Number(query.get('limit')),
           offset: Number(query.get('offset')),
         })
+      case 'GET /dispatch':
+        return named(sim.dispatch.snapshot())
+      case 'POST /dispatch/actions':
+        return named(sim.dispatch.act(body, key))
       case 'POST /invites/open':
         return sim.openInvite(body.code)
       case 'POST /auth/email/start':
@@ -114,7 +130,8 @@ export async function localServer() {
     if (link) {
       links.delete(url.pathname) // one use, like a real sign-in link
       const sid = randomUUID()
-      clients.set(sid, (await as(nobody(), () => sim.signIn(link))).client)
+      const signIn = () => sim.signIn(link.businessId, link.employeeId)
+      clients.set(sid, (await as(nobody(), signIn)).client)
       setCookie(res, sid)
       res.writeHead(302, { Location: '/' })
       return res.end()
@@ -139,6 +156,8 @@ export async function localServer() {
     const origin = req.headers.origin
     if (method !== 'GET' && origin !== `http://${req.headers.host}`) return send(res, 403)
     const path = url.pathname.slice('/partner/v1'.length)
+    if (!distribution.offered && /^\/(dispatch|team|devices)(\/|$)/.test(path))
+      return send(res, 404, { error: 'no_route' })
     const cutting = faults.cut && path.endsWith('/commands') && /offer/.test(text)
     if (cutting && faults.cut === 'before') return res.socket?.destroy()
 
@@ -182,10 +201,11 @@ export async function localServer() {
     codes,
     faults,
     mail,
-    /** The address a WhatsApp sign-in message would carry. */
-    whatsappLink(businessId: string) {
+    distribution,
+    /** The address a WhatsApp sign-in message would carry. Without an employee, the owner. */
+    whatsappLink(businessId: string, employeeId?: string) {
       const path = `/__test/wa/${randomUUID()}`
-      links.set(path, businessId)
+      links.set(path, { businessId, employeeId })
       return url + path
     },
     request: (businessId: string, requestId: string): Promise<PartnerRequest> =>

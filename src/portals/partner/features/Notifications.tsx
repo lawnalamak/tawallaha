@@ -5,18 +5,22 @@ import { Badge, Button, Empty, PageHead } from '../ui/core'
 
 export function Notifications() {
   const { t, f } = useApp()
-  const { ws, act } = useWorkspace()
+  const { ws, act, performs } = useWorkspace()
   const unread = ws.notifications.filter((n) => !n.read)
-  const read = (ids: string[]) => ids.length && act({ type: 'read_notifications', ids }, '')
+  const records = performs('read_notifications')
+  const read = (ids: string[]) =>
+    records && ids.length && act({ type: 'read_notifications', ids }, '')
   return (
     <div className="page">
       <PageHead title={t.notifications.title}>
         {unread.length > 0 && (
           <>
             <Badge tone="attention">{fill(t.notifications.unread, { n: unread.length })}</Badge>
-            <Button compact onClick={() => read(unread.map((n) => n.id))}>
-              {t.notifications.markAll}
-            </Button>
+            {records && (
+              <Button compact onClick={() => read(unread.map((n) => n.id))}>
+                {t.notifications.markAll}
+              </Button>
+            )}
           </>
         )}
       </PageHead>

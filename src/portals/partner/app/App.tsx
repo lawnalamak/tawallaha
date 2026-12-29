@@ -2,6 +2,7 @@ import { LockKeyhole } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '../../../../shared/contracts/partner'
 import { Auth } from '../features/Auth'
+import { Account } from '../features/Account'
 import { Assistant } from '../features/assistant/Assistant'
 import { Business } from '../features/business/Business'
 import { Home } from '../features/Home'
@@ -9,12 +10,13 @@ import { Invite } from '../features/Invite'
 import { Notifications } from '../features/Notifications'
 import { RequestDetail } from '../features/requests/RequestDetail'
 import { RequestList } from '../features/requests/RequestList'
+import { Tasks } from '../features/tasks/Tasks'
 import { OfferPage } from '../features/requests/OfferPage'
 import { Button, ErrorState, Skeleton } from '../ui/core'
 import { AppContext, useApp, useData, WorkspaceContext } from './context'
 import { rememberDestination, takeDestination } from './destination'
 import { parseHash, replace, useRoute } from './router'
-import { guard, identity, sessionReader } from './sessionGuard'
+import { guard, guardDispatch, identity, sessionReader } from './sessionGuard'
 import { Shell, useSignOut } from './Shell'
 
 export function App() {
@@ -137,8 +139,12 @@ function Bound({
     () => guard(app.gateway, who, read, () => refuse(who)),
     [app.gateway, who, read, refuse],
   )
+  const dispatch = useMemo(
+    () => guardDispatch(app.dispatch, who, read, () => refuse(who)),
+    [app.dispatch, who, read, refuse],
+  )
   return (
-    <AppContext.Provider value={{ ...app, gateway }}>
+    <AppContext.Provider value={{ ...app, gateway, dispatch }}>
       <SignedIn session={session} />
     </AppContext.Provider>
   )
@@ -171,14 +177,17 @@ function Locked({ checked, retry }: { checked: boolean; retry: () => void }) {
 }
 
 function SignedIn({ session }: { session: Session }) {
+  const { dispatch } = useApp()
   const { data, error, retry } = useData((g) => g.workspace(), [])
+  const team = useData(() => dispatch.snapshot(), [dispatch])
   const route = useRoute()
   const [page, id, sub] = route.path
   useEffect(() => {
     scrollTo(0, 0)
   }, [page, id, sub])
 
-  if (!data)
+  // Both are waited for, so buttons do not appear or vanish a moment after the screen.
+  if (!data || (team.data === undefined && !team.error))
     return (
       <main className="main" id="main">
         {error ? <ErrorState error={error} retry={retry} /> : <Skeleton />}
@@ -197,6 +206,10 @@ function SignedIn({ session }: { session: Session }) {
       ) : (
         <RequestList />
       )
+    ) : page === 'tasks' ? (
+      <Tasks />
+    ) : page === 'account' ? (
+      <Account />
     ) : page === 'assistant' ? (
       <Assistant />
     ) : page === 'business' ? (
@@ -207,7 +220,9 @@ function SignedIn({ session }: { session: Session }) {
       <Home />
     )
   return (
-    <WorkspaceContext.Provider value={{ ws: data, role: session.role, employeeId: session.employeeId }}>
+    <WorkspaceContext.Provider
+      value={{ ws: data, role: session.role, employeeId: session.employeeId, team: team.data ?? null }}
+    >
       <Shell>{screen}</Shell>
     </WorkspaceContext.Provider>
   )

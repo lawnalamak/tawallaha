@@ -1,10 +1,12 @@
 import { useVoice, VoiceStatus } from '../voice'
-import { Bell, Bot, Briefcase, House, Inbox, LogOut } from 'lucide-react'
+import { Bell, CircleUserRound, House, Inbox, ListChecks, LogOut } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Brand, LanguageButton } from '../features/Brand'
 import { forgetStored } from '../features/EmailCode'
 import { SimulationBar } from '../features/SimulationBar'
+import { DutyBar, useBranchLabel } from '../features/DutyBar'
 import { SIMULATOR } from './mode'
+import { API_BASE } from '../data/apiBase'
 import { Button } from '../ui/core'
 import { errorText, useApp, useData, useWorkspace } from './context'
 import { forgetDestination } from './destination'
@@ -42,21 +44,26 @@ export function useSignOut() {
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useApp()
   const signOut = useSignOut()
-  const { ws } = useWorkspace()
+  const { ws, team, employeeId } = useWorkspace()
   const [page = ''] = useRoute().path
   const online = useOnline()
   const waiting = useData((g) => g.dashboard(), []).data?.counts.awaiting_reply ?? 0
   const unread = ws.notifications.filter((n) => !n.read).length
+  const branch = useBranchLabel()
+  const mine =
+    team?.items.filter((i) => i.employeeId === employeeId && i.progress !== 'closed').length ?? 0
+  // Business pages and the assistant are reached from the account.
+  const current = ['business', 'assistant'].includes(page) ? 'account' : page
   const items = [
     { page: '', label: t.nav.home, Icon: House, count: 0 },
     { page: 'requests', label: t.nav.requests, Icon: Inbox, count: waiting },
-    { page: 'assistant', label: t.nav.assistant, Icon: Bot, count: 0 },
-    { page: 'business', label: t.nav.business, Icon: Briefcase, count: 0 },
+    { page: 'tasks', label: t.nav.tasks, Icon: ListChecks, count: mine },
     { page: 'notifications', label: t.nav.notifications, Icon: Bell, count: unread },
+    { page: 'account', label: t.nav.account, Icon: CircleUserRound, count: 0 },
   ]
   const links = (size: number) =>
     items.map(({ page: to, label, Icon, count }) => (
-      <a key={to} href={href(to)} aria-current={page === to ? 'page' : undefined}>
+      <a key={to} href={href(to)} aria-current={current === to ? 'page' : undefined}>
         <Icon size={size} aria-hidden />
         <span>{label}</span>
         {count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
@@ -88,6 +95,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
           <footer>
             <strong>{ws.business.name}</strong>
+            <span className="muted small">{branch}</span>
             <LanguageButton />
             <Button compact variant="ghost" onClick={signOut}>
               <LogOut size={15} aria-hidden />
@@ -98,6 +106,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <div style={{ minWidth: 0 }}>
           <header className="topbar">
             <Brand />
+            <div className="who">
+              <strong>{ws.business.name}</strong>
+              <span>{branch}</span>
+            </div>
             <div className="row">
               <LanguageButton />
               <Button compact variant="ghost" onClick={signOut} aria-label={t.common.signOut}>
@@ -105,6 +117,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </Button>
             </div>
           </header>
+          <DutyBar />
           <main className="main" id="main" tabIndex={-1}>
             {!SIMULATOR && <Receiver key={ws.business.id} />}
             {children}
@@ -128,7 +141,7 @@ function Receiver() {
     const tab = crypto.randomUUID()
     const identity = [ws.business.id, employeeId, role].join(':')
     line.open(async input => {
-      const res = await fetch('/partner/v1/voice', { method:'POST', headers:{
+      const res = await fetch(API_BASE + '/partner/v1/voice', { method:'POST', credentials:'include', headers:{
         'Content-Type':'application/json', 'x-partner-identity':identity,
       }, body:JSON.stringify({ ...input, tab }), signal:AbortSignal.timeout(8500) })
       if (!res.ok) throw Error('voice unavailable')

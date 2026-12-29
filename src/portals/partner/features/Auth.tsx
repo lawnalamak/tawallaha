@@ -8,6 +8,7 @@ import {
 import { PHONE_RETURNS } from '../../../../shared/contracts/partner/phone'
 import { PRIVACY_URL, SUPPORT_EMAIL } from '../app/config'
 import { SIMULATOR } from '../app/mode'
+import { API_BASE } from '../data/apiBase'
 import { errorText, useApp } from '../app/context'
 import { peekDestination, safeDestination } from '../app/destination'
 import { href, useRoute } from '../app/router'
@@ -38,7 +39,11 @@ export function Auth({
     // A check the person has walked away from has no answer to report.
     let left = false
     const timeout = setTimeout(() => controller.abort(), 6000)
-    fetch('/partner/v1/availability', { signal: controller.signal, cache: 'no-store' })
+    fetch(API_BASE + '/partner/v1/availability', {
+      signal: controller.signal,
+      cache: 'no-store',
+      credentials: 'include',
+    })
       .then(async (response) => response.ok && (await response.json()).email === true)
       .then((ready) => !left && setEmailReady(ready))
       .catch(() => !left && setEmailReady(false))

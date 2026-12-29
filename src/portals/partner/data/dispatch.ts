@@ -34,6 +34,8 @@ export type DispatchGateway = {
 }
 
 const invites = z.array(teamInvite).max(20)
+const ASK_AGAIN_AFTER = 5 * 60_000
+type Probe = (ask: () => Promise<DispatchSnapshot>) => Promise<DispatchSnapshot | null>
 
 /** Turns "this route does not exist" into null; every other failure is passed on. */
 const offered = <T>(answer: Promise<T>) =>
@@ -42,23 +44,38 @@ const offered = <T>(answer: Promise<T>) =>
     throw error
   })
 
-export function httpDispatch(base = '', fetcher: typeof fetch = fetch, pollMs = 15_000): DispatchGateway {
-  return client(base, fetcher, changes(pollMs), null)
+export function httpDispatch(
+  base = '',
+  fetcher: typeof fetch = fetch,
+  /** How often an open screen re-reads, or a watcher shared with another client. */
+  watch: number | Changes = 15_000,
+  now: () => number = Date.now,
+): DispatchGateway {
+  /** Asking a server that has no such route on every refresh would only repeat the same answer. */
+  let missingUntil = 0
+  const probe: Probe = async (ask) => {
+    if (now() < missingUntil) return null
+    const answer = await offered(ask())
+    if (answer === null) missingUntil = now() + ASK_AGAIN_AFTER
+    return answer
+  }
+  return client(base, fetcher, typeof watch === 'number' ? changes(watch) : watch, probe, null)
 }
 
 function client(
   base: string,
   fetcher: typeof fetch,
   watch: Changes,
+  probe: Probe,
   screen: string | null,
 ): DispatchGateway {
   const call = transport(base, fetcher, screen)
   const device = (body: object, key: string) =>
     call(['POST', dispatchPaths.devices], deviceReceipt, { body, key })
   return {
-    boundTo: (identity) => client(base, fetcher, watch, identity),
+    boundTo: (identity) => client(base, fetcher, watch, probe, identity),
     subscribe: watch.subscribe,
-    snapshot: () => offered(call(['GET', dispatchPaths.snapshot], dispatchSnapshot)),
+    snapshot: () => probe(() => call(['GET', dispatchPaths.snapshot], dispatchSnapshot)),
     async act(action, key) {
       try {
         const next = await call(['POST', dispatchPaths.action], dispatchSnapshot, { body: action, key })

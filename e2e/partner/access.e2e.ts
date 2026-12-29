@@ -55,7 +55,10 @@ test('roles only see the actions they are allowed to take', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'أرسل عرضًا' })).toHaveCount(0)
   await page.goto('/#/business/profile')
   await expect(page.getByText('صلاحيتك للعرض فقط')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'حفظ' })).toBeDisabled()
+  // Still disabled for this role, and now not shown at all.
+  const save = page.locator('fieldset button', { hasText: 'حفظ' })
+  await expect(save).toBeDisabled()
+  await expect(save).toBeHidden()
 })
 
 test('signed-out visitors cannot reach inside pages', async ({ page }) => {

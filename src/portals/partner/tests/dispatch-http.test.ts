@@ -118,3 +118,17 @@ test('a device is registered and removed through the devices route', async () =>
   assert.deepEqual(seen[0].body, { type: 'subscribe', platform: 'android', token: 'token-value' })
   assert.deepEqual(seen[1].body, { type: 'unsubscribe', deviceId: 'd1' })
 })
+
+test('a server without task distribution is left alone for a while, then asked again', async () => {
+  const missing = () => json({ error: { code: 'no_route' } }, 404)
+  const { seen, fetcher } = server(missing(), json(snapshot))
+  let time = 0
+  const dispatch = httpDispatch('', fetcher, 15_000, () => time)
+  assert.equal(await dispatch.snapshot(), null)
+  time = 4 * 60_000
+  assert.equal(await dispatch.boundTo('biz:emp:owner').snapshot(), null)
+  assert.equal(seen.length, 1)
+  time = 5 * 60_000
+  assert.deepEqual(await dispatch.snapshot(), snapshot)
+  assert.equal(seen.length, 2)
+})

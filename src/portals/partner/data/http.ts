@@ -18,8 +18,13 @@ import {
 import { changes, type Changes } from './changes'
 import { transport } from './transport'
 
-export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 15_000): PartnerGateway {
-  return client(base, fetcher, changes(pollMs), null)
+export function httpGateway(
+  base = '',
+  fetcher: typeof fetch = fetch,
+  /** How often an open screen re-reads, or a watcher shared with another client. */
+  watch: number | Changes = 15_000,
+): PartnerGateway {
+  return client(base, fetcher, typeof watch === 'number' ? changes(watch) : watch, null)
 }
 
 /** One view of the service: `screen` is the identity it was drawn for, or null before sign-in. */

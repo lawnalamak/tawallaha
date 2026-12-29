@@ -43,6 +43,9 @@ test('invitation, email sign-in, the same request, an offer, and on to completio
   page,
   server,
 }) => {
+  // This server also carries a job out. It has to say so, or the execution buttons stay hidden.
+  server.distribution.offered = true
+  server.distribution.capabilities = ['execution']
   const id = await server.target(DEMO_INVITE)
   const request = await server.request('biz_a', id)
   await page.goto(invite(server))
@@ -70,6 +73,19 @@ test('invitation, email sign-in, the same request, an offer, and on to completio
   await page.goto(invite(server))
   await expect(page).toHaveURL(`${server.url}/#/requests/${id}`)
   expect((await server.request('biz_a', id)).offers).toHaveLength(1)
+})
+
+test('on a server that cannot carry a job out, a chosen offer offers no execution step', async ({
+  page,
+  server,
+}) => {
+  const id = await onRequest(page, server)
+  await sendOffer(page, '200')
+  await server.customer('biz_a', 'select_offer', id)
+  await page.reload()
+  await expect(page.locator('#next-step')).toBeVisible()
+  for (const name of ['أكّد الموعد', 'بدأت التنفيذ', 'انتهيت من العمل'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
 })
 
 test('a lost offer closes the request without a second one', async ({ page, server }) => {

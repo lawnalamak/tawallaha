@@ -59,7 +59,7 @@ function SignInEmail() {
 
 export function Settings() {
   const { t } = useApp()
-  const { ws, act, busy, can } = useWorkspace()
+  const { ws, act, busy, can, performs } = useWorkspace()
   const [confirming, setConfirming] = useState(false)
   const prefs = ws.notificationPrefs
   const save = (patch: Partial<typeof prefs>) =>
@@ -69,7 +69,10 @@ export function Settings() {
       <SignInEmail />
       <section className="panel stack tight">
         <h2>{t.business.notifPrefs}</h2>
-        <fieldset disabled={!can('business.write')} className="stack tight">
+        {can('business.write') && !performs('save_notification_prefs') && (
+          <Notice>{t.common.notYet}</Notice>
+        )}
+        <fieldset disabled={!performs('save_notification_prefs')} className="stack tight">
           <label className="check">
             <input
               type="checkbox"
@@ -121,7 +124,7 @@ export function Settings() {
         {ws.dataDeletionRequestedAt ? (
           <Notice tone="attention">{t.business.deleteRequested}</Notice>
         ) : (
-          can('team.manage') && (
+          performs('request_data_deletion') && (
             <div>
               <Button variant="danger" onClick={() => setConfirming(true)}>
                 {t.business.deleteData}

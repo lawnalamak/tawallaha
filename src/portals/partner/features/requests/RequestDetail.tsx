@@ -17,6 +17,7 @@ import { FileList } from '../../ui/files'
 import { Rail, StateBadge } from '../../ui/status'
 import { NotAvailable } from '../NotAvailable'
 import { CommandSheet, type SheetKind } from './sheets'
+import { Holder } from '../tasks/Holder'
 import { Unconfirmed, UnverifiedOffer, useOfferNow, useOfferSend } from './useOfferSend'
 
 export function RequestDetail({ id }: { id: string }) {
@@ -105,6 +106,7 @@ function Detail({ request: r, recheck }: { request: PartnerRequest; recheck: () 
           )}
         </div>
         <div className="stack">
+          <Holder request={r} />
           <section className="panel stack tight">
             <h2>{t.detail.privacyTitle}</h2>
             {r.contact || r.exactLocation ? (
@@ -189,7 +191,12 @@ function NextStep({
   // An offer is still waiting for an answer: starting another could duplicate it.
   const unconfirmed = offer.pending !== null
   const { t, toast, gateway } = useApp()
-  const { can: permitted } = useWorkspace()
+  const { runs, team, role, employeeId, has } = useWorkspace()
+  // With assignment on, a technician carries out only what was given to them.
+  const theirs =
+    role !== 'technician' ||
+    !has('assign') ||
+    Boolean(team?.items.some((i) => i.requestId === r.id && i.employeeId === employeeId))
   const { busy, write } = useWrite()
   // A withdrawal is of the offer the sheet showed, so the sheet keeps its mark.
   const [sheet, setSheet] = useState<{ kind: SheetKind; seen: string } | null>(null)
@@ -207,7 +214,8 @@ function NextStep({
     toast(`${t.error.offer_changed} ${now(r.offers)}`, true)
   }, [moved, busy])
   const step = nextStep(r.state)
-  const allowed = (type: RequestCommand['type']) => can(r, type) && permitted(commandPermission(type))
+  const allowed = (type: RequestCommand['type']) =>
+    can(r, type) && runs(type) && (theirs || commandPermission(type) !== 'execution.write')
   const send = async (command: RequestCommand) => {
     const seen = command.type === 'withdraw_offer' ? sheet?.seen : undefined
     if (lost && command.type === 'withdraw_offer') return

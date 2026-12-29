@@ -11,7 +11,7 @@ import { Badge, Button, Field, Notice, PageHead } from '../../ui/core'
 
 export function Assistant() {
   const { t } = useApp()
-  const { can } = useWorkspace()
+  const { performs } = useWorkspace()
   return (
     <div className="page">
       <PageHead title={t.assistant.title}>
@@ -26,7 +26,10 @@ export function Assistant() {
           <Suggestions />
           <Log />
         </div>
-        <fieldset disabled={!can('assistant.manage')}>
+        <fieldset
+          disabled={!performs('save_assistant')}
+          className={performs('save_assistant') ? undefined : 'readonly'}
+        >
           <Rules />
         </fieldset>
       </div>
@@ -36,7 +39,7 @@ export function Assistant() {
 
 function Suggestions() {
   const { t } = useApp()
-  const { ws, act, busy, can } = useWorkspace()
+  const { ws, act, busy, performs } = useWorkspace()
   const { data } = useData(
     (g) =>
       g.list({
@@ -67,7 +70,7 @@ function Suggestions() {
       {pending.map((s) => (
         <Card key={s.id} suggestion={s} />
       ))}
-      {ws.assistant.enabled && can('offers.write') && open.length > 0 && (
+      {ws.assistant.enabled && performs('request_suggestion') && open.length > 0 && (
         <ul className="list">
           {open.map((r) => (
             <li key={r.id} className="row between">
@@ -89,7 +92,7 @@ function Suggestions() {
 
 function Card({ suggestion: s }: { suggestion: Suggestion }) {
   const { t } = useApp()
-  const { act, busy, can } = useWorkspace()
+  const { act, busy, performs } = useWorkspace()
   const [reply, setReply] = useState(s.reply)
   // Approving a reply stays here; turning it into an offer is a separate, explicit choice.
   const decide = async (approve: boolean, toOffer = false) => {
@@ -122,7 +125,7 @@ function Card({ suggestion: s }: { suggestion: Suggestion }) {
         dir="auto"
         onChange={(e) => setReply(e.target.value)}
       />
-      {can('assistant.manage') && (
+      {performs('decide_suggestion') && (
         <div className="row">
           <Button variant="primary" compact busy={busy} onClick={() => void decide(true)}>
             {t.assistant.approve}
