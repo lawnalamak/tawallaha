@@ -385,9 +385,7 @@ async function understand(
     out && !out.degraded ? out.intent : undefined,
   )
   if (!out || out.degraded) return null
-  cfg.intelligence!.onRefused?.(
-    out.violations.filter((v) => v.startsWith('unknown_task:')).length,
-  )
+  cfg.intelligence!.onRefused?.(out.violations.filter((v) => v.startsWith('unknown_task:')).length)
   const before = new Set(cfg.intelligence!.tasks.map((t) => t.id))
   return {
     text: JSON.stringify(out.route),
