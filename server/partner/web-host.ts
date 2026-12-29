@@ -193,13 +193,16 @@ export default {
       })
     }
     if (path === root) return Response.redirect(origin + root + '/', 308)
+    const installFile = path === root + '/manifest.webmanifest' ? 'application/manifest+json'
+      : path === root + '/sw.js' ? 'text/javascript' : undefined
     if (
-      path !== root + '/' &&
+      !installFile && path !== root + '/' &&
       !/^\/partners\/portal\/assets\/[\w.-]+\.(js|css|woff2?|webp|png|svg)$/.test(path)
     )
       return missing()
     const asset = await env.ASSETS.fetch(new Request(origin + path, { method: req.method }))
     const headers = new Headers(asset.headers)
+    if (installFile && asset.ok) headers.set('content-type', installFile + '; charset=utf-8')
     headers.set('cache-control', 'no-store')
     // Keep same-origin POSTs identifiable without forwarding invitation paths or query strings.
     headers.set('referrer-policy', 'strict-origin')

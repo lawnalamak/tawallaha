@@ -22,6 +22,18 @@ try {
   }
   assert.equal((await mf.dispatchFetch(origin+'/partners',{method:'POST'})).status,404)
   assert.equal((await get('/partners/portal')).status,308)
+  for (const [file, type] of [['manifest.webmanifest','application/manifest+json'], ['sw.js','text/javascript']]) {
+    const url = '/partners/portal/' + file
+    const reply = await get(url + '?v=2')
+    assert.equal(reply.status, 200)
+    assert.equal(reply.headers.get('content-type'), type + '; charset=utf-8')
+    assert.equal(reply.headers.get('cache-control'), 'no-store')
+    assert.equal(await reply.text(), 'asset')
+    assert.equal((await mf.dispatchFetch(origin + url, {method:'HEAD'})).status, 200)
+    assert.equal((await mf.dispatchFetch(origin + url, {method:'POST'})).status, 404)
+    assert.equal((await get(url + '.bak')).status, 404)
+    assert.equal((await get('/partners/' + file)).status, 404)
+  }
   const portal = await get('/partners/portal/')
   assert.equal(portal.headers.get('referrer-policy'),'strict-origin')
   assert.equal(await portal.text(),'asset')
