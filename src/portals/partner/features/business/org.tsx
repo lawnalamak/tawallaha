@@ -132,6 +132,9 @@ export function Team() {
   const [errors, setErrors] = useState<{ name?: string; phone?: string }>({})
   const set = (patch: Partial<Employee>) => setEditing((e) => e && { ...e, ...patch })
   const open = (e: Employee) => (setErrors({}), setEditing(e))
+  const original = ws.employees.find((e) => e.id === editing?.id)
+  const owner = original?.role === 'owner'
+  const invited = !original || original.state === 'invited'
   async function submit(e: FormEvent) {
     e.preventDefault()
     const person = editing!
@@ -168,7 +171,7 @@ export function Team() {
               <Button compact onClick={() => open(e)}>
                 {t.common.edit}
               </Button>
-              {e.id !== employeeId && (
+              {e.role !== 'owner' && e.id !== employeeId && (
                 <Button
                   compact
                   variant="ghost"
@@ -209,13 +212,14 @@ export function Team() {
                 className="ltr"
                 inputMode="tel"
                 value={editing.phone}
+                readOnly={!invited || owner}
                 maxLength={20}
                 onChange={(e) => set({ phone: e.target.value })}
               />
             </Field>
             <Field label={t.business.role}>
-              <select value={editing.role} onChange={(e) => set({ role: e.target.value as Role })}>
-                {ROLES.map((r) => (
+              <select disabled={owner} value={editing.role} onChange={(e) => set({ role: e.target.value as Role })}>
+                {ROLES.filter((r) => (owner ? r === 'owner' : r !== 'owner')).map((r) => (
                   <option key={r} value={r}>
                     {t.role[r]}
                   </option>
@@ -225,7 +229,7 @@ export function Team() {
             <p className="muted small">
               {t.business.can}: {GRANTS[editing.role].map((p) => permissionLabel(t, p)).join('، ')}
             </p>
-            {ws.branches.length > 0 && (
+            {!owner && ws.branches.length > 0 && (
               <fieldset className="field">
                 <legend>{t.business.employeeBranches}</legend>
                 {ws.branches.map((b) => (
@@ -246,7 +250,10 @@ export function Team() {
                 ))}
               </fieldset>
             )}
-            {editing.id && editing.id !== employeeId && (
+            {(invited || (original?.state === 'disabled' && editing.state === 'active')) && (
+              <p className="muted small">{t.business.inviteHelp}</p>
+            )}
+            {!owner && !invited && editing.id !== employeeId && (
               <label className="check">
                 <input
                   type="checkbox"

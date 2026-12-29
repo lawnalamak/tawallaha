@@ -21,6 +21,8 @@ test('with no task distribution, only what the live server does today is offered
 
 test('each capability opens its own actions and no others', () => {
   assert.equal(canRunAction('save_employee', only('team')), true)
+  assert.equal(canRunAction('save_time_off', only('availability', 'profile')), false)
+  assert.equal(canRunAction('remove_time_off', only('availability', 'profile')), false)
   assert.equal(canRunAction('save_branch', only('team')), false)
   assert.equal(canRunAction('remove_branch', only('branches')), true)
   assert.equal(canRunCommand('report_done', only('execution')), true)

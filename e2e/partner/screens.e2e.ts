@@ -100,6 +100,8 @@ test('the business forms save', async ({ page }) => {
   await page.goto('/#/business/team')
   await press(page, 'ادعُ موظفًا')
   dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/خلال ٧ أيام/)).toBeVisible()
+  await expect(dialog.locator('option[value="owner"]')).toHaveCount(0)
   await dialog.getByLabel('الاسم').fill('موظف تجريبي')
   await dialog.getByLabel('رقم الجوال').fill('0500000088')
   await dialog.getByRole('button', { name: 'حفظ' }).click()

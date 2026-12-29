@@ -612,6 +612,7 @@ export const en: Dictionary = {
     noBranches: 'No branches. The business works from one location.',
     active: 'Active',
     inactive: 'Paused',
+    inviteHelp: 'After saving, ask the employee to sign in to the partner portal with this number within 7 days, verify it with a WhatsApp code and accept the invitation.',
     addEmployee: 'Invite employee',
     role: 'Role',
     invited: 'Waiting for number confirmation',
