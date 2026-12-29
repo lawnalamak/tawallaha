@@ -176,12 +176,11 @@ export async function refreshOffers(env: Env, state: State) {
       requestId: r.id,
       saved: old?.saved ?? false,
       previousPrice:
-        old &&
-        old.currency === item.currency &&
-        old.priceKind === item.priceKind &&
-        old.price !== item.price
-          ? old.price
-          : old?.previousPrice,
+        old && old.currency === item.currency && old.priceKind === item.priceKind
+          ? old.price !== item.price
+            ? old.price
+            : old.previousPrice
+          : undefined,
       scheduledStart: item.start,
       durationMinutes: item.minutes,
     })
