@@ -224,10 +224,17 @@ test('an angry correction still searches the city the customer now names', async
 })
 
 // ---- Shops' automatic messages around a sign-in code ----
+const awayMessage = [
+  'أهلاً بك في متجر المثال 🌷',
+  'وصلتنا رسالتك خارج ساعات العمل، ونعتذر عن تأخر رد الموظف.',
+  'ساعات العمل يومياً: من ١٠ صباحاً إلى ٩ مساءً.',
+  'اكتب تفاصيل طلبك أو استفسارك هنا، وسنتابعها خلال الدوام. ويمكنك استخدام الخيارات المتاحة لمتابعة طلبك واستلام ملفاتك على مدار الساعة.',
+].join('\n\n')
 const autoReplies: [said: string, todo?: string][] = [
   ['شكرًا لتواصلكم مع شركة النظافة، أوقات العمل من ٨ إلى ٥ وسيتم الرد قريبًا'],
   ['شكراً لتواصلك مع متجر الندى، رقم مراجعتك 482913 وسيتم الرد قريباً'],
   ['باقاتنا تبدأ من ١٢٠٠٠ ريال، للحجز تواصلوا على الإدارة'],
+  [awayMessage],
   ['أهلاً بك في متجر العنبر للعطور، كيف نقدر نخدمك؟'],
   ['عزيزنا العميل تم استلام طلبكم وسيتواصل معكم المندوب'],
   ['تم تأكيد حجزكم رقم ABC123، نتمنى لكم إقامة سعيدة'],
@@ -246,6 +253,8 @@ for (const [said, todo] of autoReplies)
 
 // A person's words attached to a shop's card must be answered.
 const attached: [said: string, todo?: string][] = [
+  [awayMessage + '\nأبي كهربائي بالجبيل'],
+  [awayMessage + '\nمتى يفتحون؟'],
   ['دوامنا من ٩ الصبح إلى ١٠ الليل\nبس عندكم توصيل؟'],
   ['ساعات العمل من ٩ إلى ٥، عايز حد يشوف طلبي'],
   ['ساعات الدوام من ٨ إلى ٤، السيارة واقفة عندي من أمس'],
@@ -271,7 +280,7 @@ const hoursCard = '🕛 ساعات العمل:\nالسبت – الخميس\n2:0
 const welcomeCard = 'أهلاً بك في متجر المثال 🌷'
 const englishCard = 'Thanks for contacting our team. We will reply tomorrow.'
 const numberedCard = 'شكراً لتواصلك مع متجر الندى، رقم مراجعتك 482913 وسيتم الرد قريباً'
-const cards = [thanks, hoursCard, welcomeCard, englishCard]
+const cards = [thanks, hoursCard, welcomeCard, englishCard, awayMessage]
 const cardTraces = /متجر المثال|متجر الندى|شركة النظافة|السبت – الخميس|Thanks for contacting/
 
 /** A code asked for as the portal does it. Returns the step that types it. */
