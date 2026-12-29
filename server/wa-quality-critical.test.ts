@@ -5,6 +5,7 @@
 // runs and reports without failing the suite, and counts as a failure in the delivery.
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash, createHmac } from 'node:crypto'
 import { claimsAction } from './intelligence/quality/action.js'
 import { world, sleep, until, type World } from './wa-partner-harness.js'
 
@@ -257,6 +258,193 @@ for (const [said, todo] of attached)
     mock(w)
     assert.ok(await deliver(w, fresh(), said), said)
   })
+
+// ---- Contrasting cases around a real code: the card alone, and a customer who copied it ----
+const codeOn = {
+  ...env,
+  PARTNER_OTP: 'on',
+  PARTNER_OTP_TEMPLATE: 'tawallaha_login_code',
+  PARTNER_OTP_SENDER_ID: '22',
+}
+const thanks = 'شكرًا لتواصلكم مع شركة النظافة، أوقات العمل من ٨ إلى ٥ وسيتم الرد قريبًا'
+const hoursCard = '🕛 ساعات العمل:\nالسبت – الخميس\n2:00 م – 10:00 م'
+const welcomeCard = 'أهلاً بك في متجر المثال 🌷'
+const englishCard = 'Thanks for contacting our team. We will reply tomorrow.'
+const numberedCard = 'شكراً لتواصلك مع متجر الندى، رقم مراجعتك 482913 وسيتم الرد قريباً'
+const cards = [thanks, hoursCard, welcomeCard, englishCard]
+const cardTraces = /متجر المثال|متجر الندى|شركة النظافة|السبت – الخميس|Thanks for contacting/
+
+/** A code asked for as the portal does it. Returns the step that types it. */
+async function challenge(w: World, phone: string) {
+  const state = createHash('sha256').update(phone).digest('hex')
+  const asked = await w.call('partner/phone/code/send', {
+    state,
+    phone,
+    source: 'src-' + phone,
+    consent: true,
+  })
+  assert.equal(asked.status, 200, JSON.stringify(asked.body))
+  const template = (w.sent as any[]).filter((m) => m.to === phone && m.type === 'template').at(-1)
+  const code = template.template.components[0].parameters[0].text
+  return () => w.call('partner/phone/code/verify', { state, challengeId: asked.body.challengeId, code })
+}
+const waiting = async (w: World, from: string) =>
+  !!(await w.raw(w.room(from), 'partner-flags'))?.codeUntil
+
+/** A signed delivery carrying fields that `say` does not build. */
+async function post(w: World, from: string, message: object) {
+  const value = {
+    metadata: { phone_number_id: '22' },
+    messages: [
+      { from, id: 'raw.' + from, timestamp: String(Math.floor(Date.now() / 1000)), ...message },
+    ],
+  }
+  const body = JSON.stringify({
+    object: 'whatsapp_business_account',
+    entry: [{ id: '11', changes: [{ field: 'messages', value }] }],
+  })
+  const r = await w.mf.dispatchFetch('https://pilot.example/webhook', {
+    method: 'POST',
+    body,
+    headers: {
+      'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'fixture-sign').update(body).digest('hex'),
+    },
+  })
+  assert.equal(r.status, 200)
+  await sleep(1200)
+  await w.settle(from)
+}
+
+test('cards alone during a code sign-in get nothing, and the next request arrives once', async (t) => {
+  const w = await world(t, codeOn)
+  const m = mock(w, { searching: true })
+  const from = fresh()
+  const enter = await challenge(w, from)
+  for (const card of [...cards, numberedCard]) await w.say(from, card)
+  await sleep(1200)
+  await w.settle(from)
+  assert.deepEqual(w.texts(from), [])
+  assert.equal(m.routed.length, 0)
+  assert.deepEqual((await w.read(from))?.history ?? [], [])
+  // The real request, delivered twice under one id.
+  for (let i = 0; i < 2; i++) {
+    await w.say(from, 'أبي سباك بالرياض', undefined, 'real-request')
+    await until(async () => w.texts(from).length > 0, 'the reply')
+    await w.settle(from)
+  }
+  assert.equal(w.texts(from).length, 1)
+  assert.equal(m.routed.length, 1)
+  assert.equal(m.searched.length, 1)
+  assert.doesNotMatch(m.routed[0] + m.searched[0], cardTraces)
+  assert.ok(await waiting(w, from), 'the code is still waited for')
+  assert.equal((await enter()).status, 200, 'the code still signs in')
+  assert.notEqual((await enter()).status, 200, 'and only once')
+})
+
+for (const card of cards)
+  test(`during a code sign-in, the card with the customer’s question is answered once: ${card.split('\n')[0]}`, async (t) => {
+    const w = await world(t, codeOn)
+    const m = mock(w)
+    const from = fresh()
+    const enter = await challenge(w, from)
+    assert.equal(await deliver(w, from, card), '')
+    await send(w, from, card + '\nوش رايك بكلامهم؟')
+    assert.equal(w.texts(from).length, 1)
+    assert.equal(m.routed.length, 1)
+    assert.equal((await enter()).status, 200)
+  })
+
+// The customer adds what they need under the copied card, without a question mark.
+const swallowed = 'the whole message is dropped as a notice, with no reply'
+const underCard: [card: string, request: string, todo?: string][] = [
+  [thanks, 'أبي سباك بالرياض'],
+  [thanks, 'الثلاجة ما تبرد من أمس', swallowed],
+  [thanks, 'نحتاج سباك بالرياض', swallowed],
+  [englishCard, 'My fridge stopped cooling', swallowed],
+  [welcomeCard, 'المكيف خربان', swallowed],
+  [welcomeCard, 'الثلاجة ما تبرد من أمس'],
+  [hoursCard, 'الثلاجة ما تبرد من أمس'],
+]
+for (const [card, request, todo] of underCard)
+  test(
+    `a request under a copied card arrives once: ${card.split('\n')[0]} + ${request}`,
+    { todo },
+    async (t) => {
+      const w = await world(t, codeOn)
+      const m = mock(w)
+      const from = fresh()
+      const enter = await challenge(w, from)
+      await deliver(w, from, card + '\n' + request)
+      assert.equal(w.texts(from).length, 1)
+      assert.equal(m.routed.length, 1)
+      assert.equal((await enter()).status, 200)
+    },
+  )
+
+// Six digits are held back while a code waits, whoever wrote them.
+test('a request quoting a six-digit reference waits for the code, then arrives', async (t) => {
+  const w = await world(t, codeOn)
+  const m = mock(w)
+  const from = fresh()
+  const enter = await challenge(w, from)
+  const message = numberedCard + '\nأبي أتابع الطلب'
+  assert.match(await send(w, from, message), /لا ترسل الرمز/)
+  assert.equal(m.routed.length, 0)
+  assert.doesNotMatch(JSON.stringify(await w.read(from)), /482913/)
+  assert.ok(await waiting(w, from))
+  assert.equal((await enter()).status, 200)
+  await send(w, from, message)
+  assert.equal(m.routed.length, 1)
+})
+
+test(
+  'the card a customer quoted is not carried into their next request',
+  { todo: 'it stays in the history as part of the customer’s own message' },
+  async (t) => {
+    const w = await world(t, env)
+    const m = mock(w)
+    const from = fresh()
+    await send(w, from, thanks + '\nوش رايك بكلامهم؟')
+    await send(w, from, 'أبي سباك بالرياض')
+    assert.doesNotMatch(m.routed[1], cardTraces)
+  },
+)
+
+// The limit of the message itself: a pasted card carries nothing that says who sent it.
+test('a card pasted alone is treated as automatic, so the question after it arrives without it', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w)
+  const from = fresh()
+  assert.equal(await deliver(w, from, thanks), '')
+  await send(w, from, 'وش رايك بكلامهم؟')
+  assert.equal(w.texts(from).length, 1)
+  assert.equal(m.routed.length, 1)
+  assert.doesNotMatch(m.routed[0], cardTraces)
+})
+
+test(
+  'a card the customer forwarded is told apart from an automatic one',
+  { todo: 'WhatsApp marks it `context.forwarded`, which the parser drops' },
+  async (t) => {
+    const w = await world(t, env)
+    mock(w)
+    const from = fresh()
+    await post(w, from, { type: 'text', text: { body: thanks }, context: { forwarded: true } })
+    assert.equal(w.texts(from).length, 1)
+  },
+)
+
+test(
+  'a card sent as a picture with a caption gets no reply either',
+  { todo: 'only text messages are checked, not captions' },
+  async (t) => {
+    const w = await world(t, env)
+    mock(w)
+    const from = fresh()
+    await post(w, from, { type: 'image', image: { id: '87129', caption: thanks } })
+    assert.deepEqual(w.texts(from), [])
+  },
+)
 
 // ---- Repeated, late and interrupting deliveries ----
 test('the same delivery twice gets one search and one reply, even while the first runs', async (t) => {
