@@ -9,6 +9,7 @@ import { readFile } from './files.js'
 import { describe } from './media.js'
 import { honestReply, type Change } from './outcome.js'
 import { append, createRequest, event, messages, now, requestMessages } from './records.js'
+import { retireQuotes } from './partners.js'
 import { openRequests, owner, reference, wordCount } from './scope.js'
 import type { Job, State } from './state.js'
 
@@ -112,38 +113,68 @@ export async function settle(
   let focus = linked ?? state.requests.find((r) => r.id === scope.ref)
   let refused = thought.refused ?? 0
   const applied: Change[] = []
+  let replacesQuote = false
   if (thought.tasks) {
     const next = thought.tasks
     // لا يُكتب إلا على مهمة أُرسلت للنموذج من الطلب المقصود.
     const given = new Set(sent.map((t) => t.id))
     const mine = new Set([...given].filter((id) => owner(state, id) === scope.ref))
+    const edited = new Set<string>()
     for (const task of sent) {
       const after = next.find((t) => t.id === task.id)
-      if (after && after.updatedAt === task.updatedAt) continue
-      if (!mine.has(task.id)) {
+      const updated =
+        after &&
+        Object.entries(after.constraints).some(
+          ([key, value]) =>
+            key.trim() && value.trim() && value.trim() !== String(task.constraints[key] ?? '').trim(),
+        )
+      if (after && !updated && after.updatedAt === task.updatedAt) continue
+      const current = state.tasks.find((t) => t.id === task.id)
+      const request = state.requests.find((r) => r.id === owner(state, task.id))
+      if (
+        !mine.has(task.id) ||
+        !request ||
+        !current ||
+        current.updatedAt !== task.updatedAt ||
+        current.status !== task.status ||
+        ['cancelled', 'completed'].includes(request.status)
+      ) {
         refused++
         continue
       }
-      const request = state.requests.find((r) => r.id === task.id)
       if (!after) {
         state.tasks = state.tasks.filter((t) => t.id !== task.id)
         // عشر مهام فأكثر: الغائبة أزاحها حد المحرك، لا إلغاء.
         if (next.length < 10) {
-          if (request) event(request, 'cancelled', 'cancelled')
+          if (request.id === task.id) event(request, 'cancelled', 'cancelled')
+          retireQuotes(state, request.id)
           applied.push('cancelled')
         }
         focus ??= request
       } else {
-        if (request) event(request, 'edited')
-        applied.push('edited')
-        focus ??= request
+        const change = job.text.trim() || thought.context?.trim() || ''
+        const detail = [request.detail, change].filter(Boolean).join('\n')
+        if (!updated || !change || (!edited.has(request.id) && detail.length > 8000)) {
+          refused++
+          continue
+        }
+        current.constraints = after.constraints
+        current.updatedAt = after.updatedAt
+        if (!edited.has(request.id)) {
+          edited.add(request.id)
+          replacesQuote ||= !!request.invited
+          request.detail = detail
+          retireQuotes(state, request.id)
+          event(request, 'edited')
+          applied.push('edited')
+          focus ??= request
+        }
       }
     }
     for (const task of next) {
       const at = state.tasks.findIndex((t) => t.id === task.id)
-      if (given.has(task.id)) {
-        if (at >= 0 && mine.has(task.id)) state.tasks[at] = task
-      } else if (at >= 0) {
+      if (given.has(task.id)) continue
+      if (at >= 0) {
         if (task.updatedAt !== state.tasks[at].updatedAt) refused++
       } else {
         state.tasks.push(task)
@@ -217,7 +248,7 @@ export async function settle(
         which,
         language: state.language,
         message: job.text,
-        reply: thought.reply,
+        reply: replacesQuote ? textFor(state.language, job.text).revised : thought.reply,
         applied,
         refused,
         open: sent.length > 0,

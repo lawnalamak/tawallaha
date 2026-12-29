@@ -8,6 +8,7 @@ type Copy = {
   done: string
   /** ما يُقال من نتيجة التنفيذ، لا من كلام النموذج. */
   changed: { created: string; edited: string; cancelled: string }
+  revised: string
   refused: string
   partly: string
   unchanged: string
@@ -16,6 +17,7 @@ type Copy = {
 
 const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
   ar: {
+    revised: 'عدّلت طلبك. العروض السابقة ما تنطبق على التعديل. تقدر تطلب عروض جديدة من تفاصيل الطلب.',
     unavailable: 'ما قدرت أرد الآن، وما نفذت أي شي. رسالتك محفوظة، جرّب ترسلها بعد شوي.',
     disabled: 'المساعد غير مفعّل على الخادم بعد. رسالتك محفوظة، وما نفذت أي شي.',
     reminder: (note) => 'تذكير: ' + note,
@@ -29,6 +31,8 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     which: (names) => `أي طلب تقصد؟ ${names}. أعد كتابتها مع اسمه، أو افتح محادثته. ما غيّرت شي.`,
   },
   en: {
+    revised:
+      'I updated your request. The previous quotes no longer apply. You can request new quotes from the request details.',
     unavailable:
       'I could not reply just now and nothing was done. Your message is saved; try again shortly.',
     disabled:
@@ -52,6 +56,8 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
       `Which request do you mean? ${names}. Say it again with its name, or open its chat. Nothing was changed.`,
   },
   ur: {
+    revised:
+      'درخواست تبدیل ہو گئی۔ پرانی قیمتیں اب لاگو نہیں ہیں۔ درخواست کی تفصیل سے نئی قیمتیں مانگیں۔',
     unavailable:
       'ابھی جواب نہیں دے سکا اور کچھ نہیں کیا گیا۔ آپ کا پیغام محفوظ ہے، تھوڑی دیر بعد دوبارہ کوشش کریں۔',
     disabled: 'سرور پر اسسٹنٹ ابھی فعال نہیں۔ آپ کا پیغام محفوظ ہے اور کچھ نہیں کیا گیا۔',
@@ -72,6 +78,7 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
       `آپ کی مراد کون سی درخواست ہے؟ ${names}۔ اس کے نام کے ساتھ دوبارہ لکھیں یا اس کی چیٹ کھولیں۔ کچھ نہیں بدلا۔`,
   },
   hi: {
+    revised: 'अनुरोध बदल गया है। पुराने दाम अब लागू नहीं हैं। अनुरोध के विवरण में नए दाम माँग सकते हैं।',
     unavailable: 'अभी जवाब नहीं दे सका और कुछ भी नहीं किया गया। आपका संदेश सुरक्षित है, थोड़ी देर बाद फिर भेजें।',
     disabled: 'सर्वर पर सहायक अभी चालू नहीं है। आपका संदेश सुरक्षित है और कुछ नहीं किया गया।',
     reminder: (note) => 'रिमाइंडर: ' + note,
@@ -90,6 +97,7 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
       `आप किस अनुरोध की बात कर रहे हैं? ${names}। नाम के साथ दोबारा लिखें या उसकी चैट खोलें। कुछ नहीं बदला।`,
   },
   bn: {
+    revised: 'অনুরোধ পরিবর্তিত হয়েছে। আগের দাম আর প্রযোজ্য নয়। অনুরোধের বিবরণ থেকে নতুন দাম চাইতে পারেন।',
     unavailable: 'এখন উত্তর দিতে পারিনি, কিছুই করা হয়নি। আপনার বার্তা সংরক্ষিত আছে, একটু পরে আবার পাঠান।',
     disabled: 'সার্ভারে সহকারী এখনও চালু হয়নি। আপনার বার্তা সংরক্ষিত, কিছুই করা হয়নি।',
     reminder: (note) => 'রিমাইন্ডার: ' + note,

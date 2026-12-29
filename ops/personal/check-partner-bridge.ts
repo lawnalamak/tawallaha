@@ -29,7 +29,9 @@ const mf = new Miniflare({
           return LocalResponse.json({ id: 'mail' })
         }
         assert.equal(new URL(req.url).host, 'api.openai.com')
-        const reply = 'تم فهم طلبك'
+        const input = JSON.parse(data.input.split('<data>\n')[1].split('\n</data>')[0])
+        const edit = input.message.includes('تعديل')
+        const reply = edit ? 'تم التعديل' : 'تم فهم طلبك'
         const model = {
           language: 'ar',
           dialect: null,
@@ -38,7 +40,15 @@ const mf = new Miniflare({
           extracted: {},
           missing: [],
           confidence: 0.9,
-          taskOps: [{ op: 'create', ref: 'a', goal: 'صيانة مكيف', constraints: { city: 'جدة' } }],
+          taskOps: edit
+            ? [
+                {
+                  op: 'update',
+                  taskId: input.tasks[0].id,
+                  constraints: input.message.includes('الصفا') ? { district: 'الصفا' } : {},
+                },
+              ]
+            : [{ op: 'create', ref: 'a', goal: 'صيانة مكيف', constraints: { city: 'جدة' } }],
           nextStep: 'reply',
           reply,
           actions: [],
@@ -180,12 +190,51 @@ try {
   assert.equal(revised.offers[0].previousPrice, 100)
   assert.equal(revised.offers.length, 1)
   assert.equal(revised.offers[0].price, 90)
-  await business(path + '/commands', { type: 'withdraw_offer', reason: '' })
-  assert.equal((await get()).offers[0].state, 'withdrawn')
-  assert.equal((await command({ type: 'request.cancel', requestId: r.id })).status, 200)
+  async function chat(text: string) {
+    const id = crypto.randomUUID()
+    const response = await command({ id, type: 'message.send', requestId: r.id, text, attachments: [] })
+    assert.equal(response.status, 200)
+    const snapshot = await until(get, (s) =>
+      s.messages.some((m) => m.replyTo === id && m.from === 'assistant'),
+    )
+    const reply = snapshot.messages.find((m) => m.replyTo === id && m.from === 'assistant')!
+    return { snapshot, reply }
+  }
+  const vague = await chat('أبي تعديل')
+  assert.doesNotMatch(vague.reply.text, /تم التعديل/)
+  assert.equal(vague.snapshot.requests[0].detail, r.detail)
+  assert.equal(vague.snapshot.offers[0].state, 'active')
+  assert.equal((await business(path)).need, share.need)
+  const change = 'تعديل الحي إلى الصفا'
+  const edited = await chat(change)
+  assert.match(edited.reply.text, /العروض السابقة/)
+  assert.equal(edited.snapshot.requests[0].detail, r.detail + '\n' + change)
+  assert.equal(edited.snapshot.requests[0].status, 'received')
+  assert.equal(edited.snapshot.requests[0].invited, undefined)
+  assert.equal(edited.snapshot.offers[0].state, 'withdrawn')
   await business(path, undefined, 404)
+  assert.equal((await business('/dashboard')).counts.all, 0)
+  assert.equal((await b.c.get('/snapshot')).json.offers.length, 0)
+
+  // A second invitation always requires fresh consent and an explicitly redacted description.
+  assert.equal((await command({ ...share, consent: false })).status, 400)
+  const fresh = await command({ ...share, need: 'تنظيف مكيف في حي الصفا' })
+  assert.equal(fresh.json.requests[0].invited, 1)
+  const nextPath = '/requests/' + (await business('/dashboard')).urgent[0].requestId
+  assert.notEqual(nextPath, path)
+  assert.doesNotMatch(JSON.stringify(await business(nextPath)), /example.com|private|تعديل الحي/)
+  await business(nextPath + '/commands', send)
+  const current = await get()
+  assert.deepEqual(
+    current.offers.map((o) => o.state),
+    ['withdrawn', 'active'],
+  )
+  await business(nextPath + '/commands', { type: 'withdraw_offer', reason: '' })
+  assert.equal((await get()).offers[1].state, 'withdrawn')
+  assert.equal((await command({ type: 'request.cancel', requestId: r.id })).status, 200)
+  await business(nextPath, undefined, 404)
   console.log(
-    'PASS both workers: email, consent, city/service, isolation, quote, retry, update, withdrawal, cancellation',
+    'PASS both workers: email, consent, city/service, isolation, quote, retry, update, no-op, chat edit, renewed consent, withdrawal, cancellation',
   )
 } finally {
   await mf.dispose()

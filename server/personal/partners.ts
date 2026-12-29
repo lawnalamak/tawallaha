@@ -69,6 +69,7 @@ export type Invitation = {
   until: number
   count: number
   pending?: string
+  retired?: boolean
 }
 
 export async function invite(
@@ -83,7 +84,11 @@ export async function invite(
   const now = Date.now()
   const fingerprint = await sha256(JSON.stringify([command.city, command.service, command.need]))
   const pending = state.groups?.find((g) => g.requestId === r.id && g.pending)
-  if (pending && pending.pending !== fingerprint) await removeGroups(env, state, r.id)
+  if (
+    state.groups?.some((g) => g.requestId === r.id && g.retired) ||
+    (pending && pending.pending !== fingerprint)
+  )
+    await removeGroups(env, state, r.id)
   const groups = (state.groups ??= [])
   let group = groups.find((g) => g.requestId === r.id)
   if (group && !group.pending) throw new Rejected('already_sent')
@@ -120,35 +125,70 @@ export async function invite(
   r.invited = count
 }
 
+/** Retire locally before contacting the portal. A failed removal must not revive old prices. */
+export function retireQuotes(state: State, id: string) {
+  const request = state.requests.find((r) => r.id === id)
+  if (request) {
+    delete request.invited
+    if (['contacting', 'offers'].includes(request.status)) request.status = 'received'
+  }
+  for (const group of state.groups ?? []) if (group.requestId === id) group.retired = true
+  for (const offer of state.offers)
+    if (offer.requestId === id && ['active', 'negotiating'].includes(offer.state))
+      offer.state = 'withdrawn'
+  for (const approval of state.approvals)
+    if (approval.requestId === id && approval.state === 'pending') approval.state = 'expired'
+}
+
 export async function removeGroups(env: Env, state: State, id?: string) {
   const list = (state.groups ?? []).filter((g) => !id || g.requestId === id)
-  if (!list.length) return
-  await exchange(env, { op: 'remove', batches: list.map((g) => g.batch) })
+  for (const group of list) retireQuotes(state, group.requestId)
+  await removeBatches(env, state, list)
+}
+
+async function removeBatches(env: Env, state: State, list: Invitation[]) {
+  if (!list.length) return false
+  const pending = list.filter((g) => g.until > Date.now())
+  if (pending.length) {
+    const response = await exchange(env, { op: 'remove', batches: pending.map((g) => g.batch) })
+    z.object({ results: z.array(z.unknown()).length(0) }).parse(response)
+  }
   state.groups = (state.groups ?? []).filter((g) => !list.includes(g))
-  for (const r of state.requests) if (!id || r.id === id) delete r.invited
-  for (const o of state.offers)
-    if ((!id || o.requestId === id) && o.state === 'active') o.state = 'withdrawn'
+  return true
+}
+
+export function hasRetired(state: State) {
+  return state.groups?.some((g) => g.retired)
+}
+
+export async function flushRetired(env: Env, state: State) {
+  return removeBatches(
+    env,
+    state,
+    (state.groups ?? []).filter((g) => g.retired),
+  )
 }
 
 export async function refreshOffers(env: Env, state: State) {
   const groups = state.groups ?? []
   if (!groups.length) return false
-  const closed = groups.filter(
-    (g) =>
+  for (const g of groups) {
+    if (
       !state.requests.some(
         (r) => r.id === g.requestId && !['cancelled', 'completed', 'paused'].includes(r.status),
-      ),
-  )
-  if (closed.length) await exchange(env, { op: 'remove', batches: closed.map((g) => g.batch) })
-  const live = groups.filter((g) => !closed.includes(g) && g.until > Date.now())
+      )
+    )
+      retireQuotes(state, g.requestId)
+  }
+  await flushRetired(env, state)
+  const live = groups.filter((g) => !g.retired && g.until > Date.now())
   let changed = live.length !== groups.length
   if (changed) {
     for (const r of state.requests)
       if (groups.some((g) => g.requestId === r.id) && !live.some((g) => g.requestId === r.id)) {
         delete r.invited
         for (const offer of state.offers) {
-          if (offer.requestId === r.id && offer.state === 'active')
-            offer.state = closed.some((g) => g.requestId === r.id) ? 'withdrawn' : 'expired'
+          if (offer.requestId === r.id && offer.state === 'active') offer.state = 'expired'
         }
         if (['contacting', 'offers'].includes(r.status)) r.status = 'received'
       }

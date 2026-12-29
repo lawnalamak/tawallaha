@@ -11,7 +11,7 @@ import { apply, Rejected, type Context, type Report } from './commands.js'
 import { ask, empty, fail, json, random, same, sha256, type DoState, type Env } from './env.js'
 import { saveFile, serveFile } from './files.js'
 import { canMail, sendMail } from './mail.js'
-import { invite, refreshOffers, removeGroups } from './partners.js'
+import { flushRetired, hasRetired, invite, refreshOffers, removeGroups, retireQuotes } from './partners.js'
 import { messages } from './records.js'
 import { fire, nextDue } from './reminders.js'
 import { emptyState, type Profile, type State } from './state.js'
@@ -198,10 +198,8 @@ export class PersonalAccount {
             command.type === 'request.cancel' ||
             command.type === 'request.pause'
           ) {
-            await removeGroups(this.env, state, command.requestId)
-            const r = state.requests.find((r) => r.id === command.requestId)
-            if (r && command.type === 'request.edit' && ['contacting', 'offers'].includes(r.status))
-              r.status = 'received'
+            retireQuotes(state, command.requestId)
+            await this.syncRetired(state)
           }
         }
       } catch (error) {
@@ -230,9 +228,20 @@ export class PersonalAccount {
       )
   }
 
+  private async syncRetired(state: State) {
+    try {
+      return await flushRetired(this.env, state)
+    } catch {
+      // Keep the retired batch for a later retry. No detail is re-shared.
+      console.warn('quotes_withdrawal_pending')
+      return false
+    }
+  }
+
   /** منبّه واحد للحساب: الآن إن كان هناك رد منتظر، وإلا أقرب تذكير. */
   private async schedule(state: State) {
-    const at = state.queue.length ? Date.now() : nextDue(state)
+    const retry = hasRetired(state) ? Date.now() + 60000 : Infinity
+    const at = state.queue.length ? Date.now() : Math.min(nextDue(state), retry)
     if (Number.isFinite(at)) await this.db.setAlarm(Math.max(at, Date.now()))
   }
 
@@ -257,27 +266,17 @@ export class PersonalAccount {
           state.revision++
         }
         await this.db.put('state', state)
-        if (
-          state.groups?.some(
-            (g) => !state!.requests.some((r) => r.id === g.requestId && r.status !== 'cancelled'),
-          )
-        ) {
-          await this.context.blockConcurrencyWhile(async () => {
-            const current = await this.db.get<State>('state')
-            if (!current) return
-            for (const group of current.groups ?? []) {
-              if (!current.requests.some((r) => r.id === group.requestId && r.status !== 'cancelled')) {
-                await removeGroups(this.env, current, group.requestId)
-                current.revision++
-                await this.db.put('state', current)
-              }
-            }
-          })
-        }
         if (state.queue[0]?.id === job.id) return this.db.setAlarm(Date.now() + 1500)
       }
     }
-    await this.schedule(state)
+    if (hasRetired(state)) {
+      await this.context.blockConcurrencyWhile(async () => {
+        const current = await this.db.get<State>('state')
+        if (!current) return
+        if (await this.syncRetired(current)) await this.db.put('state', current)
+        await this.schedule(current)
+      })
+    } else await this.schedule(state)
   }
 
   /** يُستدعى بعد إثبات ملكية البريد أو الرقم فقط. */
