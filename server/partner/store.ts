@@ -61,6 +61,8 @@ export type StaffInvite = Member & {
 export type JoinProof = { phone: string; inviteIds: string[]; expiresAt: string }
 
 export type Tx = {
+  /** Available for the portal's own invitations, in the same transaction as membership. */
+  dispatch?: import('./dispatch').DispatchStore
   business(id: string): Promise<BusinessRecord | undefined>
   businessByWhatsapp(phone: string): Promise<BusinessRecord | undefined>
   putBusiness(record: BusinessRecord): Promise<void>

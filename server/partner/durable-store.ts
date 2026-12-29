@@ -4,6 +4,7 @@
  * checks both on a local runtime.
  */
 import { EXPIRING, expiry } from './expiry'
+import { dispatchStore } from './opportunities'
 import { askedKey, type Asked, type BusinessRecord, type Challenge } from './store'
 import type { Member, PartnerStore, StaffInvite, Tx } from './store'
 
@@ -31,6 +32,7 @@ function over(db: StorageOps): Tx {
   const askedAt = (email: string, owner: string, browser: string) =>
     `asked:${askedKey(email, owner, browser)}`
   return {
+    dispatch: dispatchStore(db),
     business,
     async businessByWhatsapp(phone) {
       const id = await db.get<string>(`whatsapp:${phone}`)

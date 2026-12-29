@@ -43,6 +43,7 @@ import {
 } from '../../shared/contracts/partner'
 import { answerInvite, listInvites, manageTeam, signedStaff, startJoin } from './team'
 import { registryFound, registryPartner } from '../../shared/contracts/partner/registry'
+import { dispatch } from './dispatch'
 import { applyCommand } from '../../src/portals/partner/domain/commands'
 import { expire } from '../../src/portals/partner/domain/expiry'
 import { can } from '../../src/portals/partner/domain/machine'
@@ -380,7 +381,11 @@ export function createPartnerApi(options: PartnerApiOptions) {
     if (options.portalOffers)
       return bound(
         requests,
-        { businessId: who.member.businessId, whatsapp: business.contacts.whatsapp },
+        {
+          businessId: who.member.businessId,
+          whatsapp: business.contacts.whatsapp,
+          actor: { id: who.me.id, role: who.me.role },
+        },
         [...COMMANDS, 'withdraw_offer', 'decline'],
       )
     if (registryId) return switchboard ? viaSwitchboard(switchboard, { partnerId: registryId }) : null
@@ -965,6 +970,18 @@ export function createPartnerApi(options: PartnerApiOptions) {
             ),
           )
         })
+      }
+      case 'GET /dispatch':
+      case 'POST /dispatch/actions': {
+        if (!options.portalOffers) throw new ApiError(404, 'no_route')
+        const write =
+          method === 'POST'
+            ? { key: request.headers.get('Idempotency-Key') ?? '', body: await bodyOf(request) }
+            : undefined
+        const snapshot = await signedIn(request, true, (tx, who) =>
+          dispatch(tx, who, now(), !!phone?.proofs.code, write),
+        )
+        return reply(200, snapshot)
       }
       case 'GET /dashboard': {
         const { views, intake } = await read(request, mine)
