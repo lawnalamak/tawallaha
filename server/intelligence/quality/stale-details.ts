@@ -112,9 +112,9 @@ const sizeWord = /^و?(?:ال)?(?:مقاس|مقاسي|مقاسه|مقاسها|si
 const budgetWord = /^و?(?:ب|ل)?(?:ال)?(?:ميزانيه|ميزانيتي|سعر|budget)$/
 const limit = /^و?(?:اقل|اكثر|فوق|تحت|under|over|max)$/
 const identifier = /^و?(?:ال)?(?:رقم|شقه|فيلا|دور|طابق|شارع|حي|بلوك)$/
-// What a bare number may follow and still replace a count of named things
+// The word a bare number may follow and still replace a count of named things
 const pointing =
-  /^(?:و|خلها|خله|خليها|خليه|خليهم|خلهم|خلوها|صار|صارت|صاروا|صرنا|لا|ابي|ابيها|ابغي|نبي|عطوني|عطني|هات|هاتوا|بس|الي|ل|حوالي|تقريبا|يمكن|العدد|عدد|it|to)$/
+  /^(?:و|خلها|خله|خليها|خليه|خليهم|خلهم|خلوها|صار|صارت|صاروا|صرنا|لا|ابي|ابيها|ابغي|نبي|عطوني|عطني|هات|هاتوا|بس|الي|ل|حوالي|تقريبا|يمكن|العدد|عدد|اكثر|it|to)$/
 const notNoun =
   /^(?:و|او|بس|لو|الحين|فقط|تكفي|يكفي|احسن|انسب|افضل|من|الي|مو|لا|بدل|ريال|ر|sar|اذا|عشان|يا|now|please|instead|only|sorry|في|عندي|لازم|تقريبا|كذا|مره|والله)$/
 const sameWord: Record<string, string> = {
@@ -292,7 +292,11 @@ export function staleDetails(
         // Counts of different things both stand; a bare number replaces the only count there is
         if (d.kind === 'count' && old.unit !== d.unit) {
           if ((d.unit && old.unit) || counts.length !== 1) continue
-          if (!d.unit && d.start && !pointing.test(tokens[d.start - 1]!)) continue
+          const lead = tokens
+            .slice(0, d.start)
+            .reverse()
+            .find((t) => /[\p{L}\p{N}]/u.test(t))
+          if (!d.unit && lead && !pointing.test(lead)) continue
         }
         dropped.add(old)
       }
