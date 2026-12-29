@@ -150,9 +150,9 @@ export function VoiceStatus({ line, ar }: { line: ReturnType<typeof useVoice>; a
   // A live region without the status role: it is empty on most pages, and the page's status is the toast.
   return <div className="row" style={{ flexWrap:'wrap', gap:8 }} aria-live="polite" aria-atomic="true">
     <strong>{text[line.phase]}</strong>
-    {line.phase === 'ring' && <button className="primary" onClick={line.answer}>{label('رد','Answer')}</button>}
-    {line.phase === 'connected' && <button onClick={line.mute}>{line.muted ? label('فتح الميكروفون','Unmute') : label('كتم','Mute')}</button>}
-    {line.blocked && <button onClick={line.play}>{label('تشغيل الصوت','Play audio')}</button>}
-    {line.active && <button onClick={line.stop}>{line.phase === 'ready' ? label('إيقاف الاستقبال','Go offline') : line.phase === 'ring' ? label('رفض','Decline') : label('إنهاء','End')}</button>}
+    {line.phase === 'ring' && <button className="btn primary compact" onClick={line.answer}>{label('رد','Answer')}</button>}
+    {line.phase === 'connected' && <button className="btn compact" onClick={line.mute}>{line.muted ? label('فتح الميكروفون','Unmute') : label('كتم','Mute')}</button>}
+    {line.blocked && <button className="btn compact" onClick={line.play}>{label('تشغيل الصوت','Play audio')}</button>}
+    {line.active && <button className="btn compact" onClick={line.stop}>{line.phase === 'ready' ? label('إيقاف الاستقبال','Go offline') : line.phase === 'ring' ? label('رفض','Decline') : label('إنهاء','End')}</button>}
   </div>
 }

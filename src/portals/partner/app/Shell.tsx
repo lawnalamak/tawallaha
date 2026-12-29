@@ -150,7 +150,7 @@ function Receiver() {
   }
   return <section style={{ padding:'10px 14px', marginBottom:16, border:'1px solid #b4cbe4', borderRadius:14 }}>
     <VoiceStatus line={line} ar={ar} />
-    {!line.active && <button onClick={receive}>{ar ? 'استقبال مكالمة من تولاها' : 'Receive a Tawallaha call'}</button>}
+    {!line.active && <button className="btn compact" onClick={receive}>{ar ? 'استقبال مكالمة من تولاها' : 'Receive a Tawallaha call'}</button>}
     <small style={{display:'block',marginTop:6}}>{ar ? 'داخل البوابة فقط. أبقِ الصفحة مفتوحة. عند الرد يتصل المتصفحان مباشرة وقد يظهر عنوان الشبكة للطرف الآخر.' : 'Keep this page open. Answering connects both browsers directly and may reveal your IP address to the other party.'}</small>
   </section>
 }

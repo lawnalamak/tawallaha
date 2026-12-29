@@ -711,7 +711,8 @@ export const en: Dictionary = {
     panel: 'Who is handling it',
     next: 'Your next job',
     teamNow: 'Team now',
-    open: '{n} open tasks',
+    available: 'Available',
+    outOf: '{n} of {m}',
     partial: 'Only the first tasks are shown. Open Requests to see the rest.',
     progress: {
       unassigned: 'Waiting for someone',

@@ -2,6 +2,7 @@ import type { PartnerRequest } from '../../../../../shared/contracts/partner'
 import type { WorkItem } from '../../../../../shared/contracts/partner/dispatch'
 import { useApp, useWorkspace } from '../../app/context'
 import { href } from '../../app/router'
+import { allows } from '../../domain/permissions'
 import { taskActions } from '../../domain/tasks'
 import { Badge, Button } from '../../ui/core'
 
@@ -11,7 +12,7 @@ export function TaskRow({ item, request: r }: { item: WorkItem; request: Partner
   const claimable = taskActions(item, { id: employeeId, role }, server.capabilities).includes('claim')
   const when = r.appointment
     ? f.dateTime(r.appointment.startsAt)
-    : ['new', 'open'].includes(r.state)
+    : ['new', 'open'].includes(r.state) && allows(role, 'offers.write')
       ? `${t.detail.deadline} ${f.relative(r.respondBy)}`
       : null
   const where = [r.area.city, r.area.district].filter(Boolean).join(t.common.listSeparator)
