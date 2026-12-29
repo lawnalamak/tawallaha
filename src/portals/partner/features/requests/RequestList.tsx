@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import {
   BUCKETS,
   SORTS,
@@ -7,6 +7,7 @@ import {
   type Sort,
 } from '../../../../../shared/contracts/partner'
 import { useApp, useData, useWorkspace } from '../../app/context'
+import { listPlace, leaveList } from '../../app/listPlace'
 import { href, replace, useRoute } from '../../app/router'
 import { isLate } from '../../domain/buckets'
 import { activeOffer, offerTotal } from '../../domain/machine'
@@ -25,15 +26,21 @@ const sortLabel: Record<Sort, keyof Dictionary['requests']> = {
 
 export function RequestList() {
   const { t } = useApp()
-  const { ws } = useWorkspace()
+  const { ws, employeeId } = useWorkspace()
+  const account = `${ws.business.id}:${employeeId}`
   const { query } = useRoute()
   const bucket = BUCKETS.find((b) => b === query.get('tab')) ?? 'all'
   const sort = SORTS.find((s) => s === query.get('sort')) ?? 'deadline'
   const search = query.get('q') ?? ''
   const city = query.get('city') ?? ''
   const branchId = query.get('branch') ?? ''
-  const [limit, setLimit] = useState(PAGE)
-  useEffect(() => setLimit(PAGE), [bucket, sort, search, city, branchId])
+  // A longer list belongs to the filters it was lengthened under.
+  const shown = JSON.stringify([bucket, sort, search, city, branchId])
+  const [longer, setLonger] = useState(() => {
+    const left = listPlace(account)
+    return { shown, limit: left?.hash === location.hash ? left.limit : PAGE }
+  })
+  const limit = longer.shown === shown ? longer.limit : PAGE
 
   const { data, error, retry } = useData(
     (g) =>
@@ -68,6 +75,15 @@ export function RequestList() {
     ...patch,
   })
   const set = (patch: Record<string, string>) => replace('requests', filters(patch))
+
+  const loaded = data !== undefined
+  useLayoutEffect(() => {
+    const left = listPlace(account)
+    if (!loaded || !left?.returning || left.hash !== location.hash) return
+    left.returning = false
+    scrollTo(0, left.y)
+  }, [loaded, account])
+  const leave = () => leaveList(account, location.hash, limit, scrollY)
 
   // Counts and filters would all read zero, which is not what is wrong.
   if (data?.intake && error === undefined)
@@ -159,11 +175,11 @@ export function RequestList() {
               </p>
               <ul className="requests">
                 {list.items.map((r) => (
-                  <Row key={r.id} request={r} />
+                  <Row key={r.id} request={r} onOpen={leave} />
                 ))}
               </ul>
               {list.items.length < list.total && (
-                <Button onClick={() => setLimit(limit + PAGE)}>{t.common.more}</Button>
+                <Button onClick={() => setLonger({ shown, limit: limit + PAGE })}>{t.common.more}</Button>
               )}
             </>
           )
@@ -173,13 +189,13 @@ export function RequestList() {
   )
 }
 
-function Row({ request: r }: { request: PartnerRequest }) {
+function Row({ request: r, onOpen }: { request: PartnerRequest; onOpen: () => void }) {
   const { t, f } = useApp()
   const offer = activeOffer(r)
   const waiting = ['new', 'open', 'negotiating'].includes(r.state)
   return (
     <li>
-      <a className="request-row" href={href(`requests/${r.id}`)}>
+      <a className="request-row" href={href(`requests/${r.id}`)} onClick={onOpen}>
         <h3>{r.title}</h3>
         <span className="meta">
           <bdi>{r.reference}</bdi>

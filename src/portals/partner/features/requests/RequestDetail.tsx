@@ -8,6 +8,7 @@ import {
   type RequestCommand,
 } from '../../../../../shared/contracts/partner'
 import { useApp, useData, useWorkspace, useWrite } from '../../app/context'
+import { listPlace } from '../../app/listPlace'
 import { href, navigate } from '../../app/router'
 import { activeOffer, can, nextStep, offerTotal } from '../../domain/machine'
 import { commandPermission } from '../../domain/permissions'
@@ -32,6 +33,8 @@ export function RequestDetail({ id }: { id: string }) {
 
 function Detail({ request: r, recheck }: { request: PartnerRequest; recheck: () => Promise<void> }) {
   const { t, f, gateway } = useApp()
+  const { ws, employeeId } = useWorkspace()
+  const listAddress = listPlace(`${ws.business.id}:${employeeId}`)?.hash ?? href('requests')
   const viewed = useRef(false)
   useEffect(() => {
     if (r.state !== 'new' || viewed.current) return
@@ -44,7 +47,7 @@ function Detail({ request: r, recheck }: { request: PartnerRequest; recheck: () 
 
   return (
     <div className="page">
-      <PageHead title={r.title} back={href('requests')}>
+      <PageHead title={r.title} back={listAddress}>
         <bdi className="muted">{r.reference}</bdi>
         <StateBadge state={r.state} />
       </PageHead>

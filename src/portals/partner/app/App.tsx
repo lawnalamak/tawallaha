@@ -1,3 +1,4 @@
+import { forgetList } from './listPlace'
 import { LockKeyhole } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '../../../../shared/contracts/partner'
@@ -184,6 +185,7 @@ function SignedIn({ session }: { session: Session }) {
   const [page, id, sub] = route.path
   useEffect(() => {
     scrollTo(0, 0)
+    if (page !== 'requests') forgetList()
   }, [page, id, sub])
 
   // Both are waited for, so buttons do not appear or vanish a moment after the screen.
