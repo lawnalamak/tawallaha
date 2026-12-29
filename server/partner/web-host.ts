@@ -1,3 +1,4 @@
+import { directory, activity } from './admin-read'
 import { remotePhone, phoneStatus } from './remote-phone'
 import { portalSource, exchange, cleanInvites } from './opportunities'
 import { partnerPortalObject } from './durable-object'
@@ -59,6 +60,8 @@ export class PartnerPortal extends partnerPortalObject<Env>((env, storage) => ({
       : emailMailer(env.EMAIL, env.PARTNER_MAIL_FROM),
 })) {
   override async fetch(req: Request) {
+    if (req.method === 'GET' && req.url === 'https://tawallaha.internal/admin-partners')
+      return directory(this.ctx.storage, this.env.PARTNER_SECRET)
     if (req.url === 'https://tawallaha.internal/opportunities' && req.method === 'POST') {
       const result = await exchange(this.ctx.storage, await req.json())
       await this.cleanWithin(Date.now() + 3600000)
@@ -141,6 +144,13 @@ export default {
   async fetch(req: Request, env: Env) {
     const { origin: host, pathname: path } = new URL(req.url)
     const missing = () => new Response(null, { status: 404 })
+    if (req.method === 'GET' && host === 'https://tawallaha.internal') {
+      if (req.url === host + '/admin-partners') {
+        const ns = env.PARTNER_PORTAL
+        return ns.get(ns.idFromName('portal-v1')).fetch(req)
+      }
+      if (req.url === host + '/admin-channel') return activity(env.PARTNER_PHONE_SECRET)
+    }
     // Only the service binding can reach this host. Never proxy a browser-supplied URL.
     if (
       host === 'https://tawallaha.internal' &&
