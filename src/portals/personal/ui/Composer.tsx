@@ -110,8 +110,12 @@ export function Composer({
     void attach(blob, { kind: 'audio', name: t('voiceNote'), durationSec: seconds }, owner, since)
   })
   function record() {
-    recording.current = { owner: draftScope(), since: Date.now() }
-    void recorder.start().catch(() => toast(isNative() ? 'micDeniedApp' : 'micDenied'))
+    if (recorder.busy()) return
+    const owner = draftScope()
+    recording.current = { owner, since: Date.now() }
+    void recorder
+      .start(() => draftScope() === owner)
+      .catch(() => toast(isNative() ? 'micDeniedApp' : 'micDenied'))
   }
   // خرج صاحب التسجيل من تبويب آخر: يقف الميكروفون ولا يُحفظ ما سُجّل له.
   const finish = useRef(recorder.finish)
