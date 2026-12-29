@@ -1,3 +1,4 @@
+import { overview, remember } from './admin-read.js'
 /** حساب واحد = Durable Object واحد. كل ما يخص المستخدم هنا، فلا يُقرأ منه إلا بجلسته. */
 import {
   PROTOCOL_VERSION,
@@ -36,6 +37,11 @@ export class PersonalAccount {
     const body = bytes
       ? { secret: header('secret'), account: header('account') }
       : ((await request.json()) as any)
+    if (op === 'admin-summary') {
+      const profile = await this.db.get<Profile>('profile')
+      const state = profile && !profile.reviewer && await this.db.get<State>('state')
+      return json(profile && state ? await overview(profile, state) : null)
+    }
     if (op === 'open') return this.open(body)
 
     // For operations crossing a binding, serialize only this account and re-read
@@ -64,6 +70,7 @@ export class PersonalAccount {
     if (!profile || !state) return fail(401, 'auth')
     const session = state.sessions.find((s) => same(s.hash, hash))
     if (!session) return fail(401, 'auth')
+    if (op === 'snapshot' || op === 'command') this.noteActive(profile)
 
     switch (op) {
       case 'canLink':
@@ -146,6 +153,7 @@ export class PersonalAccount {
         await ask(this.env.GATES, 'reports', 'inbox.forget', { account: profile.id })
         await this.db.deleteAlarm()
         await this.db.deleteAll()
+        this.context.waitUntil?.(remember(this.env, profile.id, true).catch(() => undefined))
         return empty()
     }
     return fail(404, 'unknown')
@@ -252,6 +260,13 @@ export class PersonalAccount {
   }
 
   /** يُستدعى بعد إثبات ملكية البريد أو الرقم فقط. */
+  private notedAt = 0
+  private noteActive(profile: Profile) {
+    if (profile.reviewer || Date.now() - this.notedAt < 300_000) return
+    this.notedAt = Date.now()
+    this.context.waitUntil?.(remember(this.env, profile.id).catch(() => { this.notedAt = 0 }))
+  }
+
   private async open(body: {
     account: string
     identity: string
@@ -284,6 +299,7 @@ export class PersonalAccount {
     ]
     state.revision++
     await this.db.put('state', state)
+    this.noteActive(profile)
     return json({ secret, account: publicAccount(profile) })
   }
 

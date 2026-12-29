@@ -23,6 +23,18 @@ export class PersonalGate {
     const db = this.state.storage
     const now = Date.now()
     switch (op) {
+      case 'activity.note':
+      case 'activity.recent':
+      case 'activity.forget': {
+        // This gate holds only short-lived references, never copies of records.
+        const active = (await db.get<{ id: string; at: number }[]>('recent') ?? [])
+          .filter(entry => entry.at > now - 24 * hour && entry.id !== body.id)
+        if (op === 'activity.recent') return json(active.slice(0, 40))
+        if (op === 'activity.note') active.unshift({ id: body.id, at: now })
+        await db.put('recent', active.slice(0, 40))
+        await db.setAlarm(Math.min(...active.map(entry => entry.at + 24 * hour), now + 24 * hour))
+        return json({})
+      }
       case 'take': {
         const recent = ((await db.get<number[]>('hits')) ?? []).filter((t) => t > now - body.window)
         if (recent.length >= body.max) return json({ ok: false })
@@ -170,6 +182,16 @@ export class PersonalGate {
   }
 
   async alarm() {
+    const db = this.state.storage
+    const list = await db.get<{ id: string; at: number }[]>('recent')
+    if (list) {
+      const fresh = list.filter(item => item.at + 24 * hour > Date.now())
+      if (fresh.length) {
+        await db.put('recent', fresh)
+        await db.setAlarm(Math.min(...fresh.map(item => item.at)) + 24 * hour)
+      } else await db.delete('recent')
+      return
+    }
     if (!(await this.state.storage.get('identity'))) await this.state.storage.deleteAll()
   }
 }

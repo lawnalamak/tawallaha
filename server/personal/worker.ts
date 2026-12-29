@@ -1,3 +1,4 @@
+import { activity } from './admin-read.js'
 /**
  * خادم تطبيق تولاها للأفراد. Worker مستقل لا يخدم إلا:
  *   /app/*  ·  /api/personal/*  ·  /.well-known/assetlinks.json
@@ -323,6 +324,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     try {
+      if (request.method === 'GET' && request.url === 'https://tawallaha.internal/admin-activity')
+        return await activity(env)
       if (url.origin === 'https://tawallaha.internal' && url.pathname === '/partner-code')
         return await partnerMail(env, request)
       if (url.pathname.startsWith(API + '/'))

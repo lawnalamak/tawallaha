@@ -37,7 +37,7 @@ export interface Storage {
   setAlarm(time: number): Promise<void>
   deleteAlarm(): Promise<void>
 }
-export type DoState = { storage: Storage; blockConcurrencyWhile<T>(task: () => Promise<T>): Promise<T> }
+export type DoState = { waitUntil?(job: Promise<unknown>): void; storage: Storage; blockConcurrencyWhile<T>(task: () => Promise<T>): Promise<T> }
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
