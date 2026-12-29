@@ -252,6 +252,15 @@
   inset-inline-start: 21px;
 }
 
+.alert-settings {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+}
+.alert-settings p {
+  margin: 0;
+}
+
 /* A section this role or this server cannot change shows its values without its controls. */
 .readonly button,
 .readonly input[type='file'] {

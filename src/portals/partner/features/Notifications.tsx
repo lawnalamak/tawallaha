@@ -1,6 +1,7 @@
 import { useApp, useWorkspace } from '../app/context'
 import { href } from '../app/router'
 import { fill } from '../i18n'
+import { AlertSettings } from './AlertSettings'
 import { Badge, Button, Empty, PageHead } from '../ui/core'
 
 export function Notifications() {
@@ -24,6 +25,7 @@ export function Notifications() {
           </>
         )}
       </PageHead>
+      <AlertSettings />
       {ws.notifications.length === 0 ? (
         <Empty>{t.notifications.empty}</Empty>
       ) : (

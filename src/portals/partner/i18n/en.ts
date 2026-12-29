@@ -674,6 +674,12 @@ export const en: Dictionary = {
     markAll: 'Mark all read',
     empty: 'No alerts.',
     unread: '{n} unread',
+    arrived: 'You have a new alert',
+    sound: 'Alert sound',
+    browserWhy: 'Know what arrives while you are on another page. Shown only while the app is open.',
+    enable: 'Turn on browser alerts',
+    enabled: 'Browser alerts are on. Shown only while the app is open.',
+    blocked: 'Browser alerts are blocked in your browser settings.',
   },
   duty: {
     on: 'Available',

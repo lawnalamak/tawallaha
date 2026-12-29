@@ -5,6 +5,7 @@ import { Brand, LanguageButton } from '../features/Brand'
 import { forgetStored } from '../features/EmailCode'
 import { SimulationBar } from '../features/SimulationBar'
 import { DutyBar, useBranchLabel } from '../features/DutyBar'
+import { clearSystemAlerts, useArrivals } from './alerts'
 import { SIMULATOR } from './mode'
 import { API_BASE } from '../data/apiBase'
 import { Button } from '../ui/core'
@@ -35,6 +36,7 @@ export function useSignOut() {
       // The session may still be open: say so instead of showing a signed-out screen.
       return toast(`${t.common.signOutFailed} ${errorText(t, error)}`, true)
     }
+    void clearSystemAlerts()
     forgetStored()
     navigate('login')
     forgetDestination()
@@ -47,6 +49,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { ws, team, employeeId } = useWorkspace()
   const [page = ''] = useRoute().path
   const online = useOnline()
+  useArrivals()
   const waiting = useData((g) => g.dashboard(), []).data?.counts.awaiting_reply ?? 0
   const unread = ws.notifications.filter((n) => !n.read).length
   const branch = useBranchLabel()
