@@ -26,7 +26,6 @@ import {
   requestCommand,
   session as sessionSchema,
   validShortField,
-  workspace,
   workspaceAction,
   type Employee,
   type Intake,
@@ -49,8 +48,9 @@ import { expire } from '../../src/portals/partner/domain/expiry'
 import { can } from '../../src/portals/partner/domain/machine'
 import { dashboardOf } from '../../src/portals/partner/domain/metrics'
 import { allows, commandPermission } from '../../src/portals/partner/domain/permissions'
-import { listOf, redact, seesBranch } from '../../src/portals/partner/domain/views'
+import { listOf, seesBranch } from '../../src/portals/partner/domain/views'
 import { resendCode, startCode, takeCode, type CodeContext, type Mailer } from './email'
+import { workspaceView } from './workspace-view'
 import { ApiError, fromRule } from './errors'
 import { RECEIPT_MS, SEND_WINDOW_MS } from './expiry'
 import { connectingIp, countSource, sourceKey } from './limits'
@@ -292,6 +292,14 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const expiresAt = iso(now() + SESSION_MS)
     await tx.putSession(await sha256(token), { ...member, expiresAt })
     return { cookie: cookie(COOKIE, token, SESSION_MS / 1000), expiresAt }
+  }
+
+  /** Only the signed-in member's own verified email accompanies the projected workspace. */
+  async function showWorkspace(tx: Tx, who: Who) {
+    const loginEmail = await tx.emailOf(who.member)
+    const { registryId, ...shown } = who.business
+    const direct = registryId && switchboard && !options.portalOffers ? { directRequests: true } : {}
+    return workspaceView({ ...shown, ...direct, loginEmail }, who.me)
   }
 
   /** The member this address signs in, if it still names a person. */
@@ -932,15 +940,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
       case 'POST /auth/email/link/verify':
         return linkVerify(request)
       case 'GET /workspace':
-        return reply(
-          200,
-          await signedIn(request, false, async (tx, who) => {
-            const loginEmail = await tx.emailOf(who.member)
-            const { registryId, ...shown } = who.business
-            const direct = registryId && switchboard && !options.portalOffers ? { directRequests: true } : {}
-            return workspace.parse(redact({ ...shown, ...direct, loginEmail }, who.me))
-          }),
-        )
+        return reply(200, await signedIn(request, false, showWorkspace))
       case 'POST /workspace/actions': {
         const parsed = workspaceAction.safeParse(await bodyOf(request))
         return signedIn<Response>(request, true, async (tx, who) => {
@@ -962,13 +962,7 @@ export function createPartnerApi(options: PartnerApiOptions) {
             await manageTeam(tx, who.business, who.me, action, request.headers.get('Idempotency-Key'), now())
           } else return notAvailable()
           await tx.putBusiness(who.business)
-          const { registryId: _registryId, ...shown } = who.business
-          return reply(
-            200,
-            workspace.parse(
-              redact({ ...shown, loginEmail: await tx.emailOf(who.member) }, who.me),
-            ),
-          )
+          return reply(200, await showWorkspace(tx, who))
         })
       }
       case 'GET /dispatch':
