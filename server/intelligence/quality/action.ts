@@ -41,7 +41,7 @@ const promises = [
   `${start}جاري?\\s+(?:ال)?(?:بحث|تواصل|[إا]رسال|ت[أا]كد|تحقق|حجز|تنسيق|متابعة)(?![\\p{L}])`,
   `${start}(?:قاعد|قاعدة|عم)\\s+ب?[أا]?(?:دور|بحث|شيك|كلم|تواصل|شوف)`,
   `${start}(?:ثواني|ثانية|لحظة|لحظات|دقيقة|دقايق)\\s+[أا](?:شيك|دور|بحث|شوف|ت[أا]كد)`,
-  `\\bI(?:['’]ll| will|(?:['’]m| am) going to)\\s+(?:now\\s+)?(?:contact|call|message(?!\\s+you\\b)|book|schedule|reserve|notify|reach out to|(?:send|text|forward)\\s+(?:(?:it|this|that|your \\w+)\\s+)?(?:to\\s+)?(?:them|him|her|the (?:shop|provider|technician)))\\b`,
+  `\\bI(?:['’]ll| will|(?:['’]m| am) going to)\\s+(?:now\\s+)?(?:contact|call|message(?!\\s+you\\b)|book|schedule|reserve|notify|remind|reach out to|(?:send|text|forward)\\s+(?:(?:it|this|that|your \\w+)\\s+)?(?:to\\s+)?(?:them|him|her|the (?:shop|provider|technician)))\\b`,
   `\\blet me (?:contact|call|message(?!\\s+you\\b)|book|reach out)\\b`,
   `${unlessAsked}\\bI(?:['’]ll| will)\\s+(?:now\\s+)?(?:search|look|check|find|get back to you|come back to you|follow up)\\b${unlessLater}`,
   `\\bI(?:['’]m| am)\\s+(?:now\\s+)?(?:contacting|calling|messaging|booking|reaching out|searching|checking|looking)\\b`,
@@ -67,6 +67,8 @@ const reports = [
   `${start}(?:حجزت|حجزنا|كلمت|كلمنا|تواصلت)(?:لك|لكم)(?![\\p{L}])`,
   `\\b(?:shop|provider|technician|plumber|electrician|store|company) (?:has )?received your\\b`,
   `\\byour (?:request|message) (?:has )?reached (?:the|a)\\b`,
+  `${unless}\\b(?:reminder|booking) (?:is |has been )?(?:set|confirmed)\\b`,
+  'بک کر دیا|بھیج دیا|बुक कर दिया|भेज दिया|বুক করেছি|পাঠিয়ে দিয়েছি',
 ]
 
 const claim = new RegExp(
@@ -76,7 +78,7 @@ const claim = new RegExp(
     // I / we did it
     `${start}(?:حجزت|حجزنا|كلمت|كلمنا|كلمتهم|كلمناهم|تواصلت|تواصلنا|اتصلت|اتصلنا|راسلت|راسلنا|راسلتهم|راسلناهم|[أا]?رسلت|[أا]?رسلنا|دفعت|دفعنا|جدولت|جدولنا|[أا]كدنا|[أا]كدت لك|رتبت لك|رتبنا)(?:ه|ها|هم| لك|ه لك|ها لك)?(?![\\p{L}])`,
     // It was done
-    `${start}(?:تم|تمت|جرى)\\s+(?:(?:بنجاح|الآن|الان|فعلا|خلاص)\\s+)*(?:عملية\\s+)?(?:ال)?(?:حجز|[إا]رسال|ت[أا]كيد|تواصل|اتصال|دفع|جدولة|تبليغ|[إا]بلاغ|تنسيق)`,
+    `${start}(?:تم|تمت|جرى)\\s+(?:(?:بنجاح|الآن|الان|فعلا|خلاص)\\s+)*(?:عملية\\s+)?(?:ال)?(?:حجز|[إا]رسال|ت[أا]كيد|تواصل|اتصال|دفع|جدولة|تبليغ|[إا]بلاغ|تنسيق|حفظ|تذكير)`,
     // The customer's request or appointment is in someone's hands
     `${start}(?:الموعد|موعدك|حجزك|طلبك)\\s+(?:(?:الآن|الان)\\s+)?(?:محجوز|مؤكد|مت[أا]كد|انرسل|وصلهم)`,
     `${start}وصل\\s+طلبك\\s+(?:لل|إلى |الى |ل${who})`,

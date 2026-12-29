@@ -96,3 +96,21 @@ test('advice, offers, drafts, conditions and the customer’s own actions stay',
     'You will hear back from them if they are open.',
   ])
 })
+
+// The older private check in the reply path also stopped these. They move here so there is one.
+test('saved, reminded and the other supported languages are claims too', () => {
+  all([
+    'تم حفظ طلبك.',
+    'تم التذكير.',
+    'I’ll remind you tomorrow.',
+    'Your reminder is set.',
+    'Booking confirmed.',
+    'بک کر دیا',
+    'بھیج دیا',
+    'बुक कर दिया',
+    'भेज दिया',
+    'বুক করেছি',
+    'পাঠিয়ে দিয়েছি',
+  ])
+  none(['ما تم حفظ أي شي.', 'احفظ الرقم عندك.'])
+})
