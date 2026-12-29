@@ -30,6 +30,7 @@ export interface UserRow {
 }
 
 export interface PartnerRow {
+  lastPhoneVerification?: number | null
   phone?: string
   id: string
   /** A company's name only. A person's, or one whose `kind` the source does not say, is not sent. */

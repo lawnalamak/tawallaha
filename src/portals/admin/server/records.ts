@@ -50,7 +50,7 @@ const USER: Schema<UserRow> = {
   requests: f(number), costUsd: f(number, money), rating: f(number), complaints: f(number), abuseFlags: f(number),
   preferences: f(list(text)), version: f(number),
 }
-const PARTNER: Schema<PartnerRow> = {
+const PARTNER: Schema<Omit<PartnerRow,'lastPhoneVerification'>> = {
   id: f(id, required), name: f(text), kind: f(oneOf('company', 'individual')), guest: f(flag),
   phone: f(phone), status: f(oneOf('pending', 'verified', 'suspended', 'rejected')), available: f(flag), city: f(text),
   coverage: f(list(text)), services: f(list(text)), branches: f(number), responseRate: f(number), acceptRate: f(number),
@@ -280,6 +280,11 @@ export async function listRecords(
   if (paged) return listPage(options, permissions, paged.resource, paged.source, query)
   const { rows, asOf, since, partial } = await read(options, resource, permissions)
   const shown = rows.map((row) => derive(resource, row as Record<string, unknown>))
+  if (resource === 'partners' && permissions.includes('comms.view') && options.partnerProof && query.filters?.id) {
+    const selected = shown.find(r => r.id === query.filters!.id)
+    if (selected && typeof selected.id === 'string' && selected.phone)
+      selected.lastPhoneVerification = await options.partnerProof(selected.id).catch(() => undefined)
+  }
   answerable(resource, shown, query, permissions)
   const fields = [...new Set(shown.flatMap((row) => Object.keys(row)))]
   const timeField = query.from === undefined && query.to === undefined ? query.timeField : (query.timeField ?? 'createdAt')

@@ -109,6 +109,7 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
             </tr>
           })}</tbody>
         </table></div>}
+      {can('partners.view') && <p><a href="#/partners">{L('افتح ملف الشريك لمراجعة آخر تحقق من جواله','Check the partner profile for previous phone verification')}</a></p>}
       <p className="muted small">{L('يشمل السجل المحاولات الجديدة حتى بعد انتهاء صلاحية الرمز. قد يظهر تحقق أقدم بلا تفاصيل التسليم.', 'New attempts remain visible after expiry. Earlier verifications may lack delivery details.')}</p>
     </Card>{scope}
   </>

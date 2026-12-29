@@ -93,11 +93,17 @@ export function PartnerPage({ id }: { id: string }) {
                 [L('متاح الآن', 'Available'), yesNo(p.available)],
                 [L('الفروع', 'Branches'), num(p.branches)],
                 [L('واتساب','WhatsApp'), <bdi dir="ltr">{p.phone ?? '—'}</bdi>],
+                ...(api.live && p.phone && can('comms.view') ? [[L('آخر تحقق من الجوال','Last phone verification'),
+                  p.lastPhoneVerification === null ? L('لا يوجد وقت محفوظ','No retained timestamp') :
+                    p.lastPhoneVerification ? when(p.lastPhoneVerification) : L('تعذّر التحقق','Unavailable')] as [string,string]] : []),
                 [L('المدينة', 'City'), p.city ?? '—'],
                 [L('مناطق التغطية', 'Coverage'), p.coverage?.join('، ') ?? '—'],
                 [L('الخدمات', 'Services'), p.services?.join('، ') ?? '—'],
                 [L('سبب الإيقاف', 'Suspension reason'), p.suspendReason ?? '—'],
               ]} />
+              {api.live && p.phone && can('comms.view') && <p className="muted small">
+                {L('التحقق يثبت إدخال رمز صحيح. يبقى وقت التحقق السابق حتى أول رسالة أو سبعة أيام.', 'Verification indicates a correct code. The previous timestamp lasts until the first message or seven days.')} <a href="#/comms">{L('سجل التسليم','Delivery log')}</a>
+              </p>}
               <Reveal key={p.id} userId={p.id} />
               {session.unavailable?.recordActions ? <p className="muted small" data-testid="read-only">{L('للقراءة فقط: لا إجراءات على السجلات في هذا الخادم بعد.', 'Read only: this server has no actions on records yet.')}</p> : (
               <div className="row wrap">

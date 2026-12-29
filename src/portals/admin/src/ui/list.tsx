@@ -60,11 +60,11 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
   const has = (key: string) => !fields || fields.includes(key)
   const connected = !!api.live && session.basis === 'actual' && !session.unavailable?.system && ['requests','users','partners'].includes(resource)
   if (connected) {
-    filters = filters.filter(f => has(f.key)).map(f => {
+    filters = filters.filter(f => !!fields && has(f.key)).map(f => {
       const values = state.data?.choices?.[f.key]
       return values ? { ...f, options: values.map((v): [string,string] => [v,v]) } : f
     })
-    presets = presets.filter(p => p.needs.every(has))
+    presets = presets.filter(p => !!fields && p.needs.every(has))
     columns = columns.filter(c => ['id','name','phone','requestCity','channel','status','offersCount','createdAt','city','services','available','lastActiveAt','requests','language'].includes(c.key)
       && (!fields?.length || has(c.key) || ['name','channel','phone','city'].includes(c.key)))
   }

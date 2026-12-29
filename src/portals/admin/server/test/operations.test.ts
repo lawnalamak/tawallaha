@@ -69,6 +69,10 @@ test('verification records use exact private matches, never just phone suffixes'
   let reveals = 0
   const match = 'b'.repeat(64)
   const linked = { async fetch(request: Request) {
+    if (request.url.endsWith('/admin-proof')) {
+      assert.equal(request.headers.get('x-tw-contact'), id)
+      return Response.json({lastVerifiedAt:at})
+    }
     if (request.headers.has('x-tw-contact')) {
       assert.equal(request.url,'https://tawallaha.internal/admin-partners')
       assert.equal(request.headers.get('x-tw-contact'),id)
@@ -95,6 +99,9 @@ test('verification records use exact private matches, never just phone suffixes'
   const list = await owner.post('/list/partners', {})
   assert.deepEqual(list.body.choices.city,['الجبيل'])
   assert.equal(list.body.rows[0].phone,'•••• 1234')
+  assert.equal(list.body.rows[0].lastPhoneVerification,undefined)
+  const detailList = await owner.post('/list/partners',{filters:{id}})
+  assert.equal(detailList.body.rows[0].lastPhoneVerification,at)
   const users = await owner.post('/list/users',{filters:{requestCity:'الدمام'}})
   assert.equal(users.body.rows[0].requestCity,'الدمام')
   const comms = (await owner.get('/live/comms')).body

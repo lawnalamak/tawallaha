@@ -114,6 +114,7 @@ export interface Sources {
 export type OverviewSources = Sources
 
 export interface AdminServerOptions {
+  partnerProof?: (id: string) => Promise<number | null | undefined>
   live?: (section: LiveSection, permissions: readonly LivePermission[]) => Promise<LiveReport>
   /** Without a source, its figures answer `not_connected`. */
   sources?: OverviewSources

@@ -31,7 +31,7 @@ const batch = <T>(v: Batch<T>) => Array.isArray(v.rows) && Number.isFinite(v.asO
 const sum = <T>(rows: T[], get: (r: T) => number | undefined) => rows.reduce((n, r) => n + (get(r) ?? 0), 0)
 const day = 86400000
 
-export function operations(portal: Binding, personal: Binding): Pick<AdminServerOptions, 'sources' | 'live' | 'sourceTimeoutMs'> {
+export function operations(portal: Binding, personal: Binding): Pick<AdminServerOptions, 'partnerProof' | 'sources' | 'live' | 'sourceTimeoutMs'> {
   const internal = 'https://tawallaha.internal/admin-'
   const directory = feed<Batch<PartnerRow & { match?: string }>>(portal, internal + 'partners', batch)
   const app = feed<App>(personal, internal + 'activity', batch)
@@ -143,6 +143,17 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
   }
   return {
     sourceTimeoutMs: 7500, live,
+    partnerProof: async id => {
+      if (!/^pt_[a-p]{20}$/.test(id)) return undefined
+      const response = await portal.fetch(new Request(internal + 'proof', {
+        headers: { 'x-tw-contact':id }, signal: AbortSignal.timeout(5000),
+      }))
+      if (!response.ok) return undefined
+      const { lastVerifiedAt } = await response.json() as { lastVerifiedAt?: number }
+      if (lastVerifiedAt === undefined) return null
+      return Number.isFinite(lastVerifiedAt) && lastVerifiedAt <= Date.now() && lastVerifiedAt >= Date.now() - 7 * day
+        ? lastVerifiedAt : undefined
+    },
     sources: {
       contact: async id => {
         const personalAccount = id.startsWith('us_')
