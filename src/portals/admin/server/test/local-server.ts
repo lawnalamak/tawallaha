@@ -180,7 +180,7 @@ async function control(path: string, body: Record<string, string>) {
       if (mode === 'absent') delete sources[name]
       else if (name === 'index' && mode in unsaid) sources.index = unsaid[mode as keyof typeof unsaid]
       else if (mode in indexed) sources[name] = indexed[mode as keyof typeof indexed][name] as never
-      else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name as Exclude<typeof name, 'index'>] ?? broken)) as never
+      else sources[name] = (mode === 'silent' ? silent : ({ empty, sparse, many, partial, broken: undefined }[mode as 'empty']?.[name as Exclude<typeof name, 'index' | 'contact'>] ?? broken)) as never
     }
   }
   // Changes what an account may do while it is signed in.

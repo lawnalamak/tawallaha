@@ -28,7 +28,7 @@ const text: Read = (v) => scrub(string(v))
 const id: Read = (v) => (opaque(string(v)) ? v : bad())
 const oneOf = (...values: readonly string[]): Read => (v) => (values.includes(string(v)) ? v : bad())
 const list = (item: Read): Read => (v) => (Array.isArray(v) ? v.map(item) : bad())
-const phone: Read = (v) => maskPhone(string(v))
+const phone: Read = (v) => /^•••• \d{4}$/.test(string(v)) ? string(v) : maskPhone(string(v))
 
 interface Field { read: Read; required?: boolean; needs?: Permission }
 type Schema<T> = { [K in keyof Required<T>]: Field }
@@ -45,22 +45,22 @@ const REQUEST: Schema<RequestRow> = {
   costUsd: f(number, money), stuckReason: f(text), suggestedAction: f(text), attentionSince: f(number), retries: f(number), version: f(number),
 }
 const USER: Schema<UserRow> = {
-  id: f(id, required), phone: f(phone), language: f(text), country: f(text), city: f(text),
+  id: f(id, required), phone: f(phone), requestCity: f(text), language: f(text), country: f(text), city: f(text),
   createdAt: f(number), lastActiveAt: f(number), status: f(oneOf('active', 'blocked', 'deletion_requested', 'deleted')),
   requests: f(number), costUsd: f(number, money), rating: f(number), complaints: f(number), abuseFlags: f(number),
   preferences: f(list(text)), version: f(number),
 }
 const PARTNER: Schema<PartnerRow> = {
   id: f(id, required), name: f(text), kind: f(oneOf('company', 'individual')), guest: f(flag),
-  status: f(oneOf('pending', 'verified', 'suspended', 'rejected')), available: f(flag), city: f(text),
+  phone: f(phone), status: f(oneOf('pending', 'verified', 'suspended', 'rejected')), available: f(flag), city: f(text),
   coverage: f(list(text)), services: f(list(text)), branches: f(number), responseRate: f(number), acceptRate: f(number),
   completionRate: f(number), rating: f(number), complaints: f(number), createdAt: f(number), lastResponseAt: f(number),
   suspendReason: f(text), version: f(number),
 }
 const ROWS = {
   requests: { permission: 'requests.view', schema: REQUEST as Record<string, Field>, search: ['id', 'userId', 'city', 'category', 'need'] },
-  users: { permission: 'users.view', schema: USER as Record<string, Field>, search: ['id', 'city', 'language', 'country'] },
-  partners: { permission: 'partners.view', schema: PARTNER as Record<string, Field>, search: ['id', 'name', 'city', 'services'] },
+  users: { permission: 'users.view', schema: USER as Record<string, Field>, search: ['id', 'phone', 'city', 'requestCity', 'language', 'country'] },
+  partners: { permission: 'partners.view', schema: PARTNER as Record<string, Field>, search: ['id', 'name', 'phone', 'city', 'services'] },
 } as const
 
 /** The record as the caller may see it. Anything not in the schema is dropped here. */
@@ -283,9 +283,12 @@ export async function listRecords(
   answerable(resource, shown, query, permissions)
   const fields = [...new Set(shown.flatMap((row) => Object.keys(row)))]
   const timeField = query.from === undefined && query.to === undefined ? query.timeField : (query.timeField ?? 'createdAt')
+  const choices = options.live ? Object.fromEntries(['city','services','category','requestCity'].map(key => [
+    key, [...new Set(shown.flatMap(row => [row[key]].flat()).filter((v): v is string => typeof v === 'string' && !!v))].sort(),
+  ])) : undefined
   const counts = resource === 'requests' && (!partial || options.live) ? statusCounts(shown) : undefined
   return {
-    ...runQuery<object>(shown, { ...query, timeField }, ROWS[resource].search), asOf, since, fields,
+    ...runQuery<object>(shown, { ...query, timeField }, ROWS[resource].search), asOf, since, fields, ...(choices && { choices }),
     ...(counts && { counts }), ...(partial && { partial }),
   }
 }
@@ -361,6 +364,7 @@ export function unavailable(options: AdminServerOptions): Partial<Record<Feature
     delete out.finance
   }
   for (const resource of RECORD_LISTS) if (!options.sources?.[resource]) out[resource] = 'not_connected'
+  if (options.sources?.contact) delete out.reveal
   if (out.requests) out.urgent = out.requests
   return out
 }

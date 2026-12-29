@@ -3,10 +3,11 @@ import type { AdminServerOptions } from './ports.js'
 
 interface Binding { fetch(req: Request): Promise<Response> }
 type AppRow = { user: UserRow; requests: (RequestRow & { extras?: RequestExtras })[]; queued: number }
-type ChannelRow = { user?: UserRow; request?: RequestRow; incoming?: number; sent?: number; delivered?: number; failed?: number; queued?: number; otp?: string }
+type ChannelRow = { user?: UserRow; request?: RequestRow; incoming?: number; sent?: number; delivered?: number; failed?: number; queued?: number; otp?: string; previousVerification?: number }
 type Batch<T> = { rows: T[]; asOf: number; missed?: number; partial?: boolean }
 type App = Batch<AppRow> & { reports?: LiveReport['feedback'] | null }
 type Channel = Batch<ChannelRow> & {
+  codes?: (NonNullable<LiveReport['codes']>[number] & { match?: string })[] | null
   network?: { count: number } | null; otp: boolean; sender: string; search: boolean; media: boolean; ai: boolean; assistant: boolean
 }
 type Health = { ok: boolean; email: boolean; whatsapp: boolean; providers: boolean; ai: boolean }
@@ -32,7 +33,7 @@ const day = 86400000
 
 export function operations(portal: Binding, personal: Binding): Pick<AdminServerOptions, 'sources' | 'live' | 'sourceTimeoutMs'> {
   const internal = 'https://tawallaha.internal/admin-'
-  const directory = feed<Batch<PartnerRow>>(portal, internal + 'partners', batch)
+  const directory = feed<Batch<PartnerRow & { match?: string }>>(portal, internal + 'partners', batch)
   const app = feed<App>(personal, internal + 'activity', batch)
   const channel = feed<Channel>(portal, internal + 'channel', batch)
   const health = feed<Health>(personal, 'https://tawallaha.com/api/personal/health', v => v.ok === true)
@@ -53,7 +54,7 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
     const people = home && (can('requests.view') || can('users.view'))
     const readApp = people || system || ai || section === 'support' || section === 'finance'
     const readChannel = people || system || ai || comms || (home && can('comms.view'))
-    const readPortal = system || (home && can('partners.view'))
+    const readPortal = system || ((home || comms) && can('partners.view'))
     const [p, w, d, h] = await Promise.all([
       readApp ? app() : undefined, readChannel ? channel() : undefined,
       readPortal ? directory() : undefined, system || ai ? health() : undefined,
@@ -88,8 +89,30 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
         s.delivered = sum(w.rows, r => r.delivered)
         s.sent = sum(w.rows, r => r.sent)
         s.failed = sum(w.rows, r => r.failed)
-        s.failedCodes = w.rows.filter(r => r.otp === 'failed').length
-        s.deliveredCodes = w.rows.filter(r => r.otp === 'delivered' || r.otp === 'read').length
+        if (Array.isArray(w.codes) && can('comms.view')) {
+          const partners = new Map(d?.rows.filter(r => r.match && /^[0-9a-f]{64}$/.test(r.match)).map(r => [r.match!, r]))
+          const codes = w.codes.filter(c => c.at > result.at - day && c.at <= result.at + 30000 && /^\d{4}$/.test(c.suffix)
+            && ['accepted','sent','unconfirmed','failed','delivered','read'].includes(c.status)).map(c => {
+            const partner = c.match ? partners.get(c.match) : undefined
+            return {
+              at: c.at, suffix: c.suffix, status: c.status,
+              deliveredAt: Number.isFinite(c.deliveredAt) ? c.deliveredAt : undefined,
+              verifiedAt: Number.isFinite(c.verifiedAt) ? c.verifiedAt : undefined,
+              failedAt: Number.isFinite(c.failedAt) ? c.failedAt : undefined,
+              partnerId: partner?.id, city: partner?.city,
+            }
+          })
+          s.codeAttempts = codes.length
+          s.failedCodes = codes.filter(c => c.status === 'failed').length
+          s.deliveredCodes = codes.filter(c => c.status === 'delivered' || c.status === 'read').length
+          s.pendingCodes = codes.length - s.deliveredCodes - s.failedCodes
+          s.verifiedCodes = codes.filter(c => !!c.verifiedAt).length
+          if (comms) result.codes = codes
+        }
+        if (comms && can('comms.view')) {
+          s.lastVerification = Math.max(0, ...w.rows.map(r => r.previousVerification || 0),
+            ...(result.codes ?? []).map(c => c.verifiedAt || 0)) || undefined
+        }
         s.network = w.network?.count
       }
     }
@@ -121,6 +144,18 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
   return {
     sourceTimeoutMs: 7500, live,
     sources: {
+      contact: async id => {
+        const personalAccount = id.startsWith('us_')
+        const endpoint = personalAccount ? 'activity' : id.startsWith('pt_') ? 'partners' : 'channel'
+        const response = await (personalAccount ? personal : portal).fetch(new Request(internal + endpoint, {
+          headers: { 'x-tw-contact': id }, signal: AbortSignal.timeout(7000),
+        }))
+        if (!response.ok) throw new ApiError(response.status === 404 ? 'not_found' : 'unavailable')
+        const profile = await response.json() as { phone?: unknown; name?: unknown }
+        if (typeof profile.name !== 'string' || typeof profile.phone !== 'string' ||
+            (profile.phone && !/^(?:\+?[1-9]\d{6,14}|•••• \d{4})$/.test(profile.phone))) throw new ApiError('unavailable')
+        return { name: profile.name.slice(0,120), phone: profile.phone }
+      },
       partners: async () => {
         const data = await directory()
         if (!data) throw new ApiError('unavailable')

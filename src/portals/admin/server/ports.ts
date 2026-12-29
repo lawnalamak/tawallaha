@@ -99,6 +99,7 @@ export type RecordSource<T> = (() => Promise<SourceData<T>>) | PagedSource<T>
  * names: the extra is dropped. docs/portals/admin/READ_BINDING.md lists every field and where it comes from.
  */
 export interface Sources {
+  contact?: (id: string) => Promise<{ name: string; phone: string }>
   requests?: RecordSource<RequestRow>
   users?: RecordSource<UserRow>
   partners?: () => Promise<SourceData<PartnerRow>>

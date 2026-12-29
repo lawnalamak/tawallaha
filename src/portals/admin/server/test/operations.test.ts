@@ -63,3 +63,59 @@ test('a lost channel does not erase other sources or report zero deliveries', as
   assert.equal((await owner.post('/list/partners', {})).status, 503)
   assert.equal((await owner.post('/list/requests', {})).body.rows.length, 1)
 })
+
+test('verification records use exact private matches, never just phone suffixes', async () => {
+  const id = 'pt_' + 'a'.repeat(20)
+  let reveals = 0
+  const match = 'b'.repeat(64)
+  const linked = { async fetch(request: Request) {
+    if (request.headers.has('x-tw-contact')) {
+      assert.equal(request.url,'https://tawallaha.internal/admin-partners')
+      assert.equal(request.headers.get('x-tw-contact'),id)
+      reveals++
+      return Response.json({ phone: '+966500001234', name: 'private-client', ignored: 'secret' })
+    }
+    if (request.url.endsWith('/admin-partners')) return Response.json({ asOf: at, rows: [
+      { id, kind:'individual', city:'الجبيل', phone:'•••• 1234', match },
+    ] })
+    if (request.url.endsWith('/admin-channel')) return Response.json({ asOf: at, rows: [
+      {user:{id:'wa_aaaa',phone:'•••• 1234',requestCity:'الدمام',status:'active'}},
+    ], codes: [
+      { at, match, suffix:'1234', status:'read', deliveredAt:at, verifiedAt:at, code:'private-code' },
+      { at, match:'c'.repeat(64), suffix:'1234', status:'failed' },
+      { at, suffix:'2222', status:'accepted' },
+    ] })
+    return binding.fetch(request)
+  } }
+  const h = await harness({ ...operations(linked, binding), basis: 'actual' })
+  await h.addStaff('boss','owner')
+  await h.addStaff('agent','ops_agent')
+  const owner = await h.signIn('boss')
+  const agent = await h.signIn('agent')
+  const list = await owner.post('/list/partners', {})
+  assert.deepEqual(list.body.choices.city,['الجبيل'])
+  assert.equal(list.body.rows[0].phone,'•••• 1234')
+  const users = await owner.post('/list/users',{filters:{requestCity:'الدمام'}})
+  assert.equal(users.body.rows[0].requestCity,'الدمام')
+  const comms = (await owner.get('/live/comms')).body
+  assert.equal(comms.stats.deliveredCodes,1)
+  assert.equal(comms.stats.verifiedCodes,1)
+  assert.equal(comms.stats.failedCodes,1)
+  assert.equal(comms.stats.pendingCodes,1)
+  assert.equal(comms.codes[0].partnerId,id)
+  assert.equal(comms.codes[1].partnerId,undefined)
+  assert.equal((await owner.get('/live/home')).body.codes,undefined)
+  assert.doesNotMatch(JSON.stringify([list.body,comms]), /bbbbbbbbbb|private-|96650000/)
+  const path = '/users/'+id+'/reveal'
+  const reason = 'مراجعة طلب الشريك'
+  assert.equal((await agent.post(path,{reason})).status,403)
+  assert.equal((await owner.post(path,{reason:'x'})).status,400)
+  assert.equal(reveals,0)
+  const detail = await owner.post(path,{reason})
+  assert.equal(detail.status,200)
+  assert.equal(detail.headers.get('cache-control'),'no-store')
+  assert.deepEqual(detail.body,{phone:'+966500001234',name:'private-client'})
+  assert.equal(reveals,1)
+  assert.match(await h.dump(),/pii.reveal.request/)
+  assert.doesNotMatch(await h.dump(), /private-client|966500001234/)
+})

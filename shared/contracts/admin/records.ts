@@ -20,6 +20,7 @@ export interface RequestRow {
 }
 
 export interface UserRow {
+  requestCity?: string
   id: string
   /** Masked by the server before it leaves. A person's name is not sent at all: only `revealContact` gives it. */
   phone?: string
@@ -29,6 +30,7 @@ export interface UserRow {
 }
 
 export interface PartnerRow {
+  phone?: string
   id: string
   /** A company's name only. A person's, or one whose `kind` the source does not say, is not sent. */
   name?: string

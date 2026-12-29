@@ -44,8 +44,10 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
       [L('الرد الآلي','Auto-reply'), setting('assistant')],
       [L('إعداد رمز التحقق','Verification setup'), setting('otp')],
       [L('رسائل واردة','Incoming messages'), metric('incoming')],
-      [L('وصلت للمستلم','Delivery confirmed'), metric('delivered')],
-      [L('فشل التسليم','Delivery failed'), metric('failed')],
+      [L('ردود المحادثات التي وصلت','Chat replies delivered'), metric('delivered')],
+      [L('ردود تعذّر تسليمها','Chat replies failed'), metric('failed')],
+      [L('رموز تأكّد تسليمها','Codes delivered'), metric('deliveredCodes')],
+      [L('رموز استُخدمت بنجاح','Codes verified'), metric('verifiedCodes')],
     ]}/>
     <p className="small muted">{L('حالة ميتا قد تتأخر ١٥ دقيقة. تفعيل الإرسال لا يضمن وصول الرمز.', 'Meta status can lag by 15 minutes. Configuration does not confirm receipt.')}</p>
   </Card>
@@ -78,11 +80,37 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
   </>
   if (section === 'comms') return <>
     <div className="grid two">{channel}
-      <Card title={L('رموز دخول الشركاء','Partner codes')}>
-        <Facts items={[[L('تأكد وصولها','Confirmed delivered'), metric('deliveredCodes')], [L('ورد فشلها من ميتا','Reported failed'), metric('failedCodes')]]}/>
-        <p className="muted">{L('تظهر حالة آخر رمز ساري لكل رقم عند ورود إشعار التسليم. لا تعرض اللوحة الرمز أو رقم الجوال.', 'Latest valid code per number with a receipt. Codes and numbers stay private.')}</p>
+      <Card title={L('رموز واتساب خلال ٢٤ ساعة','WhatsApp codes in 24 hours')}>
+        <Facts items={[
+          [L('محاولات الإرسال','Attempts'), metric('codeAttempts')],
+          [L('بانتظار تأكيد التسليم','Awaiting delivery receipt'), metric('pendingCodes')],
+          [L('تعذّر التسليم','Failed'), metric('failedCodes')],
+          [L('آخر تحقق ناجح','Last successful verification'), typeof stats.lastVerification === 'number' ? when(stats.lastVerification) : '—'],
+        ]}/>
+        <p className="muted small">{L('تأكيد التسليم يرد من واتساب. يُسجّل التحقق عند إدخال الرمز الصحيح. قد تظهر المحاولة نفسها في العدّادين.', 'WhatsApp confirms delivery. Verification records a correct code. The same attempt can count in both.')}</p>
       </Card>
-    </div>{scope}
+    </div>
+    <Card title={L('سجل رموز التحقق','Verification history')}>
+      {!data.codes ? <p role="alert">{L('تعذّرت قراءة سجل الرموز. جرّب التحديث.','Could not read the code history. Refresh to retry.')}</p> :
+        !data.codes.length ? <p>{L('لا توجد محاولات مسجّلة منذ بدء التتبع خلال آخر ٢٤ ساعة.','No attempts recorded since tracking began within the last 24 hours.')}</p> :
+        <div className="scroll"><table>
+          <thead><tr>{[L('وقت الطلب','Requested'),L('الجوال','Phone'),L('الشريك','Partner'),L('المدينة','City'),L('التسليم','Delivery'),L('التحقق','Verification')].map(v => <th key={v}>{v}</th>)}</tr></thead>
+          <tbody>{data.codes.map((c,i) => {
+            const delivered = c.status === 'read' || c.status === 'delivered'
+            const label = c.status === 'read' ? L('قُرئ','Read') : delivered ? L('وصل','Delivered') :
+              c.status === 'failed' ? L('فشل','Failed') : c.status === 'sent' ? L('أُرسل','Sent') :
+              c.status === 'accepted' ? L('قبله واتساب','Accepted') : L('غير مؤكد','Unconfirmed')
+            return <tr key={c.at+'-'+i}>
+              <td>{when(c.at)}</td><td><bdi dir="ltr">•••• {c.suffix}</bdi></td>
+              <td>{c.partnerId ? <a href={'#/partners/'+c.partnerId}>{L('ملف الشريك','Partner profile')}</a> : '—'}</td>
+              <td>{c.city || '—'}</td>
+              <td><Badge tone={delivered ? 'ok' : c.status === 'failed' ? 'bad' : 'warn'}>{label}</Badge> {c.deliveredAt || c.failedAt ? when(c.deliveredAt || c.failedAt) : ''}</td>
+              <td>{c.verifiedAt ? <><Badge tone="ok">{L('تم التحقق','Verified')}</Badge> {when(c.verifiedAt)}</> : L('لم يُسجّل','Not recorded')}</td>
+            </tr>
+          })}</tbody>
+        </table></div>}
+      <p className="muted small">{L('يشمل السجل المحاولات الجديدة حتى بعد انتهاء صلاحية الرمز. قد يظهر تحقق أقدم بلا تفاصيل التسليم.', 'New attempts remain visible after expiry. Earlier verifications may lack delivery details.')}</p>
+    </Card>{scope}
   </>
   if (section === 'system' || section === 'ai') return <>
     <div className="grid two">

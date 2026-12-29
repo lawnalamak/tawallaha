@@ -53,17 +53,20 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
     filters: { ...Object.fromEntries(Object.entries(params).filter(([k]) => !RESERVED.has(k))), ...base },
   }
   // `asked` tells which page is on screen: until it is the one in the address, its cursors are not followed.
-  const state = useLoad(async () => ({ ...(await api.list(resource, query)), asked: query.cursor }), [api, resource, JSON.stringify(query)], pollMs)
+  const state = useLoad(async () => ({ ...(await api.list(resource, query)), asked: query.cursor }), [api, resource, JSON.stringify(query)], pollMs ?? (api.live && ['users','partners','requests'].includes(resource) ? 30_000 : undefined))
   const active = Object.keys(viewOf(params)).some((k) => k !== 'tab')
   // A server names the fields its records have; nothing else is offered for filtering or sorting.
   const fields = state.data?.fields
   const has = (key: string) => !fields || fields.includes(key)
   const connected = !!api.live && session.basis === 'actual' && !session.unavailable?.system && ['requests','users','partners'].includes(resource)
   if (connected) {
-    filters = filters.filter(f => has(f.key))
+    filters = filters.filter(f => has(f.key)).map(f => {
+      const values = state.data?.choices?.[f.key]
+      return values ? { ...f, options: values.map((v): [string,string] => [v,v]) } : f
+    })
     presets = presets.filter(p => p.needs.every(has))
-    columns = columns.filter(c => ['id','name','channel','status','offersCount','createdAt','city','services','available','lastActiveAt','requests','language'].includes(c.key)
-      && (!fields?.length || has(c.key) || c.key === 'name' || c.key === 'channel'))
+    columns = columns.filter(c => ['id','name','phone','requestCity','channel','status','offersCount','createdAt','city','services','available','lastActiveAt','requests','language'].includes(c.key)
+      && (!fields?.length || has(c.key) || ['name','channel','phone','city'].includes(c.key)))
   }
   const since = state.data?.since
 

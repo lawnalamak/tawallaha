@@ -33,6 +33,7 @@ export interface Query {
   cursor?: string
 }
 export interface Page<T> {
+  choices?: Record<string,string[]>
   rows: T[]; page: number; pageSize: number
   /** Left out when a source read a page at a time cannot tell without reading everything. */
   total?: number
@@ -111,6 +112,7 @@ export const MIN_PASSWORD = 12
 
 export type LiveSection = 'home' | 'system' | 'comms' | 'ai' | 'support' | 'finance'
 export interface LiveReport {
+  codes?: { at: number; suffix: string; status: string; deliveredAt?: number; verifiedAt?: number; failedAt?: number; partnerId?: string; city?: string }[]
   at: number
   sources: { app?: boolean; channel?: boolean; portal?: boolean }
   stats: Record<string, number | boolean | string | undefined>

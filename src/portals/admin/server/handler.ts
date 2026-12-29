@@ -1,5 +1,6 @@
 import { ACTIVITY_HEADER, ApiError, linkStates, RESOURCE_PERMISSION, type LinkTarget, type Permission, type Resource } from '../../../../shared/contracts/admin/index.js'
-import { authenticate, matrix, view, type Actor } from './access.js'
+import { scrub } from './redact.js'
+import { audit, authenticate, matrix, view, type Actor } from './access.js'
 import { act } from './actions.js'
 import { login, logout, verify, type Context } from './auth.js'
 import { BASE, failure, fromConsole, json, readBody, readSessionCookie } from './http.js'
@@ -60,7 +61,22 @@ function route(method: string, path: string, query: URLSearchParams, body: Recor
   if (get && path === '/index') return { run: async (_tx, actor) => actor.staff.role === 'owner' ? async () => json(await indexInUse(options)) : json({}) }
   const request = get ? /^\/requests\/([^/]+)$/.exec(path) : null
   if (request) return { needs: 'requests.view', run: async (_tx, actor) => async () => json(await requestView(options, actor.permissions, decoded(request[1]!))) }
-  if (!get && /^\/users\/[^/]+\/reveal$/.test(path)) return { needs: 'pii.reveal' }
+  const reveal = !get && /^\/users\/([^/]+)\/reveal$/.exec(path)
+  if (reveal) return {
+    needs: 'pii.reveal',
+    run: async (tx, actor) => {
+      const contact = options.sources?.contact
+      if (!contact) return failure('not_found')
+      const id = decoded(reveal[1]!)
+      if (!/^(?:(?:pt|wa)_[a-p]{20}|us_[a-zA-Z_-]{21})$/.test(id)) return failure('not_found')
+      const permission = id.startsWith('pt_') ? 'partners.view' : 'users.view'
+      if (actor.staff.role !== 'owner' || !actor.permissions.includes(permission)) return failure('forbidden')
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+      if (reason.length < 5 || reason.length > 160 || scrub(reason) !== reason || /[\r\n]/.test(reason)) return failure('invalid')
+      await audit(tx, now(), actor.staff, 'pii.reveal.request', id, reason, 'ok')
+      return async () => json(await contact(id))
+    },
+  }
   if (!get && path === '/ai/playground') return { needs: 'ai.playground' }
   const resource = !get && path.startsWith('/list/') ? path.slice('/list/'.length) : ''
   if (RECORD_LISTS.includes(resource as RecordList)) return {

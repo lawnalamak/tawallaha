@@ -29,7 +29,7 @@ export function fakeRecords(now: number) {
   }
 }
 
-export function fakeSources(now: () => number, { empty = false } = {}): Required<Omit<OverviewSources, 'index'>> {
+export function fakeSources(now: () => number, { empty = false } = {}): Required<Omit<OverviewSources, 'index' | 'contact'>> {
   const source = <K extends keyof ReturnType<typeof fakeRecords>>(key: K) => async (): Promise<SourceData<ReturnType<typeof fakeRecords>[K][number]>> =>
     ({ rows: empty ? [] : (fakeRecords(now())[key] as ReturnType<typeof fakeRecords>[K][number][]), asOf: now(), since: 0 })
   const requestDetail = async (id: string) => (id !== 'R-2' || empty ? {} : {

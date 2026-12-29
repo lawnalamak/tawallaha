@@ -1,3 +1,4 @@
+import { Reveal } from './people.js'
 import type { PartnerRow, PartnerStatus } from '../../../../../shared/contracts/admin/index.js'
 import { coverageGaps, DAY, rowsOf } from '../lib/metrics.js'
 import { useI18n } from '../lib/i18n.js'
@@ -44,6 +45,7 @@ export function Partners() {
         columns={[
           { key: 'name', title: L('الجهة', 'Partner'), render: (p) => p.name ?? <>{p.id} <span className="muted">{L('الاسم مخفي', 'name hidden')}</span></>, sortable: true },
           { key: 'status', title: L('الحالة', 'Status'), render: (p) => <PartnerBadge status={p.status} /> },
+          { key: 'phone', title: L('واتساب','WhatsApp'), render: (p) => <bdi dir="ltr">{p.phone || L('غير مسجّل','Not provided')}</bdi> },
           { key: 'city', title: L('المدينة', 'City'), render: (p) => p.city ?? '—' },
           { key: 'services', title: L('الخدمات', 'Services'), render: (p) => p.services?.join('، ') ?? '—' },
           { key: 'available', title: L('استقبال الطلبات','Receiving'), render: p => p.available === undefined ? '—' : p.available ? L('مفعّل','Enabled') : L('متوقف','Off') },
@@ -90,11 +92,13 @@ export function PartnerPage({ id }: { id: string }) {
                 [L('شريك ضيف', 'Guest'), yesNo(p.guest)],
                 [L('متاح الآن', 'Available'), yesNo(p.available)],
                 [L('الفروع', 'Branches'), num(p.branches)],
+                [L('واتساب','WhatsApp'), <bdi dir="ltr">{p.phone ?? '—'}</bdi>],
                 [L('المدينة', 'City'), p.city ?? '—'],
                 [L('مناطق التغطية', 'Coverage'), p.coverage?.join('، ') ?? '—'],
                 [L('الخدمات', 'Services'), p.services?.join('، ') ?? '—'],
                 [L('سبب الإيقاف', 'Suspension reason'), p.suspendReason ?? '—'],
               ]} />
+              <Reveal key={p.id} userId={p.id} />
               {session.unavailable?.recordActions ? <p className="muted small" data-testid="read-only">{L('للقراءة فقط: لا إجراءات على السجلات في هذا الخادم بعد.', 'Read only: this server has no actions on records yet.')}</p> : (
               <div className="row wrap">
                 {can('partners.review') && p.status === 'pending' && (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, LANGUAGES, languageLabel, type ApiErrorCode, type UserRow, type UserStatus } from '../../../../../shared/contracts/admin/index.js'
 import { useI18n } from '../lib/i18n.js'
 import { cityOptions } from '../lib/options.js'
@@ -28,14 +28,17 @@ export function Users() {
         ]}
         filters={[
           { key: 'status', label: L('الحالة', 'Status'), options: [['active', L('نشط', 'Active')], ['blocked', L('محظور', 'Blocked')], ['deletion_requested', L('طلب حذف', 'Deletion')], ['deleted', L('محذوف', 'Deleted')]] },
-          { key: 'city', label: L('المدينة', 'City'), options: cityOptions },
+          { key: 'city', label: L('مدينة الحساب', 'Account city'), options: cityOptions },
+          { key: 'requestCity', label: L('مدينة الطلب', 'Request city'), options: cityOptions },
           { key: 'language', label: L('اللغة', 'Language'), options: Object.entries(LANGUAGES) },
         ]}
         columns={[
           { key: 'id', title: L('المستخدم', 'User'), render: (u) => u.id },
           { key: 'channel', title: L('القناة','Channel'), render: (u) => u.id.startsWith('wa_') ? L('واتساب','WhatsApp') : L('التطبيق','App') },
           { key: 'status', title: L('الحالة', 'Status'), render: (u) => <UserStatusBadge status={u.status} /> },
-          { key: 'city', title: L('المدينة', 'City'), render: (u) => u.city ?? '—', sortable: true },
+          { key: 'phone', title: L('الجوال', 'Phone'), render: (u) => <bdi dir="ltr">{u.phone || L('غير مسجّل','Not provided')}</bdi> },
+          { key: 'city', title: L('مدينة الحساب', 'Account city'), render: (u) => u.city || L('غير محددة','Not provided'), sortable: true },
+          { key: 'requestCity', title: L('مدينة الطلب','Request city'), render: (u) => u.requestCity || '—' },
           { key: 'language', title: L('اللغة', 'Language'), render: (u) => (u.language ? languageLabel(u.language) : '—') },
           { key: 'requests', title: L('الطلبات', 'Requests'), render: (u) => num(u.requests), sortable: true },
           ...(can('finance.view') ? [{ key: 'costUsd', title: L('التكلفة', 'Cost'), render: (u: UserRow) => usd(u.costUsd), sortable: true }] : []),
@@ -46,26 +49,33 @@ export function Users() {
   )
 }
 
-function Reveal({ userId }: { userId: string }) {
+export function Reveal({ userId }: { userId: string }) {
   const { api, can, session } = useApp()
   const { L } = useI18n()
   const text = useErrorText()
   const [reason, setReason] = useState('')
   const [shown, setShown] = useState<{ name: string; phone: string }>()
   const [error, setError] = useState<ApiErrorCode>()
-  if (!can('pii.reveal') || session.unavailable?.reveal) return null
+  useEffect(() => {
+    if (!shown) return
+    const timer = window.setTimeout(() => setShown(undefined), 30000)
+    const hide = () => { if (document.hidden) setShown(undefined) }
+    document.addEventListener('visibilitychange', hide)
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', hide) }
+  }, [shown])
+  if (session.role !== 'owner' || !can('pii.reveal') || session.unavailable?.reveal) return null
   if (shown)
     return (
       <p className="callout">
-        {shown.name} — <bdi dir="ltr">{shown.phone}</bdi> <button onClick={() => setShown(undefined)}>{L('إخفاء', 'Hide')}</button>
+        {shown.name || L('الاسم غير مسجّل','Name not provided')} · <bdi dir="ltr">{shown.phone || L('الرقم غير مسجّل','Phone not provided')}</bdi> <button onClick={() => setShown(undefined)}>{L('إخفاء', 'Hide')}</button>
       </p>
     )
   return (
     <div className="row wrap">
-      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L('سبب كشف البيانات', 'Reason to reveal')} aria-label={L('سبب كشف البيانات', 'Reason to reveal')} />
+      <input value={reason} maxLength={160} onChange={(e) => setReason(e.target.value)} placeholder={L('سبب كشف البيانات', 'Reason to reveal')} aria-label={L('سبب كشف البيانات', 'Reason to reveal')} />
       <button
         disabled={reason.trim().length < 5}
-        onClick={() => api.revealContact(userId, reason).then(setShown, (e: unknown) => setError(e instanceof ApiError ? e.code : 'server'))}
+        onClick={() => api.revealContact(userId, reason).then(result => { setShown(result); setReason(''); setError(undefined) }, (e: unknown) => setError(e instanceof ApiError ? e.code : 'server'))}
       >
         {L('كشف الاسم والهاتف', 'Reveal contact')}
       </button>
@@ -98,6 +108,7 @@ export function UserPage({ id }: { id: string }) {
                   [L('الهاتف', 'Phone'), <bdi dir="ltr">{user.phone ?? '—'}</bdi>],
                   [L('اللغة', 'Language'), user.language ? languageLabel(user.language) : '—'],
                   [L('البلد والمدينة', 'Country / city'), [user.country, user.city].filter(Boolean).join(' — ') || '—'],
+                  [L('مدينة الطلب','Request city'), user.requestCity || '—'],
                   [L('انضم', 'Joined'), when(user.createdAt)],
                 ]} />
                 <Reveal key={user.id} userId={user.id} />
