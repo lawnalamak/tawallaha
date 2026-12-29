@@ -126,7 +126,10 @@ export async function settle(
         after &&
         Object.entries(after.constraints).some(
           ([key, value]) =>
-            key.trim() && value.trim() && value.trim() !== String(task.constraints[key] ?? '').trim(),
+            key.trim() &&
+            typeof value === 'string' &&
+            value.trim() &&
+            value.trim() !== String(task.constraints[key] ?? '').trim(),
         )
       if (after && !updated && after.updatedAt === task.updatedAt) continue
       const current = state.tasks.find((t) => t.id === task.id)
@@ -136,6 +139,8 @@ export async function settle(
         !request ||
         !current ||
         current.updatedAt !== task.updatedAt ||
+        current.goal !== task.goal ||
+        Object.entries(current.constraints).some(([key, value]) => task.constraints[key] !== value) ||
         current.status !== task.status ||
         ['cancelled', 'completed'].includes(request.status)
       ) {

@@ -29,6 +29,7 @@ export type Session = Omit<DeviceSession, 'current'> & { hash: string }
 export type State = {
   groups?: import('./partners').Invitation[]
   quoteAttempts?: number[]
+  quotesUnavailable?: boolean
   revision: number
   seq: number
   sessions: Session[]

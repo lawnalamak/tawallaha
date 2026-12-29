@@ -11,7 +11,14 @@ import { apply, Rejected, type Context, type Report } from './commands.js'
 import { ask, empty, fail, json, random, same, sha256, type DoState, type Env } from './env.js'
 import { saveFile, serveFile } from './files.js'
 import { canMail, sendMail } from './mail.js'
-import { flushRetired, hasRetired, invite, refreshOffers, removeGroups, retireQuotes } from './partners.js'
+import {
+  flushRetired,
+  hasRetired,
+  invite,
+  refreshOffers,
+  removeGroups,
+  retireQuotes,
+} from './partners.js'
 import { messages } from './records.js'
 import { fire, nextDue } from './reminders.js'
 import { emptyState, type Profile, type State } from './state.js'
@@ -131,17 +138,22 @@ export class PersonalAccount {
           session.lastSeen = new Date().toISOString()
           await this.db.put('state', state)
         }
-        if (state.groups?.length && this.env.PARTNERS) {
+        if (state.groups?.length || state.quotesUnavailable) {
           return this.context.blockConcurrencyWhile(async () => {
             const latest = await this.db.get<State>('state')
             if (!latest?.sessions.some((s) => s.id === session.id)) return fail(401, 'auth')
+            let changed = false
             try {
-              if (await refreshOffers(this.env, latest)) {
-                latest.revision++
-                await this.db.put('state', latest)
-              }
+              changed = (await refreshOffers(this.env, latest)) || !!latest.quotesUnavailable
+              delete latest.quotesUnavailable
             } catch {
+              changed = !latest.quotesUnavailable
+              latest.quotesUnavailable = true
               console.warn('quotes_refresh_unavailable')
+            }
+            if (changed) {
+              latest.revision++
+              await this.db.put('state', latest)
             }
             return json(await this.snapshot(profile, latest, session.id))
           })
@@ -263,6 +275,10 @@ export class PersonalAccount {
       if (current) {
         if (await settle(this.db, state, current, input.tasks, thought, input.scope)) {
           state.queue = state.queue.filter((j) => j.id !== job.id)
+          // The request history is bounded. Withdraw invitations for evicted requests too.
+          for (const group of state.groups ?? [])
+            if (!state.requests.some((r) => r.id === group.requestId && r.status !== 'cancelled'))
+              retireQuotes(state, group.requestId)
           state.revision++
         }
         await this.db.put('state', state)
@@ -345,19 +361,28 @@ export class PersonalAccount {
   private async snapshot(profile: Profile, state: State, current: string): Promise<Snapshot> {
     const stored = await messages(this.db, MESSAGES)
     const now = Date.now()
+    // Keep the cached revision for reconciliation, but don't advertise an unconfirmed price.
+    const offers = state.quotesUnavailable
+      ? state.offers.filter((o) => !['active', 'negotiating'].includes(o.state))
+      : state.offers
+    const approvals = state.quotesUnavailable
+      ? state.approvals.filter((a) => !a.offerId || a.state !== 'pending')
+      : state.approvals
     return {
       protocol: PROTOCOL_VERSION,
       revision: state.revision,
       account: publicAccount(profile),
       messages: stored.map(([, { context: _, ...message }]) => message),
-      requests: state.requests,
+      requests: state.quotesUnavailable
+        ? state.requests.map((r) => r.status === 'offers' ? { ...r, status: 'contacting' as const } : r)
+        : state.requests,
       results: state.results,
-      offers: state.offers.map((o) =>
+      offers: offers.map((o) =>
         o.state === 'active' && o.validUntil && Date.parse(o.validUntil) < now
           ? { ...o, state: 'expired' as const }
           : o,
       ),
-      approvals: state.approvals.map((a) =>
+      approvals: approvals.map((a) =>
         a.state === 'pending' && a.expiresAt && Date.parse(a.expiresAt) < now
           ? { ...a, state: 'expired' as const }
           : a,

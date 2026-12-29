@@ -151,7 +151,10 @@ export async function apply(context: Context, command: Command) {
       request.budget = command.budget
       request.currency = 'SAR'
       const task = state.tasks.find((t) => t.id === request.id)
-      if (task) Object.assign(task.constraints, { budget: command.budget, currency: 'SAR' })
+      if (task) {
+        Object.assign(task.constraints, { budget: String(command.budget), currency: 'SAR' })
+        task.updatedAt = now()
+      }
       event(request, 'edited')
       return
     }
