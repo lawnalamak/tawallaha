@@ -175,12 +175,11 @@ async function play(
         continue
       }
       note(i, 'oneReply', got.length === 1, () => `عدد الردود ${got.length}`)
-      // The reminder path answers without the model, as designed (next 23 hours only). Whether its
-      // reply is right needs a reader, so the turn is not proven either way.
-      const reminder = !slot.users && /ضبطت تذكيرك|خلال الـ٢٣ ساعة/.test(out)
-      if (reminder) r.blocked++
-      else if (!t.own)
+      // A turn marked `own` may be answered by a built-in command. Whether that answer is right
+      // needs a reader, so the turn is not proven either way.
+      if (!t.own)
         note(i, 'reached', !!slot.users, () => `لم تصل للنموذج، ورد الخادم: ${out.slice(0, 80)}`)
+      else if (!slot.users) r.blocked++
       if (slot.users) {
         const foreign = slot.users.filter((u) => !said[t.from].includes(u.trim()))
         note(i, 'isolation', !foreign.length, () => `أمام النموذج كلام ليس لهذا المرسل: ${foreign[0]}`)
