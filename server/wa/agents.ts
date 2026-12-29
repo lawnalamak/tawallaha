@@ -1,5 +1,5 @@
 import { groundedQuery } from '../intelligence/quality/grounded-query.js'
-import { withoutStale } from '../intelligence/quality/stale-search.js'
+import { currentSearch } from '../intelligence/quality/search-amounts.js'
 import { withoutIntro } from '../intelligence/quality/intro.js'
 import { holdsPrivateData } from '../intelligence/quality/private-text.js'
 import { businessNotice, customerHistory, speakingAsStore } from './business-notice.js'
@@ -796,7 +796,7 @@ If the user is asking about a service already in progress, do not restart the se
         .flatMap((turn) => normalizeDigits(turn.content).split(/[^\p{L}\p{M}\p{N}-]+/u)),
     )
     // A city or budget the customer has since replaced or cancelled is not searched again.
-    const current = withoutStale(
+    const current = currentSearch(
       query,
       input
         .filter((turn) => turn.role === 'user' && !turn.content.includes('[image-description]'))

@@ -104,23 +104,11 @@ test('two requests: the new amount and city are searched as written', async (t) 
     ['مكتب للإيجار في ينبع 45000'],
   )
 })
-test(
-  'two requests: the first request’s amount does not enter the second search',
-  { todo: 'every earlier user turn grounds a word, so a carried-over amount passes' },
-  async (t) => {
-    const w = await world(t, env)
-    const searched = await twoRequests(
-      w,
-      flat,
-      'وأبي مكتب للإيجار في ينبع',
-      'مكتب للإيجار في ينبع 18 ألف',
-    )
-    assert.ok(
-      searched.every((q) => !q.includes('18')),
-      searched.join(),
-    )
-  },
-)
+test('two requests: the first request’s amount does not enter the second search', async (t) => {
+  const w = await world(t, env)
+  const searched = await twoRequests(w, flat, 'وأبي مكتب للإيجار في ينبع', 'مكتب للإيجار في ينبع 18 ألف')
+  assert.deepEqual(searched, ['مكتب للإيجار في ينبع'])
+})
 test(
   'two requests: the first request’s city does not replace the second one’s',
   { todo: 'a city from an earlier turn is grounded, so the old city is searched' },
@@ -133,32 +121,18 @@ test(
     )
   },
 )
-test(
-  'a city the customer never wrote is not dropped to search everywhere',
-  { todo: 'an invented word without digits is removed and the rest is searched with no city' },
-  async (t) => {
-    const w = await world(t, env)
-    const m = mock(w, () => search('مكتب للإيجار مفروش دور أرضي تبوك'))
-    await send(w, fresh(), 'أبي مكتب للإيجار مفروش دور أرضي في ينبع')
-    assert.ok(
-      m.searched.every((q) => q.includes('ينبع')),
-      m.searched.join(),
-    )
-  },
-)
-test(
-  'a changed amount written in words is not dropped from the search',
-  { todo: 'only digits are protected; a changed number word is removed silently' },
-  async (t) => {
-    const w = await world(t, env)
-    const m = mock(w, () => search('مكتب للإيجار مفروش في ينبع بحدود تسعين ألف'))
-    await send(w, fresh(), 'أبي مكتب للإيجار مفروش في ينبع بحدود أربعين ألف')
-    assert.ok(
-      m.searched.every((q) => q.includes('أربعين')),
-      m.searched.join(),
-    )
-  },
-)
+test('a city the customer never wrote is not dropped to search everywhere', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => search('مكتب للإيجار مفروش دور أرضي تبوك'))
+  await send(w, fresh(), 'أبي مكتب للإيجار مفروش دور أرضي في ينبع')
+  assert.deepEqual(m.searched, [])
+})
+test('a changed amount written in words is not dropped from the search', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => search('مكتب للإيجار مفروش في ينبع بحدود تسعين ألف'))
+  await send(w, fresh(), 'أبي مكتب للإيجار مفروش في ينبع بحدود أربعين ألف')
+  assert.deepEqual(m.searched, [])
+})
 
 // ---- Two customers ----
 
