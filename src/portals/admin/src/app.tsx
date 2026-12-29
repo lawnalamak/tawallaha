@@ -1,3 +1,4 @@
+import { Switchboard } from './pages/pbx.js'
 import { Live, LiveRequest } from './pages/live.js'
 import { createBackend } from './backend/active.js'
 import logo from './assets/friend.webp'
@@ -28,7 +29,8 @@ const NAV: [string, string, string, Permission, Feature?][] = [
   ['users', 'الأفراد', 'People', 'users.view', 'users'],
   ['partners', 'الشركاء', 'Partners', 'partners.view', 'partners'],
   ['ai', 'حالة المساعد', 'Assistant status', 'ai.view', 'ai'],
-  ['comms', 'الاتصالات', 'Communications', 'comms.view', 'comms'],
+  ['pbx', 'السنترال السحابي', 'Cloud PBX', 'comms.view'],
+  ['comms', 'واتساب والرموز', 'WhatsApp and codes', 'comms.view', 'comms'],
   ['finance', 'أسعار العروض', 'Quoted prices', 'finance.view', 'finance'],
   ['support', 'الدعم والجودة', 'Support', 'support.view', 'support'],
   ['staff', 'الموظفون والصلاحيات', 'Staff and access', 'staff.view'],
@@ -39,6 +41,7 @@ function Page({ parts }: { parts: string[] }) {
   const { L } = useI18n()
   const [section = '', id] = parts
   const { session, api } = useApp()
+  if (section === 'pbx') return <Switchboard />
   if (session.basis === 'actual' && !session.unavailable?.system && api.live) {
     if (!section) return <Live section="home" />
     if (section === 'requests' && id) return <LiveRequest id={id} />
@@ -108,7 +111,7 @@ function Shell({ api, session, revalidate, signOut, demo, tools }: ShellProps) {
         <aside className={menu ? 'open' : ''}>
           <div className="brand"><img className="logo" src={logo} alt="" width={48} height={48} /><span>{L('تولاها', 'Tawallaha')} <small>{L('الإدارة', 'Admin')}</small></span></div>
           <nav aria-label={L('الأقسام', 'Sections')}>
-            {NAV.filter(([, , , p]) => app.can(p) || (p === 'staff.view' && app.can('audit.view'))).map(([path, ar, en, , needs]) => {
+            {NAV.filter(([path, , , p]) => path === 'pbx' ? !!api.switchboard && session.basis === 'actual' && app.can(p) && app.can('partners.view') && app.can('requests.view') : app.can(p) || (p === 'staff.view' && app.can('audit.view'))).map(([path, ar, en, , needs]) => {
               const off = needs && session.unavailable?.[needs]
               return off ? <Off key={path} className="nav-off" reason={shortReason(off)}>{L(ar, en)}</Off> : (
                 <a key={path} href={`#/${path}`} className={(parts[0] ?? '') === path ? 'on' : ''} aria-current={(parts[0] ?? '') === path ? 'page' : undefined}>

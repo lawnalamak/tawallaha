@@ -152,3 +152,54 @@ test('prior verification remains distinct from new deliveries and is not sent wi
     assert.equal((await live!('comms',['partners.view','comms.view'])).priorProofs?.length,0)
   } finally { Date.now = savedNow }
 })
+
+test('PBX validates partner, request and version, keeps signal data out of storage', async () => {
+  const partner = 'pt_'+'a'.repeat(20)
+  const src = operations(binding,binding)
+  const h = await harness({ ...src, basis:'actual',
+    sources:{...src.sources, partners:async () => ({asOf:at,since:0,rows:[{ id:partner, phone:'•••• 2345',city:'الجبيل' }]})},
+    voice:async (_,body) => body.action === 'presence' ? {state:'online',ready:[partner]} : {state:'ring',id:'voice-id'},
+  })
+  await h.addStaff('boss','owner')
+  await h.addStaff('agent','ops_agent')
+  const owner = await h.signIn('boss')
+  const input = {action:'create', partner, due:h.clock.now+3600000, request:'rq_aaaa'}
+  assert.equal((await h.client().get('/pbx')).status,401)
+  assert.equal((await owner.post('/pbx',{...input,partner:'private-name'})).status,400)
+  assert.equal((await owner.post('/pbx',{...input,request:'rq_abcd'})).status,404)
+  const { status, body } = await owner.post('/pbx',input)
+  assert.equal(status,200)
+  assert.equal((await owner.post('/pbx',input)).status,409)
+  const first = (await owner.get('/pbx')).body
+  assert.equal(first.items.length,1)
+  assert.equal(first.voice.ready[0],partner)
+  const update = (action:string,revision:number) => owner.post('/pbx',{id:body.id, action,revision})
+  assert.equal((await update('claim',1)).status,200)
+  assert.equal((await update('done',1)).status,409)
+  assert.equal((await update('done',2)).status,200)
+  assert.equal((await update('cancelled',3)).status,409)
+  assert.equal((await owner.post('/pbx',{action:'dial',partner,sdp:'private-sdp'})).status,200)
+  assert.equal((await owner.get('/pbx')).body.calls.length,1)
+  assert.doesNotMatch(await h.dump(),/private-sdp|private-title|2345••/)
+})
+
+test('persistent directory deduplicates active rows and respects last verification without claiming delivery',async () => {
+  const personal = {fetch:async () => Response.json({asOf:at, directory:[
+    {id:'us_aaaa',city:'الخبر'},{id:'us_bbbb',city:'الجبيل',lastActiveAt:at-90000000},
+  ], rows:[{user:{id:'us_aaaa',city:'الرياض',lastActiveAt:at},requests:[],queued:0}]})}
+  const portal = {fetch:async (r:Request) => r.url.endsWith('admin-channel')
+    ? Response.json({asOf:at,rows:[],codes:[{suffix:'0000',status:'accepted',at,verifiedAt:at}]})
+    : binding.fetch(r)}
+  const h = await harness({...operations(portal, personal),basis:'actual'})
+  await h.addStaff('boss','owner')
+  const user = await h.signIn('boss')
+  const users = (await user.post('/list/users',{})).body
+  assert.equal(users.rows.length,2)
+  assert.equal(users.rows.find((r:{id:string})=>r.id==='us_aaaa').city,'الرياض')
+  const stats = (await user.get('/live/home')).body.stats
+  assert.equal(stats.people,2)
+  assert.equal(stats.activePeople,1)
+  assert.equal(stats.lastVerification,at)
+  assert.equal(stats.deliveredCodes,0)
+  assert.equal(stats.lastDelivery,undefined)
+})

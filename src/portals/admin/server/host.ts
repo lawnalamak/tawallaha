@@ -89,6 +89,10 @@ export class AdminIdentity {
     const now = Date.now()
     await storage.setAlarm(now + 3600000)
     await createDurableStore(storage).transaction(async (tx) => {
+      for (const [id,row] of await tx.entries('callbacks')) {
+        if ((row.stage === 'done' || row.stage === 'cancelled') && row.updated < now - 30 * 86400000)
+          await tx.delete('callbacks',id)
+      }
       for (const table of ['sessions', 'invites', 'challenges', 'enrollments', 'attempts'] as const) {
         for (const [id, row] of await tx.entries(table))
           if (row.expiresAt <= now) await tx.delete(table, id)

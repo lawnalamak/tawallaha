@@ -5,7 +5,7 @@ interface Binding { fetch(req: Request): Promise<Response> }
 type AppRow = { user: UserRow; requests: (RequestRow & { extras?: RequestExtras })[]; queued: number }
 type ChannelRow = { user?: UserRow; request?: RequestRow; incoming?: number; sent?: number; delivered?: number; failed?: number; queued?: number; otp?: string; previousVerification?: number }
 type Batch<T> = { rows: T[]; asOf: number; missed?: number; partial?: boolean }
-type App = Batch<AppRow> & { reports?: LiveReport['feedback'] | null }
+type App = Batch<AppRow> & { directory?: UserRow[] | null; reports?: LiveReport['feedback'] | null }
 type Channel = Batch<ChannelRow> & {
   codes?: (NonNullable<LiveReport['codes']>[number] & { match?: string })[] | null
   network?: { count: number } | null; otp: boolean; sender: string; search: boolean; media: boolean; ai: boolean; assistant: boolean
@@ -31,7 +31,7 @@ const batch = <T>(v: Batch<T>) => Array.isArray(v.rows) && Number.isFinite(v.asO
 const sum = <T>(rows: T[], get: (r: T) => number | undefined) => rows.reduce((n, r) => n + (get(r) ?? 0), 0)
 const day = 86400000
 
-export function operations(portal: Binding, personal: Binding): Pick<AdminServerOptions, 'partnerProof' | 'sources' | 'live' | 'sourceTimeoutMs'> {
+export function operations(portal: Binding, personal: Binding): Pick<AdminServerOptions, 'voice' | 'partnerProof' | 'sources' | 'live' | 'sourceTimeoutMs'> {
   const internal = 'https://tawallaha.internal/admin-'
   const directory = feed<Batch<PartnerRow & { match?: string }>>(portal, internal + 'partners', batch)
   const app = feed<App>(personal, internal + 'activity', batch)
@@ -67,11 +67,12 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
     }))
     return items.sort((a,b) => b.at - a.at)
   }
+  const peopleIn = (p?:App) => [...new Map([...(p?.directory ?? []), ...(p?.rows ?? []).map(r => r.user)].map(u => [u.id,u])).values()]
   const activity = async () => {
     const [p, w] = await Promise.all([app(), channel()])
     if (!p && !w) throw new ApiError('unavailable')
     const asOf = Math.min(p?.asOf ?? Infinity, w?.asOf ?? Infinity)
-    const users = [...(p?.rows ?? []).map(r => r.user), ...(w?.rows ?? []).flatMap(r => r.user ? [r.user] : [])]
+    const users = [...peopleIn(p), ...(w?.rows ?? []).flatMap(r => r.user ? [r.user] : [])]
     const requests = [...(p?.rows ?? []).flatMap(r => r.requests), ...(w?.rows ?? []).flatMap(r => r.request ? [r.request] : [])]
     return { asOf, since: asOf - day, partial: true, users, requests }
   }
@@ -90,7 +91,7 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
       readPortal ? directory() : undefined, system || ai ? health() : undefined,
     ])
     const result: LiveReport = { at: Date.now(), stats: {}, sources: {
-      app: readApp ? !!p && !p.missed : undefined, channel: readChannel ? !!w && !w.missed : undefined,
+      app: readApp ? !!p && !p.missed && p.directory !== null : undefined, channel: readChannel ? !!w && !w.missed : undefined,
       portal: readPortal ? !!d && !d.partial : undefined,
     } }
     const s = result.stats
@@ -107,7 +108,12 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
           s.urgent = requests.filter(r => ATTENTION.includes(r.status)).length
           s.offers = sum(requests, r => r.offersCount)
         }
-        if (can('users.view')) s.people = (p?.rows.length ?? 0) + (w?.rows ?? []).filter(r => !!r.user).length
+        if (can('users.view')) {
+          const appPeople = peopleIn(p)
+          const contacts = (w?.rows ?? []).filter(r => !!r.user).length
+          s.people = appPeople.length + contacts
+          s.activePeople = appPeople.filter(u => !u.lastActiveAt || u.lastActiveAt > result.at-day).length + contacts
+        }
       }
     }
     if ((home && can('comms.view')) || comms || system) {
@@ -137,13 +143,15 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
           s.deliveredCodes = codes.filter(c => c.status === 'delivered' || c.status === 'read').length
           s.pendingCodes = codes.length - s.deliveredCodes - s.failedCodes
           s.verifiedCodes = codes.filter(c => !!c.verifiedAt).length
+          s.lastDelivery = Math.max(0,...codes.map(c => c.deliveredAt ?? 0)) || undefined
+          s.lastVerification = Math.max(0,...codes.map(c => c.verifiedAt ?? 0)) || undefined
           if (comms) result.codes = codes
         }
         if ((home || comms) && can('comms.view')) {
           const known = d && can('partners.view') ? await prior(d.rows, result.at) : undefined
           if (comms) result.priorProofs = known
           if (typeof s.verifiedCodes === 'number') s.verifiedCodes += known?.length ?? 0
-          s.lastVerification = Math.max(0, ...(result.priorProofs ?? []).map(r => r.at), ...w.rows.map(r => r.previousVerification || 0),
+          s.lastVerification = Math.max(Number(s.lastVerification || 0), ...(known ?? []).map(r => r.at), ...w.rows.map(r => r.previousVerification || 0),
             ...(result.codes ?? []).map(c => c.verifiedAt || 0)) || undefined
         }
         s.network = w.network?.count
@@ -176,6 +184,13 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
   }
   return {
     sourceTimeoutMs: 7500, live,
+    voice: async (operator, data) => {
+      const res = await portal.fetch(new Request(internal + 'voice', {
+        method: 'POST', body: JSON.stringify({ ...data, operator }), signal: AbortSignal.timeout(4500),
+      }))
+      if (!res.ok) throw new ApiError('unavailable')
+      return await res.json() as import('../../../../shared/contracts/admin/index.js').VoiceSignal
+    },
     partnerProof,
     sources: {
       contact: async id => {

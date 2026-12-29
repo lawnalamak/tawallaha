@@ -118,7 +118,9 @@ export function ListView<R extends Resource>({ resource, path, columns, filters 
         </p>
       )}
       {state.data?.stopped && <ImportStopped stopped={state.data.stopped} />}
-      {state.data?.partial && (connected && resource !== 'partners' ?
+      {state.data?.partial && (connected && resource === 'users' ?
+        <p className="muted small">{L('يشمل السجل حسابات التطبيق المفهرسة وآخر محادثات واتساب. يظهر الحساب القديم عند عودته أو استعادة مرجعه.', 'Includes indexed app accounts and recent WhatsApp chats. Older accounts appear when restored or used again.')}</p>
+        : connected && resource !== 'partners' ?
         <p className="muted small">{L('نشاط آخر ٢٤ ساعة منذ الربط · حتى ٣٢ محادثة و٤٠ حسابًا في التطبيق و٢٥ طلبًا لكل حساب.','Activity since connection over 24h · up to 32 chats and 40 app accounts, 25 requests per account.')}</p> : <Partial />)}
       {!!since && !state.data?.partial && (query.from === undefined || query.from < since) && (
         <p className="muted small" data-testid="covered-since">

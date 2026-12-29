@@ -4,12 +4,14 @@ import { useApp, useLoad } from '../lib/store.js'
 import { Badge, Card, Facts, Gate, StatusBadge } from '../ui/base.js'
 
 export function Live({ section }: { section: LiveSection }) {
-  const { api, refresh } = useApp()
+  const { api, refresh, can } = useApp()
   const { L, when } = useI18n()
   const state = useLoad(() => api.live!(section), [api, section], 30_000)
   return <Gate state={state}>{data => <>
     <div className="row between wrap">
       <span className="muted small">{L('آخر تحديث', 'Last refresh')} {when(data.at)}</span>
+      {['home','comms'].includes(section) && can('partners.view') && can('requests.view') && can('comms.view') && api.switchboard &&
+        <a className="chip on" href="#/pbx">{L('السنترال السحابي','Cloud PBX')}</a>}
       <button onClick={refresh} disabled={state.loading}>{L('تحديث الآن', 'Refresh now')}</button>
     </div>
     <div className="row wrap">
@@ -48,6 +50,8 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
       [L('ردود تعذّر تسليمها','Chat replies failed'), metric('failed')],
       [L('رموز تأكّد تسليمها','Codes delivered'), metric('deliveredCodes')],
       [L('عمليات تحقق مؤكدة','Verified codes'), metric('verifiedCodes')],
+      [L('آخر تسليم أكّده واتساب','Latest WhatsApp delivery'), typeof stats.lastDelivery === 'number' ? when(stats.lastDelivery) : L('لا يوجد إيصال مسجّل','No receipt logged')],
+      [L('آخر إدخال صحيح للرمز','Last valid code entry'), typeof stats.lastVerification === 'number' ? when(stats.lastVerification) : '—'],
     ]}/>
     <p className="small muted">{L('حالة ميتا قد تتأخر ١٥ دقيقة. تفعيل الإرسال لا يضمن وصول الرمز.', 'Meta status can lag by 15 minutes. Configuration does not confirm receipt.')}</p>
   </Card>
@@ -55,7 +59,8 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
     <div className="kpis">
       {can('requests.view') && tile('requests', L('الطلبات الظاهرة','Visible requests'),'requests')}
       {can('requests.view') && tile('urgent', L('تحتاج تدخلًا','Needs attention'),'urgent')}
-      {can('users.view') && tile('people', L('حسابات نشطة','Active accounts'),'users')}
+      {can('users.view') && tile('people', L('سجل الأفراد','People directory'),'users')}
+      {can('users.view') && <div className="kpi"><span>{L('نشطون خلال يوم','Active in 24h')}</span><strong>{metric('activePeople')}</strong></div>}
       {can('partners.view') && tile('partners', L('شركاء البوابة','Portal partners'),'partners')}
       {can('partners.view') && tile('available', L('يستقبلون الطلبات','Receiving requests'),'partners?available=true')}
     </div>
@@ -85,7 +90,7 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
           [L('محاولات الإرسال المسجّلة','Recorded attempts'), metric('codeAttempts')],
           [L('بانتظار تأكيد التسليم','Awaiting delivery receipt'), metric('pendingCodes')],
           [L('تعذّر التسليم','Failed'), metric('failedCodes')],
-          [L('آخر تحقق ناجح','Last successful verification'), typeof stats.lastVerification === 'number' ? when(stats.lastVerification) : '—'],
+
         ]}/>
         <p className="muted small">{L('التسليم يؤكده واتساب. يشمل عدّاد التحقق أي رمز ثبت استخدامه خلال الفترة، حتى لو لم يُحفظ إيصال تسليمه.', 'WhatsApp confirms delivery. Verification records a correct code. The same attempt can count in both.')}</p>
       </Card>
@@ -169,7 +174,8 @@ export function LiveRequest({ id }: { id: string }) {
   const { L, num, when } = useI18n()
   const state = useLoad(() => api.request(id), [api, id], 30_000)
   return <Gate state={state}>{r => <>
-    <div className="row wrap"><a href="#/requests">{L('كل الطلبات','All requests')}</a> <StatusBadge status={r.status} /></div>
+    <div className="row wrap"><a href="#/requests">{L('كل الطلبات','All requests')}</a> <StatusBadge status={r.status} />
+      {can('partners.view') && can('comms.view') && api.switchboard && <a className="chip" href={'#/pbx?request='+r.id}>{L('متابعة في السنترال','Follow up in PBX')}</a>}</div>
     <Card title={<bdi>{r.id}</bdi>}><Facts items={[
       [L('القناة','Channel'), r.id.startsWith('wr_') ? L('واتساب','WhatsApp') : L('تطبيق الأفراد','Personal app')],
       [L('وقت الطلب','Created'), when(r.createdAt)],

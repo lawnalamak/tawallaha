@@ -85,7 +85,7 @@ export function PartnerPage({ id }: { id: string }) {
         const yesNo = (v: boolean | undefined) => (v === undefined ? '—' : v ? L('نعم', 'Yes') : L('لا', 'No'))
         return (
           <div className="grid two">
-            <Card title={<>{p.name ?? p.id} <PartnerBadge status={p.status} /></>}>
+            <Card title={<>{p.name ?? p.id} <PartnerBadge status={p.status} /></>} aside={api.switchboard && can('requests.view') && can('comms.view') && <a className="chip" href={'#/pbx?partner='+p.id}>{L('فتح السنترال','Open PBX')}</a>}>
               <Facts items={[
                 [L('الاسم', 'Name'), p.name ?? <span className="muted">{L('مخفي: لا يظهر إلا اسم المنشأة', 'Hidden: only a company is named')}</span>],
                 [L('النوع', 'Kind'), p.kind === undefined ? '—' : p.kind === 'company' ? L('منشأة', 'Company') : L('فرد', 'Individual')],

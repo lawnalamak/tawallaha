@@ -29,6 +29,7 @@ export interface ReceiptRecord { fingerprint: string; done: boolean; at: number 
 export interface RoleRecord { permissions: Permission[] }
 
 export interface Tables {
+  callbacks: import('../../../../shared/contracts/admin/index.js').Callback
   staff: StaffRecord
   sessions: SessionRecord
   challenges: ChallengeRecord
@@ -114,6 +115,7 @@ export interface Sources {
 export type OverviewSources = Sources
 
 export interface AdminServerOptions {
+  voice?: (operator:string, data: Record<string,unknown>) => Promise<import('../../../../shared/contracts/admin/index.js').VoiceSignal>
   partnerProof?: (id: string) => Promise<number | null | undefined>
   live?: (section: LiveSection, permissions: readonly LivePermission[]) => Promise<LiveReport>
   /** Without a source, its figures answer `not_connected`. */

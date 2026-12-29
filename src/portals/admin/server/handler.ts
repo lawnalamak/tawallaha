@@ -1,3 +1,4 @@
+import { pbx } from './pbx.js'
 import { ACTIVITY_HEADER, ApiError, linkStates, RESOURCE_PERMISSION, type LinkTarget, type Permission, type Resource } from '../../../../shared/contracts/admin/index.js'
 import { scrub } from './redact.js'
 import { audit, authenticate, matrix, view, type Actor } from './access.js'
@@ -37,8 +38,10 @@ function ownersOnly<T extends { stopped?: unknown }>(actor: Actor, { stopped, ..
   return actor.staff.role === 'owner' && stopped ? { ...reply, stopped } : reply
 }
 
-function route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown>, options: AdminServerOptions, now: () => number): Route | undefined {
+function route(method: string, path: string, query: URLSearchParams, body: Record<string, unknown>, options: AdminServerOptions, now: () => number, sessionValue: string): Route | undefined {
   const get = method === 'GET'
+  if (path === '/pbx') return { needs: 'comms.view', run: (tx, actor) =>
+    pbx(tx, actor, options, get ? undefined : body, now, sessionValue) }
   if (get && path === '/session') return { run: async (_tx, actor) => json(view(actor, options)) }
   if (get && path === '/roles') return { needs: 'staff.view', run: async (tx) => json(await matrix(tx)) }
   // Each action checks its own permission, so that refusals are audited.
@@ -111,7 +114,7 @@ export function createAdminHandler(options: AdminServerOptions): (request: Reque
       // The console polls all day. Only a request it marks as following real input counts as someone being there.
       const actor = await authenticate(tx, value, now(), request.headers.get(ACTIVITY_HEADER) === 'user')
       if (!actor) return failure('unauthenticated')
-      const found = route(method, path, searchParams, body, options, now)
+      const found = route(method, path, searchParams, body, options, now, value)
       if (found?.needs && !actor.permissions.includes(found.needs)) return failure('forbidden')
       return found?.run ? found.run(tx, actor) : failure('not_found')
     })

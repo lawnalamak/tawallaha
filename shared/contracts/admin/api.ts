@@ -120,7 +120,21 @@ export interface LiveReport {
   feedback?: { kind: 'report' | 'rating'; at: number; stars?: number }[]
   prices?: { currency: string; price: number; kind?: 'total' | 'visit'; at?: number }[]
 }
+export type Callback = {
+  id: string; partner: string; request?: string; due: number; revision: number
+  updated: number; stage: 'waiting' | 'working' | 'done' | 'cancelled'
+}
+export type VoiceSignal = { state: string; ready?: string[]; id?: string; sdp?: string }
+export type PbxInput = { action:string; partner?:string; request?:string; id?:string; revision?:number; due?:number; sdp?:string }
+export type PbxView = {
+  at: number; items: Callback[]; calls: { at:number; partner:string; connected:boolean }[]
+  voice: VoiceSignal; partners: PartnerRow[]; requests: RequestRow[]
+  incomplete: boolean; requestError: boolean
+}
+
 export interface AdminApi {
+  switchboard?(): Promise<PbxView>
+  switchboardAction?(input: PbxInput): Promise<VoiceSignal>
   live?(section: LiveSection): Promise<LiveReport>
   /** Rejects with `unauthenticated` when there is no live session. */
   session(): Promise<Session>
