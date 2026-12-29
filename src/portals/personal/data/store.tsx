@@ -78,6 +78,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const epoch = useRef(0)
   const loads = useRef(0)
   const applied = useRef(0)
+  const polling = useRef(false)
   const hydrated = useRef<Promise<void> | null>(null)
 
   /** عملية واحدة في كل مرة على صندوق الإرسال، ثم نعرض ما فيه. دون تغيير: قراءة فقط. */
@@ -159,10 +160,10 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
 
   /** آخر حساب لم يعد صاحب الجلسة (401 أو 409): لا يبقى منه شيء معروضًا، ولا يُنسب له جديد. */
   const loseIdentity = useCallback(() => {
+    epoch.current++
     const ended = identityRef.current
     if (ended) {
       // ما ينتظر رده باسمه لا يُعرض بعد الآن.
-      epoch.current++
       void idb.set(ENDED, ended)
       setDraftAfter(ended)
     }
@@ -180,8 +181,10 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   const apply = useCallback(
     (next: Snapshot) => {
       const owner = next.account?.id ?? null
-      // تبدّل صاحب الشاشة: ما طُلب للسابق ولم يصل رده يُهمل.
-      if (identityRef.current && owner !== identityRef.current) epoch.current++
+      if (identityRef.current !== owner) {
+        epoch.current++
+        if (identityRef.current !== null) setTyped(new Set())
+      }
       identify(owner)
       void setDraftOwner(owner)
       // بعد نقل المسودة: من تأكد الآن هو صاحب الجهاز، فيعود الضيف ضيفًا.
@@ -207,6 +210,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       for (;;) {
         // قد يكون تبويب آخر أرسلها أو حذفها منذ آخر قراءة.
         await commit()
+        if (started !== epoch.current) break
         const item = nextToSend(queueRef.current, identityRef.current, verifiedRef.current)
         if (!item) break
         const { at: _, failed: __, owner: ___, after: ____, guest: _____, ...command } = item
@@ -265,6 +269,17 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   }, [gateway, apply, flush, hydrate, loseSession, commit])
   reloadRef.current = reload
 
+  // Slow snapshots must have a chance to finish before another timer supersedes them.
+  const pollVisible = useCallback(async () => {
+    if (polling.current || document.visibilityState !== 'visible' || !navigator.onLine) return
+    polling.current = true
+    try {
+      await reload()
+    } finally {
+      polling.current = false
+    }
+  }, [reload])
+
   useEffect(() => {
     void reload()
     const up = () => {
@@ -277,19 +292,14 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     addEventListener('online', up)
     addEventListener('offline', down)
     document.addEventListener('visibilitychange', visibility)
-    const poll =
-      gateway.mode === 'server'
-        ? window.setInterval(() => {
-            if (document.visibilityState === 'visible' && navigator.onLine) void reload()
-          }, 15_000)
-        : 0
+    const poll = gateway.mode === 'server' ? window.setInterval(pollVisible, 15_000) : 0
     return () => {
       clearInterval(poll)
       removeEventListener('online', up)
       removeEventListener('offline', down)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [gateway, reload])
+  }, [gateway, reload, pollVisible])
 
   const send = useCallback(
     async (input: CommandInput, onSaved?: () => void): Promise<SendResult> => {
@@ -376,11 +386,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     )
   useEffect(() => {
     if (!awaiting) return
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && navigator.onLine) void reload()
-    }, 2000)
+    const timer = window.setInterval(pollVisible, 2000)
     return () => clearInterval(timer)
-  }, [awaiting, reload])
+  }, [awaiting, pollVisible])
 
   // المتصفح يسأل قبل الإغلاق أو التحديث ما دامت رسالة في الذاكرة وحدها، لأي حساب كانت.
   const atRisk = queue.some((q) => unsaved.has(q.id))

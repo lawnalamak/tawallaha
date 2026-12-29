@@ -92,6 +92,7 @@ describe('ربط الجوال عبر واتساب', () => {
     const phone = '+966502222222'
     const sign = async (c: Client) => {
       const link = await start(c, phone)
+      await inbound(srv, '966502222222', link.code)
       await inbound(srv, '966502222222', 'نعم ' + link.code)
       const result = await status(c, link.linkId)
       assert.equal(result.state, 'verified')
@@ -112,4 +113,57 @@ describe('ربط الجوال عبر واتساب', () => {
     for (let i = 0; i < 5; i++) await start(srv.client(), '+966503333333')
     assert.equal((await srv.client().post('/link', { phone: '+966503333333' })).status, 429)
   })
+})
+
+test('Link stays with the initiating email session, refuses takeover and releases on deletion', async (t) => {
+  const srv = await server({ ...defaults, WA_LINK_SECRET: SECRET, WA_NUMBER: '966500000000' })
+  t.after(() => srv.stop())
+  const a = await signIn(srv, 'one@example.com'),
+    b = await signIn(srv, 'two@example.com')
+  const phone = '+966509876543'
+  await a.c.post('/commands', { id: crypto.randomUUID(), type: 'account.profile', name: 'Owner' })
+  const confirm = async (c: Client) => {
+    const l = await start(c, phone)
+    await inbound(srv, phone, 'نعم ' + l.code, Date.now() - 1000)
+    assert.equal((await status(c, l.linkId)).state, 'pending')
+    await inbound(srv, phone, 'نعم ' + l.code)
+    return l
+  }
+  const l = await confirm(a.c)
+  const old = a.c.jar.get('tw_s')!
+  a.c.jar.set('tw_s', b.c.jar.get('tw_s')!)
+  assert.equal((await status(a.c, l.linkId)).state, 'expired')
+  a.c.jar.set('tw_s', old)
+  const result = await Promise.all([status(a.c, l.linkId), status(a.c, l.linkId)])
+  assert.equal(result.filter((s) => s.state === 'verified').length, 1)
+  assert.equal(a.c.jar.get('tw_s'), old)
+  assert.equal((await a.c.get('/snapshot')).json.account.name, 'Owner')
+  assert.equal((await status(b.c, (await confirm(b.c)).linkId)).state, 'conflict')
+  assert.equal((await b.c.get('/snapshot')).json.account.phoneMasked, undefined)
+  const other = srv.client()
+  const login = await status(other, (await confirm(other)).linkId)
+  assert.equal(login.state === 'verified' && login.account.id, a.account.id)
+  assert.equal((await a.c.del('/account')).status, 204)
+  assert.equal((await other.get('/snapshot')).status, 401)
+  const relink = await status(b.c, (await confirm(b.c)).linkId)
+  assert.equal(relink.state === 'verified' && relink.account.id, b.account.id)
+})
+
+test('Guest linking clears only a revoked cookie and refuses to replace a live account', async (t) => {
+  const srv = await server({ ...defaults, WA_LINK_SECRET: SECRET, WA_NUMBER: '966500000000' })
+  t.after(() => srv.stop())
+  const owner = await signIn(srv, 'owner@example.com')
+  const guest = srv.client()
+  guest.jar.set('tw_s', owner.c.jar.get('tw_s')!)
+  assert.equal((await guest.post('/link', { phone: PHONE })).status, 409)
+  assert.equal(guest.jar.get('tw_s'), owner.c.jar.get('tw_s'))
+  assert.equal((await owner.c.del('/session')).status, 204)
+  const link = await start(guest)
+  assert.equal(guest.jar.has('tw_s'), false)
+  assert.equal((await status(guest, link.linkId)).state, 'pending')
+  await inbound(srv, PHONE, link.code)
+  await inbound(srv, PHONE, 'نعم ' + link.code)
+  const verified = await status(guest, link.linkId)
+  assert.equal(verified.state, 'verified')
+  if (verified.state === 'verified') assert.notEqual(verified.account.id, owner.account.id)
 })

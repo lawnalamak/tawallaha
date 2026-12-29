@@ -14,16 +14,21 @@ import type {
 import type { Task } from '../intelligence/contracts/index.js'
 
 export type Profile = {
+  registeredAt?: number
   id: string
   /** اسم حارس الهوية (بريد أو رقم) ليُنسى عند الحذف. */
   identity: string
   emailMasked?: string
   phoneMasked?: string
+  phoneIdentity?: string
+  reviewer?: boolean
   name?: string
   city?: string
 }
 export type Session = Omit<DeviceSession, 'current'> & { hash: string }
 export type State = {
+  groups?: import('./partners').Invitation[]
+  quoteAttempts?: number[]
   revision: number
   seq: number
   sessions: Session[]

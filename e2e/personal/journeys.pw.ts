@@ -64,7 +64,7 @@ test('مستخدم جديد: من الترحيب إلى أول طلب دون ا�
 for (const existing of [true, false]) {
   test(`ربط الرقم: ${existing ? 'مستخدم واتساب سابق' : 'مستخدم جديد'}`, async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'عندي محادثة على واتساب، اربطها' }).click()
+    await page.getByRole('button', { name: 'الدخول برقم واتساب' }).click()
     await page.getByRole('textbox', { name: /رقم الجوال/ }).fill('12')
     await page.getByRole('button', { name: 'أعطني الرمز' }).click()
     await expect(page.getByRole('alert')).toBeVisible()

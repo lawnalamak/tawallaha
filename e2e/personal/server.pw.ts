@@ -63,6 +63,8 @@ async function server(
   await page.route('**/api/personal/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/api/personal', '')
+    if (path === '/health')
+      return route.fulfill({ json: { ok: true, email: true, whatsapp: true, providers: true } })
     expect(request.headers()['x-tawallaha-client']).toBe('personal')
     if (state.down) return route.abort('internetdisconnected')
     if (state.status) return route.fulfill({ status: state.status, json: {} })
@@ -809,4 +811,86 @@ test('الترقية من المحاكي ثم دخول: لا يُرسل إلا �
   await expect.poll(() => api.received.map((m) => m.text)).toEqual(['طلب حقيقي'])
   await expect(page.locator('.unclaimed')).toHaveCount(0)
   await expect(page.getByText('المحاكي', { exact: false })).toHaveCount(0)
+})
+
+test('موافقة مستقلة قبل طلب العروض ولا يرسل نص المحادثة', async ({ page }) => {
+  await server(page, { session: 'a' })
+  const at = new Date().toISOString()
+  const snapshot: Snapshot = {
+    ...empty(),
+    account: { id: 'a', verified: true, hasWhatsAppHistory: false },
+    requests: [
+      {
+        id: 'abc',
+        ref: 'TW-123',
+        title: 'صيانة',
+        detail: 'محادثة خاصة',
+        createdAt: at,
+        updatedAt: at,
+        events: [],
+        channel: 'app',
+        status: 'received',
+        saved: false,
+      },
+    ],
+  }
+  let calls = 0
+  await page.route('**/api/personal/snapshot', (route) => route.fulfill({ json: snapshot }))
+  await page.route('**/api/personal/commands', (route) => {
+    const input = route.request().postDataJSON()
+    expect(input).toEqual({
+      id: expect.any(String),
+      type: 'request.quotes',
+      requestId: 'abc',
+      city: 'جدة',
+      service: 'صيانة مكيف',
+      need: 'تنظيف مكيف',
+      consent: true,
+    })
+    calls++
+    snapshot.requests[0].invited = 2
+    snapshot.revision++
+    return route.fulfill({ json: snapshot })
+  })
+  await page.goto('/#/requests/abc')
+  await page.getByRole('button', { name: 'اطلب عروض أسعار' }).click()
+  const form = page.locator('form').filter({ has: page.locator('[name=need]') })
+  await form.locator('[name=city]').fill('جدة')
+  await form.locator('[name=service]').fill('صيانة مكيف')
+  await expect(form.locator('[name=need]')).toHaveValue('')
+  await form.locator('[name=need]').fill('تنظيف مكيف')
+  await form.getByRole('button', { name: 'أرسل' }).click()
+  expect(calls).toBe(0)
+  await form.getByRole('checkbox').check()
+  await form.getByRole('button', { name: 'أرسل' }).click()
+  await expect(page.getByText(/وصل الطلب إلى .* من الشركاء/)).toBeVisible()
+  expect(calls).toBe(1)
+  const offer = {
+    id: 'first',
+    requestId: 'abc',
+    provider: { name: 'الصيانة', verified: false },
+    price: 123,
+    currency: 'SAR',
+    priceKind: 'visit',
+    fees: [],
+    included: [],
+    excluded: [],
+    receivedAt: at,
+    state: 'active',
+    saved: false,
+  } as const
+  snapshot.offers = (['active', 'withdrawn', 'expired'] as const).map((state) => ({
+    ...offer,
+    id: state,
+    fees: [],
+    included: [],
+    excluded: [],
+    state,
+  }))
+  snapshot.revision++
+  await page.reload()
+  const summary = page.locator('.offers-summary')
+  await expect(summary.locator('.offer-active')).toContainText('سعر الزيارة فقط')
+  await expect(summary.locator('.offer-withdrawn b')).toHaveText('مسحوب')
+  await expect(summary.locator('.offer-expired b')).toHaveText('انتهى العرض')
 })

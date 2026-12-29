@@ -1,3 +1,4 @@
+import { DirectContact } from './Availability'
 import { useEffect, useState } from 'react'
 import type { Account, LinkStart } from '../../../../shared/contracts/personal'
 import type { DemoGateway } from '../data/demo'
@@ -40,7 +41,7 @@ export function LanguageSelect() {
   )
 }
 
-export function Welcome() {
+export function Welcome({ direct = false, whatsapp = false }: { direct?: boolean; whatsapp?: boolean }) {
   const { t } = usePrefs()
   const enter = (path: string) => {
     markWelcomed()
@@ -56,26 +57,40 @@ export function Welcome() {
         <li>{t('intro2')}</li>
         <li>{t('intro3')}</li>
       </ul>
-      <button className="button" onClick={() => enter('/')}>
-        {t('startNow')}
-      </button>
-      <button className="button quiet" onClick={() => enter('/signin')}>
-        {t('emailSignIn')}
-      </button>
-      <button className="button quiet" onClick={() => enter('/link')}>
-        {t('linkWhatsApp')}
-      </button>
+      {direct ? (
+        <DirectContact />
+      ) : (
+        <>
+          <button className="button" onClick={() => enter('/')}>
+            {t('startNow')}
+          </button>
+          <button className="button quiet" onClick={() => enter('/signin')}>
+            {t('emailSignIn')}
+          </button>
+          {whatsapp && (
+            <button className="button quiet" onClick={() => enter('/link')}>
+              {t('linkWhatsApp')}
+            </button>
+          )}
+        </>
+      )}
       <LanguageSelect />
     </section>
   )
 }
 
 export function LinkPhone() {
+  const { data } = useStore()
+  return <PhoneForm key={data?.account?.id ?? 'guest'} />
+}
+
+function PhoneForm() {
   const { t, toast } = usePrefs()
   const { gateway, data, reload } = useStore()
   const [phone, setPhone] = useState('')
   const [invalid, setInvalid] = useState(false)
   const [link, setLink] = useState<LinkStart | null>(null)
+  const [conflict, setConflict] = useState(false)
   const [expired, setExpired] = useState(false)
   const [busy, setBusy] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
@@ -87,10 +102,14 @@ export function LinkPhone() {
     setInvalid(false)
     setBusy(true)
     try {
-      setLink(await gateway.startLink(number))
+      setConflict(false)
+      setLink(await gateway.startLink(number, account?.id))
       setExpired(false)
     } catch (error) {
-      if (error instanceof GatewayError && error.message === 'unavailable') setUnavailable(true)
+      if (error instanceof GatewayError && (error.kind === 'identity' || error.kind === 'auth')) {
+        await reload()
+        toast(error.kind === 'identity' ? 'accountChanged' : 'sessionEnded')
+      } else if (error instanceof GatewayError && error.message === 'unavailable') setUnavailable(true)
       else toast('errNetwork')
     } finally {
       setBusy(false)
@@ -100,32 +119,52 @@ export function LinkPhone() {
   useEffect(() => {
     if (!link || expired) return
     let alive = true
+    let checking = false
     const timer = window.setInterval(async () => {
+      if (!alive || checking) return
+      checking = true
       try {
         const status = await gateway.linkStatus(link.linkId)
         if (!alive) return
+        if (status.state === 'conflict') {
+          setConflict(true)
+          setLink(null)
+        }
         if (status.state === 'expired') setExpired(true)
         if (status.state === 'verified') {
           clearInterval(timer)
           await reload()
           setLink(null)
         }
-      } catch {
-        /* نعيد المحاولة في الدورة القادمة. */
+      } catch (error) {
+        if (alive && error instanceof GatewayError && (error.kind === 'auth' || error.kind === 'identity')) {
+          clearInterval(timer)
+          setLink(null)
+          await reload()
+          toast(error.kind === 'identity' ? 'accountChanged' : 'sessionEnded')
+        }
+      } finally {
+        checking = false
       }
     }, 1500)
     return () => {
       alive = false
       clearInterval(timer)
     }
-  }, [link, expired, gateway, reload])
+  }, [link, expired, gateway, reload, toast])
 
-  if (account?.verified) return <SignedIn account={account} />
+  if (account?.phoneMasked) return <SignedIn account={account} />
 
   const demo = __SIMULATOR__ && gateway.mode === 'demo' ? (gateway as DemoGateway) : null
   return (
     <Page title={t('linkTitle')} back="/">
       <p>{t('linkWhy')}</p>
+      {account?.emailMasked && <p dir="auto">{account.emailMasked}</p>}
+      {conflict && (
+        <p role="alert" className="error">
+          {t('linkConflict')}
+        </p>
+      )}
       {!link ? (
         <form
           onSubmit={(e) => {

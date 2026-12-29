@@ -1,3 +1,4 @@
+import type { Listing } from './admin-read.js'
 /**
  * حارس صغير لكل مفتاح: رموز البريد، حدود الطلبات، ربط الأرقام، وصندوق البلاغات.
  * كل نسخة منه تعالج طلباتها بالتسلسل، فلا يُستهلك رمز مرتين ولا يُتجاوز حد بطلبين متزامنين.
@@ -29,6 +30,31 @@ export class PersonalGate {
     const db = this.state.storage
     const now = Date.now()
     switch (op) {
+      case 'directory.restore': {
+        const key = 'account/' + body.user.id
+        if (!(await db.get(key))) await db.put(key, { id: body.id, at: body.at, user: body.user })
+        return json({})
+      }
+      case 'directory.list':
+        return json([...(await db.list<Listing>({ prefix: 'account/' })).values()])
+      case 'directory.get':
+        return json((await db.get<Listing>('account/' + body.key)) ?? null)
+      case 'activity.note':
+      case 'activity.recent':
+      case 'activity.forget': {
+        // Only a masked profile projection survives the recent-activity window.
+        if (op === 'activity.note' && body.user && /^us_[a-zA-Z_-]{21}$/.test(body.user.id))
+          await db.put('account/' + body.user.id, { id: body.id, at: now, user: body.user })
+        if (op === 'activity.forget' && body.key) await db.delete('account/' + body.key)
+        const active = ((await db.get<{ id: string; at: number }[]>('recent')) ?? []).filter(
+          (entry) => entry.at > now - 24 * hour && entry.id !== body.id,
+        )
+        if (op === 'activity.recent') return json(active.slice(0, 40))
+        if (op === 'activity.note') active.unshift({ id: body.id, at: now })
+        await db.put('recent', active.slice(0, 40))
+        await db.setAlarm(Math.min(...active.map((entry) => entry.at + 24 * hour), now + 24 * hour))
+        return json({})
+      }
       case 'take': {
         const recent = ((await db.get<number[]>('hits')) ?? []).filter((t) => t > now - body.window)
         if (recent.length >= body.max) return json({ ok: false })
@@ -38,18 +64,20 @@ export class PersonalGate {
       }
       /** يصدر رمزًا جديدًا ويلغي السابق (إلا إن تعذر إرسال الجديد). */
       case 'code.issue': {
+        // Finish async hashing before reading storage so no pending await can split the read and write.
+        const id = body.prefix + '.' + random(16)
+        const hash = await sha256(id + ':' + body.code)
         const identity = (await db.get<Identity>('identity')) ?? {}
         const sends = (identity.sends ?? []).filter((t) => t > now - hour)
         const last = sends.at(-1)
         if ((last && now - last < RESEND_AFTER) || sends.length >= body.perHour)
           return json({ ok: false })
-        const id = body.prefix + '.' + random(16)
         const expires = now + CODE_TTL
         await db.put('identity', {
           ...identity,
           sends: [...sends, now],
           previous: identity.challenge,
-          challenge: { id, hash: await sha256(id + ':' + body.code), expires, attempts: 0 },
+          challenge: { id, hash, expires, attempts: 0 },
         } satisfies Identity)
         return json({
           ok: true,
@@ -72,13 +100,14 @@ export class PersonalGate {
         return json({})
       }
       case 'code.check': {
+        const hash = await sha256(body.challengeId + ':' + body.code)
         const identity = (await db.get<Identity>('identity')) ?? {}
         const challenge = identity.challenge
         if (!challenge || challenge.id !== body.challengeId || challenge.expires <= now)
           return json({ state: 'expired' })
         if (challenge.attempts >= ATTEMPTS) return json({ state: 'locked' })
         if (challenge.dead) return json({ state: 'expired' })
-        if (!same(challenge.hash, await sha256(challenge.id + ':' + body.code))) {
+        if (!same(challenge.hash, hash)) {
           challenge.attempts++
           await db.put('identity', identity)
           return json(
@@ -93,6 +122,39 @@ export class PersonalGate {
         return json({ state: 'verified', account: identity.account })
       }
       /** يعطي رقم الجوال المؤكد حسابه، أو ينشئه. */
+      case 'claim': {
+        const identity = (await db.get<Identity>('identity')) ?? {}
+        if (identity.account && identity.account !== body.account) return json({ ok: false })
+        await db.put('identity', { ...identity, account: body.account })
+        return json({ ok: true })
+      }
+      case 'link.step': {
+        const record = await db.get<{ expires: number; value: import('./link').Pending }>('record')
+        const value = record?.value
+        if (!record || !value || record.expires <= now || value.expires <= now || value.state === 'used')
+          return json({ state: 'expired' })
+        if (body.device) {
+          if (
+            value.linkId !== body.linkId ||
+            !same(value.device, body.device) ||
+            value.owner !== body.owner
+          )
+            return json({ state: 'expired' })
+          if (value.state !== 'verified') return json({ state: 'pending' })
+          await db.delete('record')
+          return json({ state: 'verified', phone: value.phone })
+        }
+        if (value.phone !== body.phone) return json({ state: 'wrong' })
+        if (value.state === 'verified') return json({ state: 'verified' })
+        if (!body.confirm || !value.asked || body.at < value.asked) {
+          value.asked ??= body.at
+          await db.put('record', record)
+          return json({ state: 'ask', attach: !!value.owner })
+        }
+        value.state = 'verified'
+        await db.put('record', record)
+        return json({ state: 'verified' })
+      }
       case 'account': {
         const identity = (await db.get<Identity>('identity')) ?? {}
         identity.account ??= crypto.randomUUID()
@@ -101,7 +163,8 @@ export class PersonalGate {
       }
       /** عند حذف الحساب: لا يبقى ما يربط البريد أو الرقم به. */
       case 'forget': {
-        await db.deleteAll()
+        const identity = await db.get<Identity>('identity')
+        if (identity?.account && identity.account === body.account) await db.deleteAll()
         return json({})
       }
       case 'record.put': {
@@ -142,6 +205,17 @@ export class PersonalGate {
   }
 
   async alarm() {
-    if (!(await this.state.storage.get('identity'))) await this.state.storage.deleteAll()
+    const db = this.state.storage
+    const list = await db.get<{ id: string; at: number }[]>('recent')
+    if (list) {
+      const fresh = list.filter((item) => item.at + 24 * hour > Date.now())
+      if (fresh.length) {
+        await db.put('recent', fresh)
+        await db.setAlarm(Math.min(...fresh.map((item) => item.at)) + 24 * hour)
+      } else await db.delete('recent')
+      return
+    }
+    if (!(await db.get('identity')) && !(await db.list({ prefix: 'account/', limit: 1 })).size)
+      await db.deleteAll()
   }
 }

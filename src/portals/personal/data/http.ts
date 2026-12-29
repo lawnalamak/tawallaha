@@ -148,10 +148,10 @@ export function httpGateway(
       const body = await read(response)
       return parse(emailVerifySchema, { state: 'verified', account: body?.account })
     },
-    async startLink(phone) {
-      const ask = () => request('/link', { method: 'POST', body: JSON.stringify({ phone }) })
+    async startLink(phone, owner) {
+      const ask = () => change('/link', { method: 'POST', body: JSON.stringify({ phone }) }, owner)
       let response = await ask()
-      if (response.status === 409) {
+      if (response.status === 409 && !owner) {
         // خادم 79d7ede: كوكي جلسة منتهية تمنع الربط. خروج باسم لا يطابق أحدًا يمسحها إن كانت
         // منتهية، ويُرفض دون أي أثر إن كانت حية.
         await change('/session', { method: 'DELETE' }, 'ended')

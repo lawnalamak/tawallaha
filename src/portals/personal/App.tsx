@@ -1,3 +1,4 @@
+import { DirectContact, useChannels } from './screens/Availability'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { CalendarDays, House, ListChecks, UserRound, WifiOff } from 'lucide-react'
 import { useStore } from './data/store'
@@ -155,6 +156,8 @@ export function App() {
   const { t } = usePrefs()
   const { data, gateway, online, loadError, reload } = useStore()
   const route = useRoute()
+  const channels = useChannels(online && gateway.mode === 'server' && !data?.account?.verified)
+  const direct = channels?.email === false && !channels.whatsapp
   useDeviceAlerts()
 
   useEffect(() => {
@@ -169,11 +172,18 @@ export function App() {
   if (route === '/welcome')
     return (
       <main className="app bare">
-        <Welcome />
+        <Welcome direct={direct} whatsapp={gateway.mode === 'demo' || channels?.whatsapp === true} />
       </main>
     )
 
-  const content = screen(route)
+  const showContact = direct && ['/signin', '/link'].includes(route.split('?')[0])
+  const content = showContact ? (
+    <Page title={t('appName')} back="/">
+      <DirectContact />
+    </Page>
+  ) : (
+    screen(route)
+  )
   return (
     <div className="app">
       <a
@@ -205,15 +215,18 @@ export function App() {
             <WifiOff size={16} /> {t('offline')}
           </p>
         )}
-        {loadError === 'auth' && route !== '/link' && route !== '/signin' && (
+        {loadError === 'auth' && direct && !showContact && <DirectContact />}
+        {loadError === 'auth' && !direct && route !== '/link' && route !== '/signin' && (
           <div className="offline" role="alert">
             {t('needSignIn')}{' '}
             <button className="link" onClick={() => goToSignIn('/signin', route)}>
               {t('emailSignIn')}
             </button>{' '}
-            <button className="link" onClick={() => goToSignIn('/link', route)}>
-              {t('linkTitle')}
-            </button>
+            {(gateway.mode === 'demo' || channels?.whatsapp) && (
+              <button className="link" onClick={() => goToSignIn('/link', route)}>
+                {t('linkTitle')}
+              </button>
+            )}
           </div>
         )}
         <Held />

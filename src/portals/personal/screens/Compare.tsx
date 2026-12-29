@@ -13,7 +13,7 @@ import { usePrefs } from '../ui/prefs'
 
 export function Compare({ id }: { id: string }) {
   const { t, fmt, toast } = usePrefs()
-  const { data } = useStore()
+  const { data, gateway } = useStore()
   const act = useAct()
   const [target, setTarget] = useState<{ offer: Offer; value: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -25,8 +25,12 @@ export function Compare({ id }: { id: string }) {
   const current = target && offers.find((o) => o.id === target.offer.id)
   const changed = !!current && (!live(current) || offerVersion(current) !== offerVersion(target!.offer))
   const approvals = data?.approvals.filter((a) => a.requestId === id && a.state === 'pending') ?? []
-  const active = offers.filter((o) => live(o) || o.state === 'negotiating')
-  const lowest = active.length > 1 ? Math.min(...active.map(offerTotal)) : null
+  const active = offers.filter((o) => live(o) || offerState(o) === 'negotiating')
+  const lowest =
+    active.length > 1 &&
+    active.every((o) => o.currency === active[0].currency && o.priceKind === active[0].priceKind)
+      ? Math.min(...active.map(offerTotal))
+      : null
   const list = (items: string[]) => (items.length ? items.join('، ') : t('notProvided'))
   const open =
     request && !['completed', 'cancelled', 'confirmed', 'in_progress', 'paused'].includes(request.status)
@@ -38,10 +42,12 @@ export function Compare({ id }: { id: string }) {
         <>
           <b className="total">{fmt.money(offerTotal(o), o.currency)}</b>
           {o.priceKind === 'visit' && <small>{t('visitOnly')}</small>}
-          {lowest === offerTotal(o) && <small className="good">{t('cheapest')}</small>}
-          {request?.budget !== undefined && offerTotal(o) > request.budget && (
-            <small className="over">+{fmt.money(offerTotal(o) - request.budget, o.currency)}</small>
-          )}
+          {live(o) && lowest === offerTotal(o) && <small className="good">{t('cheapest')}</small>}
+          {request?.currency === o.currency &&
+            request.budget !== undefined &&
+            offerTotal(o) > request.budget && (
+              <small className="over">+{fmt.money(offerTotal(o) - request.budget, o.currency)}</small>
+            )}
         </>
       ),
     ],
@@ -62,7 +68,13 @@ export function Compare({ id }: { id: string }) {
           ],
         ] as [string, (o: Offer) => React.ReactNode][])
       : []),
-    [t('eta'), (o) => o.eta ?? t('notProvided')],
+    [
+      t('eta'),
+      (o) =>
+        o.scheduledStart
+          ? fmt.dateTime(o.scheduledStart) + ' · ' + o.durationMinutes + ' ' + t('quoteMinutes')
+          : (o.eta ?? t('notProvided')),
+    ],
     [
       t('distance'),
       (o) => (o.distanceKm !== undefined ? t('km', { n: o.distanceKm }) : t('notProvided')),
@@ -104,11 +116,17 @@ export function Compare({ id }: { id: string }) {
   }
   /** بلا أسماء مزودين ولا وصف طلب ولا أي بيانات شخصية. */
   const share = () => {
-    const lines = offers.map((o, i) =>
-      [`${t('option', { n: i + 1 })}: ${fmt.money(offerTotal(o), o.currency)}`, o.eta, o.warranty]
-        .filter(Boolean)
-        .join('، '),
-    )
+    const lines = offers.flatMap((o, i) => {
+      if (!active.includes(o) || offerState(o) === 'expired') return []
+      const details = [
+        `${t('option', { n: i + 1 })}: ${fmt.money(offerTotal(o), o.currency)}`,
+        o.priceKind === 'visit' && t('visitOnly'),
+        o.scheduledStart ? fmt.dateTime(o.scheduledStart) : o.eta,
+        o.warranty,
+      ]
+      return [details.filter(Boolean).join('، ')]
+    })
+    if (!lines.length) return toast('offerExpired')
     void shareText([t('compareTitle'), ...lines, 'https://tawallaha.com'].join('\n')).then(
       (r) => r === 'copied' && toast('copied'),
     )
@@ -150,7 +168,7 @@ export function Compare({ id }: { id: string }) {
                   <td />
                   {offers.map((o) => (
                     <td key={o.id}>
-                      {live(o) && open && (
+                      {gateway.mode === 'demo' && live(o) && open && (
                         <>
                           <button
                             className="button small"
@@ -192,7 +210,7 @@ export function Compare({ id }: { id: string }) {
               </tbody>
             </table>
           </div>
-          <button className="button quiet" onClick={share}>
+          <button className="button quiet" disabled={!active.length} onClick={share}>
             {t('shareComparison')}
           </button>
           <p className="hint">{t('shareComparisonNote')}</p>

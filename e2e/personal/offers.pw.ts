@@ -1,6 +1,7 @@
 /**
  * رحلة العروض على بناء الإنتاج أمام خادم وهمي يؤخر الردود ويعكس ترتيبها.
- * خادم تولاها الفعلي لا ينشئ عروضًا بعد، فلا يختبر هذا الملف شبكة مزودين حقيقية.
+ * لا يختبر هذا الملف شبكة مزودين حقيقية. الحجز والتفاوض لا ينفذهما الخادم الفعلي بعد،
+ * فالواجهة تخفيهما خارج العرض التجريبي.
  */
 import { expect, test, type Page, type Route } from '@playwright/test'
 import {
@@ -114,9 +115,6 @@ async function server(page: Page) {
       const current = snapshot.offers.find((o) => o.id === id)
       return !current || current.state !== 'active' || offerVersion(current) !== seen
     }
-    if (command.type === 'offer.action') {
-      if (stale(command.offerId, command.seen)) return reply(route, path, 400, { error: 'changed' })
-    }
     if (command.type === 'approval.decide') {
       const approval = snapshot.approvals.find((a) => a.id === command.approvalId)!
       if (command.approve && stale(approval.offerId, approval.offerVersion))
@@ -140,7 +138,7 @@ const held = async (api: Awaited<ReturnType<typeof server>>, count: number) =>
 
 const total = (page: Page, price: number) =>
   page.locator('.compare .total', { hasText: new RegExp('(^|\\D)' + price + '(\\D|$)') })
-const choose = (page: Page) => page.getByRole('button', { name: 'اختر هذا العرض' })
+const column = (page: Page, provider: string) => page.locator('.compare th', { hasText: provider })
 const CHANGED = 'تغيّر هذا العرض أو لم يعد متاحًا'
 
 async function compare(page: Page) {
@@ -204,11 +202,10 @@ test('رد أمر متأخر أقدم من تحديث وصل بعده لا يع�
   await held(api, 1)
   api.change((s) => void (s.offers[0].state = 'withdrawn'))
   await refresh(page)
-  await expect(choose(page)).toHaveCount(1)
+  await expect(column(page, 'مزود أ')).toContainText('مسحوب')
   await api.held[0].release()
   await page.waitForTimeout(300)
-  await expect(choose(page)).toHaveCount(1)
-  await expect(page.locator('.compare th', { hasText: 'مزود أ' })).toContainText('مسحوب')
+  await expect(column(page, 'مزود أ')).toContainText('مسحوب')
 })
 
 for (const [name, lose] of [
@@ -261,15 +258,16 @@ test('سُحب العرض أثناء عرض التفاصيل: لا موافقة 
   await expect.poll(() => api.commands.length).toBe(1)
 })
 
-test('تغيّر السعر على الخادم قبل أن يبلغ التطبيق: لا يُنفَّذ، ويظهر الجديد حالًا', async ({ page }) => {
+test('الحجز والتفاوض غير مفعّلين على الخادم: لا يظهر لهما زر، ويبقى الحفظ والمشاركة', async ({
+  page,
+}) => {
   const api = await server(page)
   await compare(page)
-  api.price(350)
-  await choose(page).first().click()
-  await expect(page.locator('.toast')).toContainText('تغيّر')
-  await expect(total(page, 350).first()).toBeVisible()
-  await expect(total(page, 280)).toHaveCount(0)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  for (const name of ['اختر هذا العرض', 'اطلب عرضًا أفضل', 'اطلب تخفيض', 'ارفض'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'احفظ العرض' })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'شارك المقارنة' })).toBeEnabled()
+  expect(api.commands).toHaveLength(0)
 })
 
 test('تغيّر السعر قبل الموافقة: الموافقة القديمة لا تُنفَّذ وتُعلَّم', async ({ page }) => {
@@ -284,23 +282,6 @@ test('تغيّر السعر قبل الموافقة: الموافقة القدي
   expect(api.a.approvals[0].state).toBe('pending')
 })
 
-for (const [name, edit] of [
-  ['تغير سعره', (s: Snapshot) => void (s.offers[0].price = 350)],
-  ['سُحب', (s: Snapshot) => void (s.offers[0].state = 'withdrawn')],
-] as const)
-  test(`نافذة طلب التخفيض لا ترسل على عرض ${name} وهي مفتوحة`, async ({ page }) => {
-    const api = await server(page)
-    await compare(page)
-    await page.getByRole('button', { name: 'اطلب تخفيض' }).first().click()
-    const sheet = page.getByRole('dialog')
-    await sheet.locator('input').fill('200')
-    api.change(edit)
-    await refresh(page)
-    await expect(sheet).toContainText(CHANGED)
-    await expect(sheet.getByRole('button', { name: 'اطلبه' })).toHaveCount(0)
-    expect(api.commands).toHaveLength(0)
-  })
-
 test('انتهت صلاحية العرض والصفحة مفتوحة: لا يبقى قابلًا للاختيار', async ({ page }) => {
   const api = await server(page)
   api.change((s) => {
@@ -308,19 +289,16 @@ test('انتهت صلاحية العرض والصفحة مفتوحة: لا يب�
     approve(s)
   })
   await compare(page)
-  await expect(choose(page)).toHaveCount(2)
-  await expect(choose(page)).toHaveCount(1, { timeout: 8000 })
-  await expect(page.locator('.compare th', { hasText: 'مزود أ' })).toContainText('انتهى العرض')
+  await expect(column(page, 'مزود أ')).not.toContainText('انتهى العرض')
+  await expect(column(page, 'مزود أ')).toContainText('انتهى العرض', { timeout: 8000 })
   await expect(page.getByRole('button', { name: 'أوافق' })).toHaveCount(0)
 })
 
-test('بعد تبديل الحساب لا تبقى نافذة ولا عرض من السابق', async ({ page }) => {
+test('بعد تبديل الحساب لا يبقى عرض من السابق', async ({ page }) => {
   const api = await server(page)
   await compare(page)
-  await page.getByRole('button', { name: 'اطلب تخفيض' }).first().click()
   api.session = 'b'
   await refresh(page)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('مزود أ')).toHaveCount(0)
   await expect(page.locator('.compare')).toHaveCount(0)
 })

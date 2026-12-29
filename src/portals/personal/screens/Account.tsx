@@ -15,6 +15,7 @@ import { go, goToSignIn } from '../lib/router'
 import { useAct } from '../ui/actions'
 import { Confirm, Empty, Page, Segmented, Sheet } from '../ui/common'
 import { usePrefs, type Theme } from '../ui/prefs'
+import { useChannels } from './Availability'
 import { AccountLabel, LanguageSelect } from './Welcome'
 
 const SUPPORT = 'tawallaha.sa@gmail.com'
@@ -80,7 +81,9 @@ function useLeave() {
 
 export function Account() {
   const { t, theme, setTheme } = usePrefs()
-  const { data, messages, unsaved } = useStore()
+  const { data, messages, unsaved, gateway } = useStore()
+  const channels = useChannels(gateway.mode === 'server')
+  const whatsapp = gateway.mode === 'demo' || channels?.whatsapp
   const act = useAct()
   const loses = messages.some((m) => unsaved.has(m.id))
   const { confirm, ask, close, leave } = useLeave()
@@ -90,14 +93,25 @@ export function Account() {
     <Page title={t('accountTitle')}>
       <div className="profile">
         <p>{account ? <AccountLabel account={account} /> : t('notSignedIn')}</p>
+        {account?.emailMasked && account.phoneMasked && <p dir="ltr">{account.emailMasked}</p>}
+        {whatsapp &&
+          account?.externalActions !== false &&
+          account?.emailMasked &&
+          !account.phoneMasked && (
+            <button className="button small quiet" onClick={() => go('/link')}>
+              {t('linkTitle')}
+            </button>
+          )}
         {!account && (
           <>
             <button className="button small" onClick={() => go('/signin')}>
               {t('emailSignIn')}
             </button>{' '}
-            <button className="button small quiet" onClick={() => go('/link')}>
-              {t('linkTitle')}
-            </button>
+            {whatsapp && (
+              <button className="button small quiet" onClick={() => go('/link')}>
+                {t('linkTitle')}
+              </button>
+            )}
           </>
         )}
         {account && (
@@ -553,7 +567,8 @@ function Legal() {
 /** صفحة حذف الحساب برابط مستقل: يطلبها المتجر، وتعمل من المتصفح دون تثبيت التطبيق. */
 export function DeleteAccount() {
   const { t } = usePrefs()
-  const { data } = useStore()
+  const { data, gateway } = useStore()
+  const channels = useChannels(gateway.mode === 'server')
   const { confirm, ask, close, leave } = useLeave()
 
   return (
@@ -575,9 +590,11 @@ export function DeleteAccount() {
             <button className="button" onClick={() => goToSignIn('/signin', '/delete-account')}>
               {t('emailSignIn')}
             </button>
-            <button className="button quiet" onClick={() => goToSignIn('/link', '/delete-account')}>
-              {t('linkTitle')}
-            </button>
+            {(channels?.whatsapp || gateway.mode === 'demo') && (
+              <button className="button quiet" onClick={() => goToSignIn('/link', '/delete-account')}>
+                {t('linkTitle')}
+              </button>
+            )}
           </div>
         </>
       )}

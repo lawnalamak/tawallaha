@@ -165,9 +165,17 @@ export function OffersSummary({ requestId }: { requestId: string }) {
         {offers.map((offer) => (
           <li key={offer.id} className={'offer-' + offerState(offer)}>
             <span>
-              <span dir="auto">{offer.provider.name}</span> <OfferState offer={offer} />
+              <bdi>{offer.provider.name}</bdi>
+              {offer.priceKind === 'visit' && <> · {t('visitOnly')}</>}
             </span>
-            <b>{fmt.money(offerTotal(offer), offer.currency)}</b>
+            {offerState(offer) === 'withdrawn' || offerState(offer) === 'expired' ? (
+              <b>{t(offerState(offer) === 'withdrawn' ? 'withdrawn' : 'offerExpired')}</b>
+            ) : (
+              <>
+                <OfferState offer={offer} />
+                <b>{fmt.money(offerTotal(offer), offer.currency)}</b>
+              </>
+            )}
           </li>
         ))}
       </ul>

@@ -307,7 +307,7 @@ describe('رقعة ربط واتساب مع خادم التطبيق الحقيق
     await wa.deliver(yes)
     await wa.deliver(yes)
     assert.equal(wa.to(first).length, 2)
-    assert.match(wa.to(first)[1], /تم الربط/)
+    assert.match(wa.to(first)[1], /تم تأكيد الرقم/)
     assert.equal(await state(), 'verified')
     wa.isolated(link.code)
   })

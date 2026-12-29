@@ -1,3 +1,4 @@
+import { overview, remember } from './admin-read.js'
 /** حساب واحد = Durable Object واحد. كل ما يخص المستخدم هنا، فلا يُقرأ منه إلا بجلسته. */
 import {
   PROTOCOL_VERSION,
@@ -10,6 +11,7 @@ import { apply, Rejected, type Context, type Report } from './commands.js'
 import { ask, empty, fail, json, random, same, sha256, type DoState, type Env } from './env.js'
 import { saveFile, serveFile } from './files.js'
 import { canMail, sendMail } from './mail.js'
+import { invite, refreshOffers, removeGroups } from './partners.js'
 import { messages } from './records.js'
 import { fire, nextDue } from './reminders.js'
 import { emptyState, type Profile, type State } from './state.js'
@@ -35,8 +37,48 @@ export class PersonalAccount {
     const body = bytes
       ? { secret: header('secret'), account: header('account') }
       : ((await request.json()) as any)
+    if (op === 'admin-contact') {
+      const profile = await this.db.get<Profile>('profile')
+      if (!profile || profile.reviewer) return json(null)
+      const record = await ask<{ value?: string }>(this.env.GATES, 'admin-contact/' + profile.id, 'record.get')
+      const verified = record.value && profile.phoneMasked?.endsWith(record.value.slice(-4))
+      return json({ name: profile.name || '', phone: verified ? record.value : profile.phoneMasked || '' })
+    }
+    if (op === 'admin-index') return this.context.blockConcurrencyWhile(async () => {
+      const profile = await this.db.get<Profile>('profile')
+      const state = profile && !profile.reviewer && await this.db.get<State>('state')
+      if (profile && state && Number.isSafeInteger(body.at) && body.at > 0 && body.at <= Date.now()) {
+        const summary = await overview(profile,state)
+        if (summary) await ask(this.env.GATES,'admin-active-v1','directory.restore',{id:profile.id,user:summary.user,at:body.at})
+      }
+      return json({})
+    })
+    if (op === 'admin-summary') {
+      const profile = await this.db.get<Profile>('profile')
+      const state = profile && !profile.reviewer && await this.db.get<State>('state')
+      return json(profile && state ? await overview(profile, state) : null)
+    }
     if (op === 'open') return this.open(body)
 
+    // For operations crossing a binding, serialize only this account and re-read
+    // its current session inside the input gate.
+    if (op === 'destroy' || op === 'command')
+      return this.context.blockConcurrencyWhile(async () => {
+        try {
+          return await this.authorized(op, body, bytes, header)
+        } catch {
+          return fail(503, 'unavailable')
+        }
+      })
+    return this.authorized(op, body, bytes, header)
+  }
+
+  private async authorized(
+    op: string,
+    body: any,
+    bytes: Uint8Array | null,
+    header: (name: string) => string,
+  ): Promise<Response> {
     // البصمة قبل القراءة، حتى لا يتداخل طلب آخر بين القراءة والكتابة.
     const hash = await sha256(String(body.secret))
     const profile = await this.db.get<Profile>('profile')
@@ -44,13 +86,65 @@ export class PersonalAccount {
     if (!profile || !state) return fail(401, 'auth')
     const session = state.sessions.find((s) => same(s.hash, hash))
     if (!session) return fail(401, 'auth')
+    if (op === 'snapshot') this.noteActive(profile, state)
 
     switch (op) {
+      case 'canLink':
+        return profile.reviewer || profile.phoneMasked || !profile.emailMasked
+          ? fail(422, 'whatsapp_unavailable')
+          : empty()
+      case 'attach':
+        return this.context.blockConcurrencyWhile(async () => {
+          const current = await this.db.get<Profile>('profile')
+          const latest = await this.db.get<State>('state')
+          if (
+            !current ||
+            !latest?.sessions.some((s) => same(s.hash, hash)) ||
+            current.reviewer ||
+            !current.emailMasked ||
+            current.phoneMasked ||
+            (current.phoneIdentity && current.phoneIdentity !== body.identity)
+          )
+            return json({ state: 'conflict' })
+          // Record the reservation before claiming it, so deletion can always release it.
+          current.phoneIdentity = body.identity
+          await this.db.put('profile', current)
+          const claimed = await ask<{ ok: boolean }>(this.env.GATES, body.identity, 'claim', {
+            account: current.id,
+          })
+          if (!claimed.ok) {
+            delete current.phoneIdentity
+            await this.db.put('profile', current)
+            return json({ state: 'conflict' })
+          }
+          current.phoneMasked = body.phoneMasked
+          await this.notePhone(current, body.verifiedPhone)
+          latest.revision++
+          await this.db.put('profile', current)
+          await this.db.put('state', latest)
+          this.noteActive(current, latest, true)
+          return json({ state: 'verified', account: publicAccount(current) })
+        })
       case 'snapshot': {
         // لا نكتب في كل استعلام؛ مرة كل عشر دقائق تكفي لـ«آخر ظهور».
         if (Date.now() - Date.parse(session.lastSeen) > 600_000) {
           session.lastSeen = new Date().toISOString()
           await this.db.put('state', state)
+        }
+        if (state.groups?.length && this.env.PARTNERS) {
+          return this.context.blockConcurrencyWhile(async () => {
+            const latest = await this.db.get<State>('state')
+            if (!latest?.sessions.some((s) => s.id === session.id)) return fail(401, 'auth')
+            try {
+              if (await refreshOffers(this.env, latest)) {
+                latest.revision++
+                await this.db.put('state', latest)
+              }
+            } catch {
+              console.warn('quotes_refresh_unavailable')
+            }
+            return json(await this.snapshot(profile, latest, session.id))
+          })
         }
         return json(await this.snapshot(profile, state, session.id))
       }
@@ -70,8 +164,14 @@ export class PersonalAccount {
         return empty()
       case 'destroy':
         if (body.account !== profile.id) return fail(409, 'identity')
-        await ask(this.env.GATES, profile.identity, 'forget')
+        await removeGroups(this.env, state)
+        await ask(this.env.GATES, 'admin-contact/' + profile.id, 'record.delete')
+        if (profile.phoneIdentity)
+          await ask(this.env.GATES, profile.phoneIdentity, 'forget', { account: profile.id })
+        await ask(this.env.GATES, profile.identity, 'forget', { account: profile.id })
         await ask(this.env.GATES, 'reports', 'inbox.forget', { account: profile.id })
+        await this.publishing
+        await remember(this.env, profile, state, true)
         await this.db.deleteAlarm()
         await this.db.deleteAll()
         return empty()
@@ -88,7 +188,22 @@ export class PersonalAccount {
     }
     if (!state.done.includes(command.id)) {
       try {
-        await apply(context, command)
+        if (command.type === 'request.quotes') {
+          if (profile.reviewer || !this.env.PARTNERS) throw new Rejected('unavailable')
+          await invite(this.env, state, command, () => this.db.put('state', state))
+        } else {
+          await apply(context, command)
+          if (
+            command.type === 'request.edit' ||
+            command.type === 'request.cancel' ||
+            command.type === 'request.pause'
+          ) {
+            await removeGroups(this.env, state, command.requestId)
+            const r = state.requests.find((r) => r.id === command.requestId)
+            if (r && command.type === 'request.edit' && ['contacting', 'offers'].includes(r.status))
+              r.status = 'received'
+          }
+        }
       } catch (error) {
         if (error instanceof Rejected) return fail(error.status, error.reason)
         throw error
@@ -97,6 +212,7 @@ export class PersonalAccount {
       state.revision++
       await this.db.put('state', state)
       await this.schedule(state)
+      this.noteActive(profile, state, true)
       if (context.report) await this.report(profile.id, context.report)
     }
     return json(await this.snapshot(profile, state, current))
@@ -141,6 +257,23 @@ export class PersonalAccount {
           state.revision++
         }
         await this.db.put('state', state)
+        if (
+          state.groups?.some(
+            (g) => !state!.requests.some((r) => r.id === g.requestId && r.status !== 'cancelled'),
+          )
+        ) {
+          await this.context.blockConcurrencyWhile(async () => {
+            const current = await this.db.get<State>('state')
+            if (!current) return
+            for (const group of current.groups ?? []) {
+              if (!current.requests.some((r) => r.id === group.requestId && r.status !== 'cancelled')) {
+                await removeGroups(this.env, current, group.requestId)
+                current.revision++
+                await this.db.put('state', current)
+              }
+            }
+          })
+        }
         if (state.queue[0]?.id === job.id) return this.db.setAlarm(Date.now() + 1500)
       }
     }
@@ -148,32 +281,65 @@ export class PersonalAccount {
   }
 
   /** يُستدعى بعد إثبات ملكية البريد أو الرقم فقط. */
+  private notedAt = 0
+  private publishing = Promise.resolve()
+  private noteActive(profile: Profile, state:State, force = false) {
+    if (profile.reviewer || (!force && Date.now() - this.notedAt < 300_000)) return
+    this.notedAt = Date.now()
+    this.publishing = this.publishing.then(() => remember(this.env, profile, state))
+      .then(() => {}, () => { this.notedAt = 0 })
+    this.context.waitUntil?.(this.publishing)
+  }
+
+  // Only the confirmed sign-in flow supplies this value. Never put it into a snapshot.
+  private async notePhone(profile: Profile, phone?: string) {
+    if (profile.reviewer || !phone || !/^\+?[1-9]\d{6,14}$/.test(phone)) return
+    if ((profile.phoneIdentity ?? profile.identity) !== 'phone:' + (await sha256('phone:' + phone)).slice(0,32)) return
+    await ask(this.env.GATES, 'admin-contact/' + profile.id, 'record.put', {
+      value: '+' + phone.replace(/^\+/, ''), ttl: 86400000,
+    }).catch(() => undefined)
+  }
+
   private async open(body: {
+    verifiedPhone?: string
     account: string
     identity: string
+    reviewer?: boolean
     emailMasked?: string
     phoneMasked?: string
     device: string
   }) {
+    const secret = random()
+    const hash = await sha256(secret)
     let profile = await this.db.get<Profile>('profile')
     const state = (await this.db.get<State>('state')) ?? emptyState()
     if (!profile) {
       profile = {
         id: body.account,
+        registeredAt: Date.now(),
         identity: body.identity,
         ...(body.emailMasked ? { emailMasked: body.emailMasked } : {}),
         ...(body.phoneMasked ? { phoneMasked: body.phoneMasked } : {}),
       }
       await this.db.put('profile', profile)
     }
-    const secret = random()
+    if (body.reviewer && !profile.reviewer) {
+      profile.reviewer = true
+      await this.db.put('profile', profile)
+    }
     const now = new Date().toISOString()
     state.sessions = [
       ...state.sessions.slice(-(SESSIONS - 1)),
-      { id: crypto.randomUUID(), hash: await sha256(secret), label: body.device, lastSeen: now },
+      { id: crypto.randomUUID(), hash, label: body.device, lastSeen: now },
     ]
     state.revision++
     await this.db.put('state', state)
+    await this.notePhone(profile, body.verifiedPhone)
+    if (body.reviewer) {
+      await this.publishing
+      await remember(this.env, profile, state, true)
+    }
+    else this.noteActive(profile, state, true)
     return json({ secret, account: publicAccount(profile) })
   }
 
@@ -211,6 +377,7 @@ export const publicAccount = (p: Profile): Account => ({
   id: p.id,
   verified: true,
   hasWhatsAppHistory: false,
+  ...(p.reviewer ? { externalActions: false } : {}),
   ...(p.emailMasked ? { emailMasked: p.emailMasked } : {}),
   ...(p.phoneMasked ? { phoneMasked: p.phoneMasked } : {}),
   ...(p.name ? { name: p.name } : {}),

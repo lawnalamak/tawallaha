@@ -20,7 +20,9 @@ const inboundSchema = z.object({
   at: z.number().int(),
 })
 
-type Pending = {
+export type Pending = {
+  owner: string
+  asked?: number
   linkId: string
   code: string
   phone: string
@@ -33,8 +35,6 @@ export const linkEnabled = (env: Env) =>
   Boolean(env.WA_LINK_SECRET?.trim() && /^\d{8,15}$/.test(env.WA_NUMBER ?? ''))
 
 const hashed = async (value: string) => (await sha256(value)).slice(0, 32)
-const read = (env: Env, key: string) =>
-  ask<{ value: Pending | null }>(env.GATES, key, 'record.get').then((r) => r.value)
 const write = (env: Env, pending: Pending) =>
   ask(env.GATES, 'link:' + pending.code, 'record.put', {
     value: pending,
@@ -43,7 +43,7 @@ const write = (env: Env, pending: Pending) =>
 const take = async (env: Env, key: string, max: number) =>
   (await ask<{ ok: boolean }>(env.GATES, key, 'take', { max, window: 3_600_000 })).ok
 
-export async function startLink(env: Env, phone: string, visitor: string) {
+export async function startLink(env: Env, phone: string, visitor: string, owner: string) {
   if (!(await take(env, 'link-ip:' + visitor, 15))) return fail(429, 'throttled')
   if (!(await take(env, 'link-phone:' + (await hashed('phone:' + phone)), 5)))
     return fail(429, 'throttled')
@@ -52,7 +52,15 @@ export async function startLink(env: Env, phone: string, visitor: string) {
   const linkId = random(18)
   const device = random()
   const expires = Date.now() + TTL
-  await write(env, { linkId, code, phone, device: await sha256(device), expires, state: 'pending' })
+  await write(env, {
+    linkId,
+    code,
+    phone,
+    owner,
+    device: await sha256(device),
+    expires,
+    state: 'pending',
+  })
   await ask(env.GATES, 'link-id:' + linkId, 'record.put', { value: code, ttl: TTL })
   return {
     device,
@@ -66,15 +74,16 @@ export async function startLink(env: Env, phone: string, visitor: string) {
 }
 
 /** حالة الربط للجهاز الذي طلبه فقط. يعيد رقم الجوال مرة واحدة بعد التأكيد. */
-export async function checkLink(env: Env, linkId: string, device: string) {
+export async function checkLink(env: Env, linkId: string, device: string, owner: string) {
   if (!/^[\w-]{10,40}$/.test(linkId) || !device) return { state: 'expired' as const }
   const code = await ask<{ value: string | null }>(env.GATES, 'link-id:' + linkId, 'record.get')
-  const pending = code.value ? await read(env, 'link:' + code.value) : null
-  if (!pending || pending.state === 'used' || !same(pending.device, await sha256(device)))
-    return { state: 'expired' as const }
-  if (pending.state === 'pending') return { state: 'pending' as const }
-  await write(env, { ...pending, state: 'used' })
-  return { state: 'verified' as const, phone: pending.phone }
+  if (!code.value) return { state: 'expired' as const }
+  return ask<{ state: 'verified'; phone: string } | { state: 'expired' | 'pending' }>(
+    env.GATES,
+    'link:' + code.value,
+    'link.step',
+    { linkId, device: await sha256(device), owner },
+  )
 }
 
 async function signed(secret: string, raw: string, header: string) {
@@ -90,7 +99,7 @@ async function signed(secret: string, raw: string, header: string) {
 }
 
 const answer = (reply: string) => json({ handled: true, reply })
-const confirm = /(^|\s)(نعم|ايوه|أيوه|تأكيد|yes|ہاں|हाँ|হ্যাঁ)(\s|$)/iu
+const confirm = /^(نعم|ايوه|أيوه|تأكيد|yes|ہاں|हाँ|হ্যাঁ)\s+TW-[A-Z2-9]{8}$/iu
 
 /** رسالة واردة يمررها خادم واتساب. `handled: false` تعني: تعامل معها كالمعتاد. */
 export async function inbound(env: Env, request: Request) {
@@ -112,15 +121,28 @@ export async function inbound(env: Env, request: Request) {
   if (!(await take(env, 'link-msg:' + (await hashed(raw)), 1)))
     return json({ handled: true, duplicate: true })
 
-  const pending = await read(env, 'link:' + code)
-  if (!pending || pending.state !== 'pending')
-    return answer('الرمز انتهى أو استُخدم. اطلب رمزًا جديدًا من التطبيق.\nThis code has expired.')
-  if (pending.phone !== '+' + message.from.replace('+', ''))
-    return answer('هذا الرمز طُلب لرقم آخر، فلم يتم الربط.\nThis code was requested for another number.')
-  if (!confirm.test(message.text))
+  const step = await ask<{ state: string; attach?: boolean }>(env.GATES, 'link:' + code, 'link.step', {
+    phone: '+' + message.from.replace('+', ''),
+    confirm: confirm.test(message.text.trim()),
+    at: message.at,
+  })
+  if (step.state === 'wrong') return answer('هذا الرمز طُلب لرقم آخر. لم يتم الربط. / Wrong number.')
+  if (step.state === 'ask') {
+    const action = step.attach
+      ? 'ربط رقمك بحساب البريد المفتوح في التطبيق للدخول إليه'
+      : 'الدخول إلى حسابك في التطبيق من جهاز جديد'
     return answer(
-      `طلب جهاز ربط رقمك بتطبيق تولاها، وسيطّلع على محادثاتك فيه. إن كنت أنت فأرسل:\nنعم ${code}\nوإن لم تطلبه فتجاهل الرسالة.\n\nA device asked to link this number to the Tawallaha app. To allow it send: YES ${code}`,
+      'طلب جهاز ' +
+        action +
+        '. إذا كنت أنت من بدأ الطلب على جهازك فأرسل بنفسك «نعم ' +
+        code +
+        '». وإلا تجاهل الرسالة.\nOnly if you initiated this on your own device, reply YES ' +
+        code,
     )
-  await write(env, { ...pending, state: 'verified' })
-  return answer('تم الربط. ارجع للتطبيق.\nLinked. Go back to the app.')
+  }
+  if (step.state === 'verified')
+    return answer(
+      'تم تأكيد الرقم. ارجع للتطبيق لإكمال العملية.\nNumber verified. Return to the app to finish.',
+    )
+  return answer('الرمز انتهى أو استُخدم. اطلب رمزًا جديدًا من التطبيق.\nThis code has expired.')
 }

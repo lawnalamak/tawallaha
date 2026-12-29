@@ -1,0 +1,30 @@
+name: Verify personal release
+on:
+  push:
+    branches: [release/personal-web]
+permissions:
+  contents: read
+concurrency:
+  group: verify-personal-web
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and build in an isolated runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run typecheck
+          npx tsx --test e2e/personal/*.unit.ts
+          npx wrangler deploy -c wrangler.personal.jsonc --dry-run
+          npx playwright install --with-deps chromium
+          npx playwright test -c e2e/personal/playwright.config.ts

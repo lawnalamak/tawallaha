@@ -3,7 +3,9 @@ import { offerVersion, type Approval, type Offer } from '../../../../shared/cont
 
 /** اللقطة تُحدَّث كل حين، والصلاحية قد تنتهي والصفحة مفتوحة. */
 export const offerState = (offer: Offer): Offer['state'] =>
-  offer.state === 'active' && offer.validUntil && Date.parse(offer.validUntil) < Date.now()
+  (offer.state === 'active' || offer.state === 'negotiating') &&
+  offer.validUntil &&
+  !(Date.parse(offer.validUntil) > Date.now())
     ? 'expired'
     : offer.state
 
@@ -22,7 +24,7 @@ export function useExpiry(offers: Offer[]) {
   const now = Date.now()
   const next = Math.min(
     ...offers
-      .filter((o) => o.state === 'active' && o.validUntil)
+      .filter((o) => (o.state === 'active' || o.state === 'negotiating') && o.validUntil)
       .map((o) => Date.parse(o.validUntil!))
       .filter((at) => at >= now),
   )

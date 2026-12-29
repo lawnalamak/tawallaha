@@ -95,6 +95,7 @@ export const timelineEventSchema = z.object({
 export type TimelineEvent = z.infer<typeof timelineEventSchema>
 
 export const requestSchema = z.object({
+  invited: z.number().int().min(0).max(5).optional(),
   id,
   ref: z.string().max(24),
   title: short,
@@ -144,6 +145,9 @@ export const resultSchema = z.object({
 export type Result = z.infer<typeof resultSchema>
 
 export const offerSchema = z.object({
+  revision: z.number().int().positive().optional(),
+  scheduledStart: iso.optional(),
+  durationMinutes: z.number().int().positive().optional(),
   id,
   requestId: id,
   provider: z.object({
@@ -281,6 +285,7 @@ export const preferencesSchema = z.object({
 export type Preferences = z.infer<typeof preferencesSchema>
 
 export const accountSchema = z.object({
+  externalActions: z.boolean().optional(),
   id,
   /** حساب الجوال يحمل phoneMasked، وحساب البريد emailMasked. لا يربط أحدهما بالآخر تلقائيًا. */
   phoneMasked: z.string().max(24).optional(),
@@ -322,7 +327,27 @@ const base = { id: z.uuid() }
 export const reportReasonSchema = z.enum(['offensive', 'unsafe', 'wrong', 'other'])
 export type ReportReason = z.infer<typeof reportReasonSchema>
 
+const quoteTag = z
+  .string()
+  .trim()
+  .min(2)
+  .max(32)
+  .regex(/^[\p{L}\p{M} ]+$/u)
 export const commandSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...base,
+    type: z.literal('request.quotes'),
+    requestId: id,
+    city: quoteTag,
+    service: quoteTag,
+    need: z
+      .string()
+      .trim()
+      .min(4)
+      .max(400)
+      .refine((s) => !/@|https?:|www\.|(?:\p{N}[\s().+-]*){7}/iu.test(s)),
+    consent: z.literal(true),
+  }),
   z.object({
     ...base,
     type: z.literal('message.send'),
@@ -427,6 +452,7 @@ export const linkStartSchema = z.object({
 })
 export type LinkStart = z.infer<typeof linkStartSchema>
 export const linkStatusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('conflict') }),
   z.object({ state: z.literal('pending') }),
   z.object({ state: z.literal('expired') }),
   /** الجلسة تُثبّت بكوكي HttpOnly من الخادم؛ لا يصل أي رمز جلسة إلى JavaScript. */
