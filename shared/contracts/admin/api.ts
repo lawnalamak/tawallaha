@@ -112,6 +112,7 @@ export const MIN_PASSWORD = 12
 
 export type LiveSection = 'home' | 'system' | 'comms' | 'ai' | 'support' | 'finance'
 export interface LiveReport {
+  priorProofs?: { at: number; phone: string; partnerId: string; city?: string }[]
   codes?: { at: number; suffix: string; status: string; deliveredAt?: number; verifiedAt?: number; failedAt?: number; partnerId?: string; city?: string }[]
   at: number
   sources: { app?: boolean; channel?: boolean; portal?: boolean }

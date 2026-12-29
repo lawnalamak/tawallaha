@@ -37,6 +37,36 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
   const app = feed<App>(personal, internal + 'activity', batch)
   const channel = feed<Channel>(portal, internal + 'channel', batch)
   const health = feed<Health>(personal, 'https://tawallaha.com/api/personal/health', v => v.ok === true)
+  const partnerProof = async (id: string) => {
+      if (!/^pt_[a-p]{20}$/.test(id)) return undefined
+      const response = await portal.fetch(new Request(internal + 'proof', {
+        headers: { 'x-tw-contact':id }, signal: AbortSignal.timeout(5000),
+      }))
+      if (!response.ok) return undefined
+      const { lastVerifiedAt } = await response.json() as { lastVerifiedAt?: number }
+      if (lastVerifiedAt === undefined) return null
+      return Number.isFinite(lastVerifiedAt) && lastVerifiedAt <= Date.now() && lastVerifiedAt >= Date.now() - 7 * day
+        ? lastVerifiedAt : undefined
+  }
+  // During the first reporting window only, recover earlier verifications from their
+  // original source. Do not turn them into delivery receipts or new send attempts.
+  const trackingStarted = Date.parse('2026-12-29T06:56:25.733Z')
+  const cache = new Map<string, { until: number; at: number | null }>()
+  const prior = async (rows: PartnerRow[], now: number) => {
+    const items: NonNullable<LiveReport['priorProofs']> = []
+    if (now >= trackingStarted + day || rows.length > 10) return items
+    await Promise.all(rows.map(async r => {
+      if (!r.phone || !/^•••• \d{4}$/.test(r.phone) || !/^pt_[a-p]{20}$/.test(r.id)) return
+      const saved = cache.get(r.id)
+      let at = saved?.at
+      if (!saved || saved.until <= now) {
+        at = await partnerProof(r.id).catch(() => undefined)
+        if (at !== undefined) cache.set(r.id, { until: now + 60000, at })
+      }
+      if (at && at > now - day && at < trackingStarted) items.push({ at, partnerId:r.id, phone:r.phone, city:r.city })
+    }))
+    return items.sort((a,b) => b.at - a.at)
+  }
   const activity = async () => {
     const [p, w] = await Promise.all([app(), channel()])
     if (!p && !w) throw new ApiError('unavailable')
@@ -109,8 +139,11 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
           s.verifiedCodes = codes.filter(c => !!c.verifiedAt).length
           if (comms) result.codes = codes
         }
-        if (comms && can('comms.view')) {
-          s.lastVerification = Math.max(0, ...w.rows.map(r => r.previousVerification || 0),
+        if ((home || comms) && can('comms.view')) {
+          const known = d && can('partners.view') ? await prior(d.rows, result.at) : undefined
+          if (comms) result.priorProofs = known
+          if (typeof s.verifiedCodes === 'number') s.verifiedCodes += known?.length ?? 0
+          s.lastVerification = Math.max(0, ...(result.priorProofs ?? []).map(r => r.at), ...w.rows.map(r => r.previousVerification || 0),
             ...(result.codes ?? []).map(c => c.verifiedAt || 0)) || undefined
         }
         s.network = w.network?.count
@@ -143,17 +176,7 @@ export function operations(portal: Binding, personal: Binding): Pick<AdminServer
   }
   return {
     sourceTimeoutMs: 7500, live,
-    partnerProof: async id => {
-      if (!/^pt_[a-p]{20}$/.test(id)) return undefined
-      const response = await portal.fetch(new Request(internal + 'proof', {
-        headers: { 'x-tw-contact':id }, signal: AbortSignal.timeout(5000),
-      }))
-      if (!response.ok) return undefined
-      const { lastVerifiedAt } = await response.json() as { lastVerifiedAt?: number }
-      if (lastVerifiedAt === undefined) return null
-      return Number.isFinite(lastVerifiedAt) && lastVerifiedAt <= Date.now() && lastVerifiedAt >= Date.now() - 7 * day
-        ? lastVerifiedAt : undefined
-    },
+    partnerProof,
     sources: {
       contact: async id => {
         const personalAccount = id.startsWith('us_')

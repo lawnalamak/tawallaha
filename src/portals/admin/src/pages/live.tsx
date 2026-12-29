@@ -47,7 +47,7 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
       [L('ردود المحادثات التي وصلت','Chat replies delivered'), metric('delivered')],
       [L('ردود تعذّر تسليمها','Chat replies failed'), metric('failed')],
       [L('رموز تأكّد تسليمها','Codes delivered'), metric('deliveredCodes')],
-      [L('رموز استُخدمت بنجاح','Codes verified'), metric('verifiedCodes')],
+      [L('عمليات تحقق مؤكدة','Verified codes'), metric('verifiedCodes')],
     ]}/>
     <p className="small muted">{L('حالة ميتا قد تتأخر ١٥ دقيقة. تفعيل الإرسال لا يضمن وصول الرمز.', 'Meta status can lag by 15 minutes. Configuration does not confirm receipt.')}</p>
   </Card>
@@ -80,19 +80,27 @@ function Report({ section, data }: { section: LiveSection; data: LiveReport }) {
   </>
   if (section === 'comms') return <>
     <div className="grid two">{channel}
-      <Card title={L('رموز واتساب خلال ٢٤ ساعة','WhatsApp codes in 24 hours')}>
+      <Card title={L('رموز واتساب · آخر ٢٤ ساعة','WhatsApp codes in 24 hours')}>
         <Facts items={[
-          [L('محاولات الإرسال','Attempts'), metric('codeAttempts')],
+          [L('محاولات الإرسال المسجّلة','Recorded attempts'), metric('codeAttempts')],
           [L('بانتظار تأكيد التسليم','Awaiting delivery receipt'), metric('pendingCodes')],
           [L('تعذّر التسليم','Failed'), metric('failedCodes')],
           [L('آخر تحقق ناجح','Last successful verification'), typeof stats.lastVerification === 'number' ? when(stats.lastVerification) : '—'],
         ]}/>
-        <p className="muted small">{L('تأكيد التسليم يرد من واتساب. يُسجّل التحقق عند إدخال الرمز الصحيح. قد تظهر المحاولة نفسها في العدّادين.', 'WhatsApp confirms delivery. Verification records a correct code. The same attempt can count in both.')}</p>
+        <p className="muted small">{L('التسليم يؤكده واتساب. يشمل عدّاد التحقق أي رمز ثبت استخدامه خلال الفترة، حتى لو لم يُحفظ إيصال تسليمه.', 'WhatsApp confirms delivery. Verification records a correct code. The same attempt can count in both.')}</p>
       </Card>
     </div>
     <Card title={L('سجل رموز التحقق','Verification history')}>
+      {data.priorProofs?.map(row => <div className="callout" key={row.partnerId}>
+        <div className="row wrap">
+          <Badge tone="ok">{L('تم التحقق قبل بدء السجل','Verified before tracking')}</Badge>
+          <bdi dir="ltr">{row.phone}</bdi><strong>{row.city}</strong><span>{when(row.at)}</span>
+          <a href={'#/partners/'+row.partnerId}>{L('ملف الشريك','Partner profile')}</a>
+        </div>
+        <span className="muted small">{L('استُخدم رمز صحيح. وقت تسليم واتساب غير محفوظ لهذه المحاولة.','Correct code entered. WhatsApp delivery time was not retained for this attempt.')}</span>
+      </div>)}
       {!data.codes ? <p role="alert">{L('تعذّرت قراءة سجل الرموز. جرّب التحديث.','Could not read the code history. Refresh to retry.')}</p> :
-        !data.codes.length ? <p>{L('لا توجد محاولات مسجّلة منذ بدء التتبع خلال آخر ٢٤ ساعة.','No attempts recorded since tracking began within the last 24 hours.')}</p> :
+        !data.codes.length ? <p>{L('لا توجد محاولات جديدة في فترة التتبع.','No attempts recorded since tracking began within the last 24 hours.')}</p> :
         <div className="scroll"><table>
           <thead><tr>{[L('وقت الطلب','Requested'),L('الجوال','Phone'),L('الشريك','Partner'),L('المدينة','City'),L('التسليم','Delivery'),L('التحقق','Verification')].map(v => <th key={v}>{v}</th>)}</tr></thead>
           <tbody>{data.codes.map((c,i) => {

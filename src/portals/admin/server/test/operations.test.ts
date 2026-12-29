@@ -126,3 +126,29 @@ test('verification records use exact private matches, never just phone suffixes'
   assert.match(await h.dump(),/pii.reveal.request/)
   assert.doesNotMatch(await h.dump(), /private-client|966500001234/)
 })
+
+test('prior verification remains distinct from new deliveries and is not sent without partner permission', async () => {
+  const id = 'pt_'+'a'.repeat(20)
+  const start = Date.parse('2026-12-29T06:56:25.733Z')
+  const previous = start - 120000
+  const savedNow = Date.now
+  const legacy = { async fetch(req: Request) {
+    if (req.url.endsWith('/admin-proof')) return Response.json({ lastVerifiedAt: previous })
+    if (req.url.endsWith('/admin-partners')) return Response.json({ asOf: at, rows:[{id,phone:'•••• 1234',city:'الجبيل'}] })
+    if (req.url.endsWith('/admin-channel')) return Response.json({ asOf: at, rows:[],codes:[] })
+    throw Error('unexpected request')
+  } }
+  try {
+    Date.now = () => start + 3000
+    const { live } = operations(legacy,legacy)
+    const report = await live!('comms',['partners.view','comms.view'])
+    assert.equal(report.priorProofs?.[0]?.at, previous)
+    assert.equal(report.stats.lastVerification, previous)
+    assert.equal(report.stats.verifiedCodes, 1)
+    assert.equal(report.stats.deliveredCodes, 0)
+    assert.equal(report.stats.codeAttempts, 0)
+    assert.equal((await live!('comms',['comms.view'])).priorProofs, undefined)
+    Date.now = () => start + 86400000
+    assert.equal((await live!('comms',['partners.view','comms.view'])).priorProofs?.length,0)
+  } finally { Date.now = savedNow }
+})
