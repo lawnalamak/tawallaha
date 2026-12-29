@@ -10,8 +10,12 @@ npx tsx server/quality/library/run.ts                  # المكتبة كلها
 SECTORS=ELE,PLU npx tsx server/quality/library/run.ts   # قطاعات محددة
 OUT=/tmp/out npx tsx server/quality/library/run.ts      # لا يكتب فوق التقرير المحفوظ
 npx tsx --test server/quality-library.test.ts           # سلامة المكتبة وعدم التكرار
-npx tsx server/quality/library/compare.ts c43024c       # مقارنة إصدار سابق بالحالي
+npx tsx server/quality/library/compare.ts c43024c       # مقارنة إصدار سابق بالتقرير المحفوظ
+npx tsx --test server/wa-quality-critical.test.ts       # الاختبارات الحرجة خارج الألف
 ```
+
+المقارنة تكتب `compare-<commit>.md` بجانب التقرير. الاختبار الحرج المؤشَّر `todo` فجوة معروفة تُعد فشلًا
+في التسليم، وأي خلط أو إفشاء أو ادعاء تنفيذ فشل حرج مهما ارتفع المتوسط.
 
 المخرجات في `docs/intelligence/quality-library/`: ‏`report.md` للقراءة، و`results.json` (`schema: 1`)
 لمركز التطوير لاحقًا.
