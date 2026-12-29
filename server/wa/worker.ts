@@ -1847,23 +1847,21 @@ export class PilotChat {
         } else if (intro) {
           reply = intro.reply
           if (tasks && ['ar', 'en'].includes(intro.language)) {
-            const m = copy(intro.language)
-            reply = [
-              ...intro.reply.split('\n').slice(0, 2),
-              m.intro,
-              m.example,
-              m.limit,
-              intro.reply.split('\n').at(-1),
-            ].join('\n')
-          }
-          if (net.outreachOn(env) && ['ar', 'en'].includes(intro.language)) {
+            const ar = intro.language === 'ar'
+            const help = ar
+              ? [cfg.search && 'أبحث لك عن اللي تحتاجه', 'أقارن العروض وأحسب لك التكلفة'].filter(Boolean).join('، و') + '.'
+              : cfg.search ? 'I can search for what you need and compare offers and costs.' : 'I can compare offers and costs.'
+            const how = ar
+              ? (env.ENABLE_MEDIA === 'on' ? 'وش تحتاج؟ اكتب لي أو أرسل صوت أو صورة.' : 'وش تحتاج؟')
+              : (env.ENABLE_MEDIA === 'on' ? 'Send a message, photo or voice note.' : 'What do you need?')
             reply = [
               intro.reply.split('\n')[0],
-              intro.language === 'ar'
-                ? 'قل لي وش تحتاج. أبحث لك عن أي شيء، وبإذنك أطلب عروض من المسجّلين وأقارن السعر والوقت وأتابع الموعد مع المزوّد اللي يوافق.'
-                : 'I can research your request, compare cost and timing, and coordinate with participating providers when you approve.',
-              intro.reply.split('\n').at(-1),
-            ].join('\n')
+              help,
+              !intro.greeting && (net.outreachOn(env)
+                ? ar ? 'بإذنك أطلب عروض من المزوّدين المسجّلين.' : 'With your permission I can request quotes from participating providers.'
+                : copy(intro.language).limit),
+              how,
+            ].filter(Boolean).join('\n')
           }
           language = intro.language
         } else {

@@ -1,7 +1,7 @@
 // Built-in copy works when the model is unavailable. Conversational replies can use any language.
 const ar = {
   hello: 'يا هلا',
-  intro: 'أنا تولاها، مساعدك الذكي على واتساب.',
+  intro: 'معك تولاها، مساعدك الذكي.',
   search: 'أبحث لك وأجيب لك المصادر.',
   help: 'أجاوب على أسئلتك، أقارن الخيارات، وأرتّب لك خطة أو أجهّز رسالة ترسلها.',
   example: 'مثلاً «دور لي فني مكيف قريب» أو «رتّب لي رحلة بميزانيتي».',

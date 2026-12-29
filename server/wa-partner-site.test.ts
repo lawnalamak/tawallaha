@@ -423,7 +423,7 @@ describe('the website form and portal ' + PORTAL + ' in Chrome', { skip: ready.s
 
     await due(w)
     await button(page, 'أرسل رمزًا جديدًا على واتساب').click()
-    await page.getByText('أرسلنا رمزًا جديدًا').waitFor()
+    await page.getByText('أدخل أحدث رمز').waitFor()
     assert.equal(templates(w).length, 2)
     assert.ok(posts.slice(1).every((p) => p.origin === WORKER && p.fields.mode === 'resend'))
     const second = lastCode(w)

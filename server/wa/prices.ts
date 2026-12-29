@@ -79,9 +79,43 @@ function currencyPresent(code: string, source: string) {
     )
   )
 }
+// "He quoted 250, the other 200, and the visit is 80 extra": the whole message must be that and
+// nothing else. Which offer the charge belongs to is stated as a condition, not assumed, and no
+// currency is supplied that the customer did not write.
+const amount = '(\\d{1,7}(?:\\.\\d{1,2})?)(?:\\s*(ريال سعودي|ريال|جنيه|درهم|دينار))?'
+const said = '(?:(?:عطاني|عطني|اعطاني|أعطاني|قال(?: لي|ي|لي| ليا)?|حكى(?: لي|لي)?|طلب|يبي|بده|بدو|عايز|داير)\\s+)?(?:ب\\s*)?'
+const extraCharge = new RegExp(
+  '^(?:(?:المحل|محل|واحد|الأول|الاول|الأولاني|الاولاني|المحل الأول|المحل الاول|أول محل|اول محل|محل أول|محل اول|الفني الأول|الفني الاول|الورشة الأولى|الورشة الاولى)\\s+)' +
+    said +
+    amount +
+    '\\s*[،,]?\\s*و\\s*(?:الثاني|التاني|التانى|المحل الثاني|المحل التاني|واحد ثاني|واحد تاني|تاني واحد|ثاني واحد|تاني محل|ثاني محل|محل تاني|محل ثاني|الآخر|الفني الثاني|الورشة الثانية)\\s+' +
+    said +
+    amount +
+    '\\s*[،,]?\\s*و\\s*(ال(?:كشف|توصيل|تركيب|شحن|معاينة|معاينه|مشوار|نقل|زيارة|زياره|توصيلة|ترحيل|صيانة|فحص|معالجة|ضريبة)|أجرة اليد|أجرة التوصيل)\\s+' +
+    amount +
+    '\\s*(?:زيادة|زياده|إضافي|اضافي|إضافية|اضافية|فوقها|زيادة عليه|فوق البيعة|فوق السعر|زيادة عليهم)' +
+    '\\s*(?:[.،؟!?,]\\s*(?:وش أختار|وش اختار|أختار مين|اختار مين|أيهم أوفر|ايهم اوفر|مين أوفر|مين ارخص|مين أرخص|شو أختار|شو اختار|شو الأوفر|شو الأوفر فيهم|مين الأرخص|أيهم أرخص|ايهم ارخص|آخذ مين)?)?[.؟!? ]*$',
+  'u',
+)
+function withExtra(text: string) {
+  const match = normalize(text.trim()).match(extraCharge)
+  if (!match) return
+  const [, first, c1, second, c2, charge, fee, c3] = match
+  const named = [...new Set([c1, c2, c3].filter(Boolean).map((c) => (c === 'ريال سعودي' ? 'ريال' : c)))]
+  const [a, b, extra] = [first, second, fee].map(money)
+  if (named.length > 1 || !a || !b || !extra) return
+  const currency = named[0] ? ' ' + named[0] : ''
+  const total = b + extra
+  const say = (v: number) => fmt(v) + currency
+  const start = 'إذا ' + charge + ' على الثاني، يصير إجماليه ' + say(total)
+  if (total > a) return start + ' والأول أوفر بـ' + say(total - a) + ' إذا كان سعره شاملًا.'
+  if (total < a) return start + ' ويبقى أوفر من الأول بـ' + say(a - total) + ' إذا ما على الأول زيادة.'
+  return start + ' مثل الأول. اسأل الأول إذا سعره شامل.'
+}
 // A clearly labelled pair can be read directly, even when the extractor rephrases it.
 export function pairedQuotes(text: string, language: string) {
-  if (language !== 'ar' || text.length > 350 || !/(?:لنفس|على نفس|لذات)/u.test(text)) return
+  if (language !== 'ar' || text.length > 350) return
+  if (!/(?:لنفس|على نفس|لذات)/u.test(text)) return withExtra(text)
   const pair = normalize(text).match(
     /(?:الأول|الاول)\s+(\d+(?:\.\d{1,2})? (ريال سعودي|ريال|sar) بدون (تركيب|توصيل))[،, ]+و?الثاني\s+(\d+(?:\.\d{1,2})? \2 شامل (?:ال)?\3)[.،؟! ]*(?:وش أختار|وش اختار|أيهم أوفر|مين أوفر|وش الأفضل)?[.؟! ]*$/u,
   )
