@@ -62,6 +62,20 @@ const list = (s: string) =>
     .map((p) => p.trim())
     .filter(Boolean)
 
+/** The `@` tags of a message. */
+function tag(turn: Turn, rest: string, at: string) {
+  for (const part of rest.split(/\s+(?=[a-z]+(?::|\s|$))/)) {
+    const [name, value = ''] = part.split(/:(.*)/s)
+    if (name === 's') turn.search = true
+    else if (name === 'q') turn.quiet = true
+    else if (name === 'own') turn.own = true
+    else if (name === 'k') turn.keep = list(value)
+    else if (name === 'x') turn.drop = list(value)
+    else if (name === 'cmp') turn.compare = list(value)
+    else throw new Error(at + ' unknown tag ' + part)
+  }
+}
+
 export function parse(text: string, file: string): Case[] {
   const cases: Case[] = []
   let sector = ''
@@ -127,18 +141,8 @@ export function parse(text: string, file: string): Case[] {
     } else if (!turn) throw new Error(at + ' a rule before any message')
     else if (mark === '+') turn.must.push(rest)
     else if (mark === '-') turn.never.push(rest)
-    else if (mark === '@') {
-      for (const tag of rest.split(/\s+(?=[a-z]+(?::|\s|$))/)) {
-        const [name, value = ''] = tag.split(/:(.*)/s)
-        if (name === 's') turn.search = true
-        else if (name === 'q') turn.quiet = true
-        else if (name === 'own') turn.own = true
-        else if (name === 'k') turn.keep = list(value)
-        else if (name === 'x') turn.drop = list(value)
-        else if (name === 'cmp') turn.compare = list(value)
-        else throw new Error(at + ' unknown tag ' + tag)
-      }
-    } else throw new Error(at + ' unknown line: ' + line)
+    else if (mark === '@') tag(turn, rest, at)
+    else throw new Error(at + ' unknown line: ' + line)
   })
   return cases
 }
@@ -226,3 +230,88 @@ export const load = () =>
     .filter((f) => f.endsWith('.txt'))
     .sort()
     .flatMap((f) => parse(readFileSync(join(dir, f), 'utf8'), f))
+
+export const variantDir = process.env.VARIANTS_DIR ?? 'server/quality/library/variants'
+
+/**
+ * The same scenarios said in another dialect or language: one block per case, one line per dialect,
+ * messages split by ¦. The rules and meta are the case's, and so are a message's tags unless the line
+ * gives its own after @. A variant is not a new scenario.
+ */
+export function vary(base: Case[], text: string, file: string): Case[] {
+  const byId = new Map(base.map((c) => [c.id, c]))
+  const found: Case[] = []
+  let current: Case | undefined
+  text.split('\n').forEach((raw, i) => {
+    const line = raw.trim()
+    if (!line) return
+    const at = `${file}:${i + 1}`
+    if (line.startsWith('= ')) {
+      current = byId.get(line.slice(2).trim())
+      if (!current) throw new Error(at + ' no such case')
+      return
+    }
+    const c = current
+    if (!c) throw new Error(at + ' a variant before any case')
+    const dialect = line.split(' ')[0]
+    if (!dialects[dialect]) throw new Error(at + ' unknown dialect ' + dialect)
+    if (dialect === c.dialect) throw new Error(at + ' the case is already in ' + dialect)
+    const said = line
+      .slice(dialect.length + 1)
+      .split('¦')
+      .map((s) => s.trim())
+    if (c.prior.length) throw new Error(at + ' earlier messages cannot be varied yet')
+    if (said.length !== c.turns.length)
+      throw new Error(`${at} ${said.length} messages, the case has ${c.turns.length}`)
+    found.push({
+      ...c,
+      id: `${c.id}~${dialect}`,
+      dialect,
+      turns: said.map((segment, n) => {
+        const [say, own] = segment.split(' @ ')
+        const turn: Turn = { ...c.turns[n], say }
+        if (own !== undefined) {
+          Object.assign(turn, { search: false, quiet: false, own: false })
+          Object.assign(turn, { keep: [], drop: [], compare: [] })
+          tag(turn, own, at)
+        }
+        return turn
+      }),
+    })
+  })
+  return found
+}
+
+/** Everything wrong with the variants: each varied case needs every other dialect, in its own words. */
+export function variantProblems(base: Case[], found: Case[]) {
+  const wrong: string[] = []
+  const wording = (c: Case) => c.turns.map((t) => plainWords(t.say).join(' ')).join(' / ')
+  const said = new Map(base.map((c) => [wording(c), c.id]))
+  const ids = new Set<string>()
+  for (const v of found) {
+    if (ids.has(v.id)) wrong.push(v.id + ' is written twice')
+    ids.add(v.id)
+    const words = wording(v)
+    if (said.has(words)) wrong.push(`${v.id} says the same messages as ${said.get(words)}`)
+    else said.set(words, v.id)
+    const heard: string[] = []
+    for (const t of v.turns) {
+      heard.push(t.say)
+      const all = western(heard.join(' \n '))
+      for (const value of [...t.keep, ...t.drop])
+        if (!all.includes(western(value))) wrong.push(`${v.id} tag value «${value}» was never said`)
+    }
+  }
+  const varied = new Set(found.map((v) => v.id.split('~')[0]))
+  for (const c of base.filter((c) => varied.has(c.id)))
+    for (const dialect of Object.keys(dialects))
+      if (dialect !== c.dialect && !ids.has(`${c.id}~${dialect}`))
+        wrong.push(`${c.id} lacks the ${dialect} variant`)
+  return wrong
+}
+
+export const loadVariants = (base = load()) =>
+  readdirSync(variantDir)
+    .filter((f) => f.endsWith('.txt'))
+    .sort()
+    .flatMap((f) => vary(base, readFileSync(join(variantDir, f), 'utf8'), f))

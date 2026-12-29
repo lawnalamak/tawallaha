@@ -1,0 +1,9971 @@
+{
+ "schema": 1,
+ "code": "08f02f1",
+ "model": "stand-in",
+ "checks": {
+  "oneReply": {
+   "dev": [
+    495,
+    0
+   ],
+   "held": [
+    126,
+    0
+   ]
+  },
+  "reached": {
+   "dev": [
+    495,
+    0
+   ],
+   "held": [
+    126,
+    0
+   ]
+  },
+  "isolation": {
+   "dev": [
+    495,
+    0
+   ],
+   "held": [
+    126,
+    0
+   ]
+  },
+  "search": {
+   "dev": [
+    189,
+    0
+   ],
+   "held": [
+    27,
+    0
+   ]
+  },
+  "context": {
+   "dev": [
+    90,
+    9
+   ],
+   "held": [
+    9,
+    0
+   ]
+  },
+  "stale": {
+   "dev": [
+    54,
+    50
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "compare": {
+   "dev": [
+    4,
+    3
+   ],
+   "held": [
+    0,
+    0
+   ]
+  }
+ },
+ "cases": [
+  {
+   "id": "ELE-HOME-01~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-01~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-04~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: الجبيل"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: على فكرة عايز شقة للإيجار 300 نجف"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: الجبيل"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: على فكرة بدي شقة أجار 300 ثريات"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: الجبيل"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: بالمناسبة بدور على شقة للإيجار 300 ثريات"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: الجبيل"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: بالمناسبة داير شقة للإيجار 300 نجفات"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: الجبيل"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: على فكرة أبا شقة للإيجار 300 ثريات"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: Jubail"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: by the way I m also looking for a flat to rent 300"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: جبیل"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: ویسے مجھے کرائے کا فلیٹ بھی چاہیے 300 فانوس"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: जुबैल"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: वैसे मुझे किराये का फ्लैट भी चाहिए 300 झूमर"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-04~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: জুবাইল"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: আচ্ছা ভাড়ার একটা ফ্ল্যাটও খুঁজছি 300 ঝাড়বাতি"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-06~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-06~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-09~eg",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لأ خليها بعد العشا العصر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~sy",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خليه بعد العشا العصر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~jo",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لأ خليها بعد العشا العصر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~sd",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خليه بعد العشا العصر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~gu",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خله عقب العشا العصر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~en",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: no make it after Isha afternoon"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~ur",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: نہیں عشاء کے بعد رکھیں عصر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~hi",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: नहीं इशा के बाद रखो असर"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-09~bn",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~sy",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-01~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~sa",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~sy",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~sy",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~sy",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~sy",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~sy",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~eg",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~sy",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~jo",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~sd",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~gu",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~en",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~ur",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~hi",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09~bn",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~eg",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~sd",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~eg",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~sd",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~eg",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~sd",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04~eg",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "compare": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04~sd",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "compare": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 0,
+     "check": "compare",
+     "detail": "لم تُحسب المقارنة: یہ کام مکمل نہیں ہو سکا۔ آپ کو کس چیز میں مدد چاہیے؟"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-04~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "compare": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 0,
+     "check": "compare",
+     "detail": "لم تُحسب المقارنة: यह काम पूरा नहीं हो पाया। आपको किस चीज़ में मदद चाहिए?"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-04~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "compare": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 0,
+     "check": "compare",
+     "detail": "لم تُحسب المقارنة: কাজটি সম্পন্ন করতে পারিনি। কী সাহায্য দরকার?"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~eg",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لأ أنا دلوقتي في الرياض الخرج"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا أنا هلأ بالرياض الخرج"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لأ أنا هسا بالرياض الخرج"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~sd",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا أنا هسي في الرياض الخرج"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا أنا الحين بالرياض الخرج"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: actually no I m in Riyadh now Kharj"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: نہیں میں ابھی ریاض میں ہوں خرج"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: नहीं मैं अभी रियाद में हूँ खर्ज"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-06~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-07~eg",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: وكمان عايز محل ستاير 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: وكمان بدي محل برادي 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: وكمان بدي محل برادي 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~sd",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: وداير برضو دكان ستاير 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: وأبا بعد محل ستاير 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: and I also need a curtain shop 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: اور پردوں کی دکان بھی چاہیے 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: और पर्दों की दुकान भी चाहिए 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~sa",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~eg",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-08~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~sa",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~sy",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~jo",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~sd",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~gu",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~en",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~ur",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~hi",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09~bn",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-09~eg",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لأ بقوا خمس مكاتب مكتبين"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~sy",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا صاروا خمس مكاتب مكتبين"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~jo",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لأ صاروا خمس مكاتب مكتبين"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~sd",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا بقوا خمسة مكاتب مكتبين"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~gu",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا صاروا خمسة مكاتب مكتبين"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~en",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: no it s five offices now couple"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~ur",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: نہیں اب پانچ دفاتر ہیں دو دفاتر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~hi",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: नहीं अब पाँच ऑफिस हैं दो ऑफिस"
+    }
+   ]
+  },
+  {
+   "id": "ELE-WIRE-09~bn",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: না এখন পাঁচটা অফিস দুই অফিস"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-01~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~jo",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-01~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~jo",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~jo",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~jo",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~jo",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~sa",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~jo",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-09~eg",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: آسف قصدي القويعية القنفذة"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~sy",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: آسف قصدي القويعية القنفذة"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~jo",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: عفواً قصدي القويعية القنفذة"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~sd",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: معليش قصدي القويعية القنفذة"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~gu",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "gu",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: سوري قصدي القويعية القنفذة"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~en",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "en",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: sorry I meant Quwaiiyah Qunfudhah"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~ur",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "ur",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: معاف کیجیے میرا مطلب قویعیہ تھا قنفذہ"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~hi",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "hi",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: माफ़ करना मेरा मतलब क़ुवैइया था कुनफुदा"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-09~bn",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "bn",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  }
+ ],
+ "held": {
+  "ELE": {
+   "cases": 90,
+   "passed": 90,
+   "failed": 0,
+   "blocked": 0
+  }
+ },
+ "lookalikes": []
+}

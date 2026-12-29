@@ -5,12 +5,13 @@
 //  - stale pass: on a turn tagged `x` it asks to search the latest message plus the old value, as a
 //    model that forgot the change would.
 // So the numbers are about the server's own behaviour. They say nothing about whether a real model
-// understands a request. Run: npx tsx server/quality/library/run.ts (SECTORS=ELE,PLU to choose).
+// understands a request. Run: npx tsx server/quality/library/run.ts (SECTORS=ELE,PLU to choose,
+// VARIANTS=1 for the dialect variants).
 import { test } from 'node:test'
 import { mkdirSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { world, sleep, type World } from '../../wa-partner-harness.js'
-import { load, problems, lookalikes, western, type Case } from './load.js'
+import { load, loadVariants, lookalikes, problems, variantProblems, western, type Case } from './load.js'
 import { report } from './report.js'
 
 export type Failure = { turn: number; check: string; detail: string }
@@ -73,6 +74,8 @@ async function play(
 ) {
   const asks = new Map<string, Ask>()
   const seen = new Map<string, Seen>()
+  // The language a model would name for a variant: Urdu shares Arabic script, so script is no guide.
+  const tongues = new Map<string, string>()
   let searching: Seen | undefined
   let queue: Promise<unknown> = Promise.resolve()
   let stray = 0
@@ -99,7 +102,7 @@ async function play(
       service: '',
       city: '',
       role: ask?.role ?? 'answer',
-      language: /\p{Script=Arabic}/u.test(users.at(-1) ?? '') ? 'ar' : 'en',
+      language: tongues.get(key) ?? (/\p{Script=Arabic}/u.test(users.at(-1) ?? '') ? 'ar' : 'en'),
       reply: ask ? '' : 'تمام.',
       publicQuery: ask?.query ?? '',
     })
@@ -133,6 +136,8 @@ async function play(
       const slot: Seen = { users: null, searched: [] }
       seen.set(key, slot)
       asks.delete(key)
+      if (c.id.includes('~'))
+        tongues.set(key, ['en', 'ur', 'hi', 'bn'].includes(c.dialect) ? c.dialect : 'ar')
       if (pass === 'main' && t.compare.length) asks.set(key, { role: 'compare', query: 'cost' })
       else if (pass === 'main' && t.search) asks.set(key, { role: 'search', query: words(t.say) })
       else if (pass === 'stale' && t.drop.length)
@@ -224,8 +229,11 @@ async function play(
 
 test('scenario library', { timeout: 3600000 }, async (t) => {
   const only = (process.env.SECTORS ?? '').split(',').filter(Boolean)
-  const all = load()
-  const wrong = problems(all)
+  // VARIANTS=1 runs the dialect variants in place of the cases they vary.
+  const varied = !!process.env.VARIANTS
+  const base = load()
+  const all = varied ? loadVariants(base) : base
+  const wrong = varied ? variantProblems(base, all) : problems(base)
   if (wrong.length) throw new Error('library: ' + wrong.slice(0, 20).join('; '))
   const cases = all.filter((c) => !only.length || only.includes(c.sector))
   const results = new Map<string, Result>(
@@ -268,8 +276,14 @@ test('scenario library', { timeout: 3600000 }, async (t) => {
   const code = execSync('git log -1 --format=%h -- server/wa server/intelligence shared')
     .toString()
     .trim()
-  const out = process.env.OUT ?? 'docs/intelligence/quality-library'
+  const out = process.env.OUT ?? 'docs/intelligence/quality-library' + (varied ? '/variants' : '')
   mkdirSync(out, { recursive: true })
   const list = [...results.values()]
-  report(out, { code, seconds: Math.round((Date.now() - started) / 1000) }, cases, list, lookalikes(all))
+  report(
+    out,
+    { code, seconds: Math.round((Date.now() - started) / 1000) },
+    cases,
+    list,
+    varied ? [] : lookalikes(all),
+  )
 })
