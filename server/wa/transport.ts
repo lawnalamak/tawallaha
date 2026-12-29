@@ -26,6 +26,7 @@ export type Incoming = {
   text: string
   type: string
   mediaId?: string
+  forwarded?: boolean
   contactName?: string
 }
 
@@ -53,7 +54,10 @@ function parseMessage(value: unknown): Incoming | undefined {
   )
     return
 
-  const base = { from, id, timestamp: Number(timestamp) }
+  // Carry only the forwarding flag, never the original sender, message ID or quoted payload.
+  const forwarded = record(value.context) &&
+    (value.context.forwarded === true || value.context.frequently_forwarded === true)
+  const base = { from, id, timestamp: Number(timestamp), ...(forwarded ? { forwarded: true } : {}) }
   if (type === 'text') {
     if (!record(value.text)) return
     const text = value.text.body

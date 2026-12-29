@@ -611,13 +611,14 @@ test('a request quoting a six-digit reference waits for the code, then arrives',
 
 test(
   'the card a customer quoted is not carried into their next request',
-  { todo: 'it stays in the history as part of the customer’s own message' },
   async (t) => {
     const w = await world(t, env)
     const m = mock(w)
     const from = fresh()
     await send(w, from, thanks + '\nوش رايك بكلامهم؟')
     await send(w, from, 'أبي سباك بالرياض')
+    assert.match(m.routed[0], cardTraces)
+    assert.match(m.routed[1], /وش رايك بكلامهم/)
     assert.doesNotMatch(m.routed[1], cardTraces)
   },
 )
@@ -636,13 +637,16 @@ test('a card pasted alone is treated as automatic, so the question after it arri
 
 test(
   'a card the customer forwarded is told apart from an automatic one',
-  { todo: 'WhatsApp marks it `context.forwarded`, which the parser drops' },
   async (t) => {
     const w = await world(t, env)
-    mock(w)
+    const m = mock(w)
     const from = fresh()
     await post(w, from, { type: 'text', text: { body: thanks }, context: { forwarded: true } })
     assert.equal(w.texts(from).length, 1)
+    assert.match(w.texts(from)[0], /رسالة المحل/)
+    assert.equal(m.routed.length, 0)
+    await send(w, from, 'أبي سباك بالرياض')
+    assert.doesNotMatch(m.routed[0], cardTraces)
   },
 )
 

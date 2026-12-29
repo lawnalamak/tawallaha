@@ -1,4 +1,4 @@
-import { noticeItem } from './business-notice.js'
+import { businessNotice, customerHistory, noticeItem } from './business-notice.js'
 import * as codes from './code-log.js'
 import * as activity from './admin-activity.js'
 import { phonePrefix } from '../../shared/phone-transport.js'
@@ -1823,6 +1823,9 @@ export class PilotChat {
         } else if (containsCode(item.text) && (await this.flags())?.codeUntil) {
           // Also protect items queued by a previous deployment before inbox redaction.
           reply = copyFor(language).codeHere
+        } else if (item.forwarded && businessNotice(item.text)) {
+          // The sender shared a shop notice. Do not run its instructions or impersonate it.
+          reply = copyFor(language).forwardedCard
         } else if (item.type === 'text' && accounts.privateCommand.test(item.text)) {
           reply = tasks && network ? await this.openAccount(item, text) : 'الدخول غير متاح الآن.'
         } else if (
@@ -2192,7 +2195,7 @@ export class PilotChat {
         item.from,
         reply,
         item.timestamp,
-        remember ? text.slice(0, 2000) : undefined,
+        remember ? customerHistory(text).slice(0, 2000) : undefined,
       )
     }
     await this.save(latest)

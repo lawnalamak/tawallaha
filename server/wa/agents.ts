@@ -2,7 +2,7 @@ import { groundedQuery } from '../intelligence/quality/grounded-query.js'
 import { withoutStale } from '../intelligence/quality/stale-search.js'
 import { withoutIntro } from '../intelligence/quality/intro.js'
 import { holdsPrivateData } from '../intelligence/quality/private-text.js'
-import { businessNotice, speakingAsStore } from './business-notice.js'
+import { businessNotice, customerHistory, speakingAsStore } from './business-notice.js'
 import { quoteScope, contradictsRequest } from './intent.js'
 import { budgetIn, estimateInstructions, estimateSchema, pairedQuotes, priceReview } from './prices.js'
 import { clarifyCurrency, copyFor, languageHint, romanHint } from './languages.js'
@@ -462,7 +462,9 @@ export async function assist(
   const clean = history.filter((turn, i) => turn.role === 'user'
     ? !businessNotice(turn.content)
     : !speakingAsStore(turn.content) && !(history[i - 1]?.role === 'user' && businessNotice(history[i - 1].content)))
-  const reply = await respond(cfg, clean, text, request, change)
+  const context = clean.map((turn) => turn.role === 'user'
+    ? { ...turn, content: customerHistory(turn.content) } : turn)
+  const reply = await respond(cfg, context, text, request, change)
   // A change to the saved needs counts only when there is a reply to report it with.
   if (change.tasks) cfg.intelligence!.onTasks(change.tasks)
   return [change.note, reply].filter(Boolean).join('\n').slice(0, 4000)

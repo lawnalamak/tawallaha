@@ -26,14 +26,16 @@ const welcomeCard =
 const welcomed =
   /^(?:(?:اهلا|مرحبا|اهلا وسهلا|يا هلا) (?:بك|بكم)|(?:حياك|حياكم) الله) (?:في|لدى) (?=\p{L})/u
 // Wording a business uses about itself or to its customer, one entry per thing it says.
+const outsideHours = 'خارج (?:(?:ساعات|اوقات|مواعيد) )?(?:العمل|الدوام)|we(?: are| re)? (?:currently )?(?:away|closed|unavailable)|outside (?:our )?(?:business|working|opening|office) hours'
+const willReply = 'سنرد|سيتم الرد|سيتم التواصل|سنتواصل|نرد عليكم|سيتواصل مع(?:ك|كم)|نعتذر عن تاخر|(?:will|ll) (?:reply|respond|get back)'
 const signs = [
   '(?:شكرا|نشكر\\p{L}*)(?: \\p{L}+)?(?: على)? ل?(?:تواصلك|تواصلكم|مراسلتنا|مراسلتك|اتصالك|اتصالكم)|thank(?:s| you) for (?:contacting|messaging|reaching out)',
   '(?:وصلتنا|تم استلام) (?:رسالتك|رسالتكم|طلبك|طلبكم)|(?:we )?(?:have )?received your (?:message|order|request)',
   'تم تاكيد (?:حجزك|حجزكم|طلبك|طلبكم|موعدك|موعدكم)',
   'عزيز(?:نا|ي|تي) العميل|عميلنا العزيز',
-  'خارج (?:(?:ساعات|اوقات|مواعيد) )?(?:العمل|الدوام)|we(?: are| re)? (?:currently )?(?:away|closed|unavailable)|outside (?:our )?(?:business|working|opening|office) hours',
+  outsideHours,
   '^(?:و)?(?:سنتابع(?:ه|ها|هما) (?:خلال|اثناء) (?:ساعات )?(?:الدوام|العمل)|يمكنك استخدام الخيارات المتاحة لمتابعة (?:طلبك|طلباتك)(?: واستلام (?:ملفاتك|طلبك))?(?: على مدار الساعة)?)$',
-  'سنرد|سيتم الرد|سيتم التواصل|سنتواصل|نرد عليكم|سيتواصل مع(?:ك|كم)|نعتذر عن تاخر|(?:will|ll) (?:reply|respond|get back)',
+  willReply,
   '(?:باقاتنا|اسعارنا|عروضنا|خدماتنا) (?:تبدا|تشمل|متوفرة|متاحة)',
   '(?:يسعدنا|نسعد) ب?(?:خدمتك|خدمتكم|تواصلك|تواصلكم)|نتمنى (?:لك|لكم) ',
   'تواصلوا (?:على|مع|عبر)|تواصل معنا|اتصل بنا|راسلونا',
@@ -53,7 +55,7 @@ const parts = (text: string) =>
  * person adds under a copied card, and a single phrase a person also uses, stays theirs.
  */
 export function businessNotice(text: string): boolean {
-  const said = new Set<number | 'offer' | 'welcome'>()
+  const said = new Set<string>()
   let card = false
   let opening = false
   let greeted = false
@@ -78,7 +80,7 @@ export function businessNotice(text: string): boolean {
       opening = true
       continue
     }
-    const heard = signs.flatMap((sign, i) => (sign.test(line) ? [i] : []))
+    const heard = signs.flatMap((sign) => (sign.test(line) ? [sign.source] : []))
     const welcomes = welcomeCard.test(line) || welcomed.test(line)
     if (words.length > 14 || (!welcomes && !heard.length)) return false
     for (const i of heard) said.add(i)
@@ -92,13 +94,23 @@ export function businessNotice(text: string): boolean {
     .split(' ')
     .filter((word) => /^\p{N}+$/u.test(word)).length
   // A greeting with «we are closed» or «we will reply» is the shop's acknowledgement
-  const acknowledged = greeted && (said.has(4) || said.has(5))
+  const acknowledged = greeted && (said.has(outsideHours) || said.has(willReply))
   return card || acknowledged || said.size >= 2 || (opening && times >= 2) || isStoreAutoReply(text)
 }
 
 /** Text and captions alike: a shop's card can come as a picture or a file. */
-export const noticeItem = (item: { type: string; text: string }) =>
+export const noticeItem = (item: { type: string; text: string; forwarded?: boolean }) =>
+  !item.forwarded &&
   ['text', 'image', 'document'].includes(item.type) && businessNotice(item.text)
+
+// Only use a quoted store card for the current turn. Keep the customer's own lines for follow-ups.
+export function customerHistory(text: string): string {
+  const lines = text.split(/\r?\n/)
+  for (let n = Math.min(lines.length - 1, 12); n > 0; n--) {
+    if (businessNotice(lines.slice(0, n).join('\n'))) return lines.slice(n).join('\n').trim()
+  }
+  return text
+}
 
 // An assistant reply must never speak as the merchant. Drafts and translations
 // are handled by the caller, outside this guard.
