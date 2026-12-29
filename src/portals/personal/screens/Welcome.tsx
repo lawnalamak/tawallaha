@@ -6,8 +6,8 @@ import { GatewayError } from '../data/gateway'
 import { useStore } from '../data/store'
 import { LANGUAGES, type Lang } from '../i18n'
 import { normalizePhone } from '../lib/format'
-import { go } from '../lib/router'
-import { Friend, Mark, Page } from '../ui/common'
+import { go, returnTo } from '../lib/router'
+import { Friend, Page } from '../ui/common'
 import { usePrefs } from '../ui/prefs'
 
 export const markWelcomed = () => {
@@ -137,7 +137,11 @@ function PhoneForm() {
           setLink(null)
         }
       } catch (error) {
-        if (alive && error instanceof GatewayError && (error.kind === 'auth' || error.kind === 'identity')) {
+        if (
+          alive &&
+          error instanceof GatewayError &&
+          (error.kind === 'auth' || error.kind === 'identity')
+        ) {
           clearInterval(timer)
           setLink(null)
           await reload()
@@ -247,10 +251,17 @@ function PhoneForm() {
 /** ما يراه صاحب الحساب بعد الدخول بالبريد أو ربط الجوال. */
 export function SignedIn({ account }: { account: Account }) {
   const { t } = usePrefs()
+  // من جاء من صفحة حذف الحساب يعود إليها؛ الحذف نفسه يبقى بتأكيده هناك.
+  useEffect(() => {
+    const back = returnTo()
+    if (!back) return
+    markWelcomed()
+    go(back, true)
+  }, [])
   return (
     <Page title={t(account.phoneMasked ? 'linked' : 'signedInTitle')} back="/">
       <div className="linked">
-        <Mark size={72} />
+        <Friend size={96} />
         <p>
           <AccountLabel account={account} />
         </p>

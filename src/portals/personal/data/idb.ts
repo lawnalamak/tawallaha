@@ -1,5 +1,5 @@
 /** تخزين محلي على الجهاز: IndexedDB، مع بديل في الذاكرة إذا منعه المتصفح أو امتلأ. */
-import { simulatorLeftovers, splitOutbox } from './upgrade'
+import { adoptGuest, simulatorLeftovers, splitOutbox } from './upgrade'
 
 /** المحاكي (بناء الاختبار) له قاعدته، فلا يختلط ببيانات حقيقية على العنوان نفسه. */
 const SIMULATOR = typeof __SIMULATOR__ !== 'undefined' && __SIMULATOR__
@@ -18,7 +18,12 @@ function open() {
         if (SIMULATOR) return resolve(db)
         // لا قراءة قبل إزالة بقايا المحاكي؛ وإن تعذرت فلا يُقرأ القرص أصلًا.
         dropSimulator(db).then(
-          () => resolve(db),
+          // تعذر نسب ما للضيف يبقيه مخفيًا، ولا يضر غيره.
+          () =>
+            rewrite(db, adoptGuest).then(
+              () => resolve(db),
+              () => resolve(db),
+            ),
           () => resolve(null),
         )
       }
@@ -31,7 +36,17 @@ function open() {
   return opening
 }
 
-function dropSimulator(db: IDBDatabase) {
+type Plan = { remove: string[]; put: [string, unknown][] }
+
+/** يقرأ ما يلزم ويطبق ما تقرر عليه في معاملة واحدة. */
+function rewrite(
+  db: IDBDatabase,
+  decide: (entries: Map<string, unknown>) => Plan,
+  apply = (store: IDBObjectStore, { remove, put }: Plan, _: Map<string, unknown>) => {
+    for (const key of remove) store.delete(key)
+    for (const [key, value] of put) store.put(value, key)
+  },
+) {
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction('kv', 'readwrite')
     const store = tx.objectStore('kv')
@@ -40,30 +55,32 @@ function dropSimulator(db: IDBDatabase) {
     const all = store.getAllKeys()
     all.onsuccess = () => {
       const entries = new Map<string, unknown>(all.result.map((key) => [String(key), undefined]))
-      const clean = () => {
-        const { remove, put } = simulatorLeftovers(entries)
-        for (const key of remove) store.delete(key)
-        for (const [key, value] of put) store.put(value, key)
-        // صندوق النسخ السابقة قائمة واحدة: يصير مفتاحًا لكل رسالة في المعاملة نفسها.
-        const outbox = new Map(put).get('outbox') ?? entries.get('outbox')
-        if (!outbox) return
-        for (const [key, value] of splitOutbox(outbox)) store.put(value, key)
-        store.delete('outbox')
-      }
+      const done = () => apply(store, decide(entries), entries)
       // محتوى المرفقات لا يلزم للقرار، فلا يُحمَّل عند كل فتح.
-      const wanted = [...entries.keys()].filter((key) => /^(owner|outbox|draft)/.test(key))
+      const wanted = [...entries.keys()].filter((key) => /^(owner|outbox|draft|ended)/.test(key))
       let left = wanted.length
-      if (!left) return clean()
+      if (!left) return done()
       for (const key of wanted) {
         const request = store.get(key)
         request.onsuccess = () => {
           entries.set(key, request.result)
-          if (!--left) clean()
+          if (!--left) done()
         }
       }
     }
   })
 }
+
+const dropSimulator = (db: IDBDatabase) =>
+  rewrite(db, simulatorLeftovers, (store, { remove, put }, entries) => {
+    for (const key of remove) store.delete(key)
+    for (const [key, value] of put) store.put(value, key)
+    // صندوق النسخ السابقة قائمة واحدة: يصير مفتاحًا لكل رسالة في المعاملة نفسها.
+    const outbox = new Map(put).get('outbox') ?? entries.get('outbox')
+    if (!outbox) return
+    for (const [key, value] of splitOutbox(outbox)) store.put(value, key)
+    store.delete('outbox')
+  })
 
 async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest) {
   const db = await open()

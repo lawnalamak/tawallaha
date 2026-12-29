@@ -6,6 +6,11 @@ type Copy = {
   cancelled: (names: string) => string
   notCancelled: string
   done: string
+  /** ما يُقال من نتيجة التنفيذ، لا من كلام النموذج. */
+  changed: { created: string; edited: string; cancelled: string }
+  refused: string
+  partly: string
+  unchanged: string
 }
 
 const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
@@ -16,6 +21,10 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     cancelled: (names) => 'ألغيت من طلباتك: ' + names + '. هذا ما يلغي أي اتفاق تم خارج التطبيق.',
     notCancelled: 'ما ألغيت أي شي. تقدر تلغي أي طلب من صفحة «طلباتي».',
     done: 'تمام.',
+    changed: { created: 'أضفت المطلوب.', edited: 'عدّلت طلبك.', cancelled: 'ألغيت طلبك.' },
+    refused: 'ما غيّرت شي: التغيير المطلوب ما انطبق.',
+    partly: 'وتغيير ثاني ما انطبق.',
+    unchanged: 'ما تغيّر شي في طلباتك.',
   },
   en: {
     unavailable:
@@ -29,6 +38,14 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
       '. This does not cancel anything agreed outside the app.',
     notCancelled: 'I have not cancelled anything. You can cancel any request from “My requests”.',
     done: 'OK.',
+    changed: {
+      created: 'I added it.',
+      edited: 'I updated your request.',
+      cancelled: 'I cancelled your request.',
+    },
+    refused: 'Nothing was changed: that change was not applied.',
+    partly: 'Another change was not applied.',
+    unchanged: 'Nothing in your requests has changed.',
   },
   ur: {
     unavailable:
@@ -39,6 +56,14 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
       'آپ کی درخواستوں سے منسوخ کیا گیا: ' + names + '۔ ایپ سے باہر طے شدہ چیز منسوخ نہیں ہوئی۔',
     notCancelled: 'کچھ منسوخ نہیں کیا گیا۔ آپ «میری درخواستیں» سے منسوخ کر سکتے ہیں۔',
     done: 'ٹھیک ہے۔',
+    changed: {
+      created: 'شامل کر دیا۔',
+      edited: 'آپ کی درخواست بدل دی۔',
+      cancelled: 'آپ کی درخواست منسوخ کر دی۔',
+    },
+    refused: 'کچھ نہیں بدلا: مطلوبہ تبدیلی نافذ نہیں ہوئی۔',
+    partly: 'ایک اور تبدیلی نافذ نہیں ہوئی۔',
+    unchanged: 'آپ کی درخواستوں میں کچھ نہیں بدلا۔',
   },
   hi: {
     unavailable: 'अभी जवाब नहीं दे सका और कुछ भी नहीं किया गया। आपका संदेश सुरक्षित है, थोड़ी देर बाद फिर भेजें।',
@@ -47,6 +72,14 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     cancelled: (names) => 'आपके अनुरोधों से रद्द किया: ' + names + '। ऐप के बाहर तय बात रद्द नहीं हुई।',
     notCancelled: 'कुछ भी रद्द नहीं किया गया। आप «मेरे अनुरोध» से रद्द कर सकते हैं।',
     done: 'ठीक है।',
+    changed: {
+      created: 'जोड़ दिया।',
+      edited: 'आपका अनुरोध बदल दिया।',
+      cancelled: 'आपका अनुरोध रद्द कर दिया।',
+    },
+    refused: 'कुछ नहीं बदला: माँगा गया बदलाव लागू नहीं हुआ।',
+    partly: 'एक और बदलाव लागू नहीं हुआ।',
+    unchanged: 'आपके अनुरोधों में कुछ नहीं बदला।',
   },
   bn: {
     unavailable: 'এখন উত্তর দিতে পারিনি, কিছুই করা হয়নি। আপনার বার্তা সংরক্ষিত আছে, একটু পরে আবার পাঠান।',
@@ -55,6 +88,14 @@ const copy: Record<'ar' | 'en' | 'ur' | 'hi' | 'bn', Copy> = {
     cancelled: (names) => 'আপনার অনুরোধ থেকে বাতিল: ' + names + '। অ্যাপের বাইরের কোনো চুক্তি বাতিল হয়নি।',
     notCancelled: 'কিছুই বাতিল করা হয়নি। «আমার অনুরোধ» থেকে বাতিল করতে পারেন।',
     done: 'ঠিক আছে।',
+    changed: {
+      created: 'যোগ করেছি।',
+      edited: 'আপনার অনুরোধ বদলে দিয়েছি।',
+      cancelled: 'আপনার অনুরোধ বাতিল করেছি।',
+    },
+    refused: 'কিছুই বদলায়নি: চাওয়া পরিবর্তনটি হয়নি।',
+    partly: 'আরেকটি পরিবর্তন হয়নি।',
+    unchanged: 'আপনার অনুরোধে কিছুই বদলায়নি।',
   },
 }
 

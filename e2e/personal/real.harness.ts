@@ -2,11 +2,11 @@
  * متصفح أمام الخادم الحقيقي (workerd): وسيط محلي على نطاق واحد معه خدمة شركاء،
  * يفرض no-store على ملفات يختارها الاختبار، ويؤخر ردًا بعينه متى طُلب.
  */
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { defaults, server, type Server } from './api.harness'
@@ -16,10 +16,25 @@ export const noStore = new Set<string>()
 /** 'METHOD /path' ← وعد: ينفذ الخادم الطلب، ويتأخر وصول رده حتى يكتمل الوعد. */
 export const holds = new Map<string, Promise<void>>()
 export const held: string[] = []
+/** مجلد بناء يقوم مقام المنشور تحت /app/، لاختبار الترقية من نسخة إلى نسخة على العنوان نفسه. */
+export const deployed: { app: string | null } = { app: null }
+/** يقطع الشبكة عن تحميل صفحة التطبيق من جديد (?v=) بعد ترقية العامل. */
+export const outage = { reload: false, dropped: 0 }
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+}
 export let srv: Server
 export let site: string
 let assets: string
 let proxy: ReturnType<typeof createServer>
+// كل اختبار عميل مستقل: الخادم يحدّ طلبات رمز الدخول لكل عنوان.
+let client = 0
 
 export function useRealServer() {
   test.beforeAll(async () => {
@@ -39,6 +54,19 @@ export function useRealServer() {
         })
         return res.end(html ? '<!doctype html><title>blank</title>' : '{"secret":"PARTNER-SECRET"}')
       }
+      if (outage.reload && path === '/app/' && req.url!.includes('v=')) {
+        outage.dropped++
+        return req.socket.destroy()
+      }
+      if (deployed.app && path.startsWith('/app/')) {
+        const file = join(deployed.app, path.slice('/app/'.length) || 'index.html')
+        if (!existsSync(file)) return res.writeHead(404).end()
+        res.writeHead(200, {
+          'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+          'cache-control': 'no-cache',
+        })
+        return res.end(readFileSync(file))
+      }
       const chunks: Buffer[] = []
       for await (const chunk of req) chunks.push(chunk as Buffer)
       const headers = new Headers()
@@ -46,6 +74,7 @@ export function useRealServer() {
         if (!['host', 'connection', 'content-length', 'accept-encoding'].includes(name))
           headers.set(name, String(value))
       if (req.headers.origin) headers.set('origin', upstream)
+      headers.set('cf-connecting-ip', '10.0.' + (client >> 8) + '.' + (client & 255))
       const found = await fetch(upstream + req.url, {
         method: req.method,
         headers,
@@ -77,6 +106,10 @@ export function useRealServer() {
     rmSync(assets, { recursive: true, force: true })
   })
   test.beforeEach(() => {
+    client++
+    deployed.app = null
+    outage.reload = false
+    outage.dropped = 0
     noStore.clear()
     holds.clear()
     held.length = 0

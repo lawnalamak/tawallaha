@@ -164,7 +164,7 @@ main:focus-visible {
   bottom: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--bg);
@@ -183,7 +183,7 @@ main:focus-visible {
   color: var(--link);
   font-weight: 600;
 }
-.nav-mark {
+.friend.nav-mark {
   display: none;
 }
 .demo-banner,
@@ -201,17 +201,6 @@ main:focus-visible {
   display: flex;
   gap: 8px;
   align-items: center;
-}
-
-/* الشعار */
-.mark {
-  flex: none;
-}
-.mark-dot {
-  fill: var(--orange);
-}
-.mark-curve {
-  fill: var(--blue);
 }
 
 /* الأزرار والحقول */
@@ -428,13 +417,53 @@ textarea {
 .turn h2 i + i {
   margin-inline-end: 4px;
 }
+.hello {
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.examples button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: start;
+  cursor: pointer;
+}
+.alerts {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.alerts a {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-inline-start: 4px solid var(--orange);
+  background: var(--surface);
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+.alerts span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .home-empty p {
   color: var(--muted);
   max-width: 32em;
-}
-.home-links {
-  display: flex;
-  gap: 20px;
 }
 .dock {
   margin-top: auto;
@@ -695,20 +724,38 @@ textarea {
   align-items: center;
   gap: 4px;
 }
-.progress {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
-}
-.progress a {
+.thread-bar .link {
   display: flex;
   align-items: center;
   gap: 8px;
-  text-decoration: none;
-  color: var(--ink);
   font-size: 0.85rem;
 }
-.progress b {
-  flex: 1;
+.tag {
+  color: var(--link);
+  font-weight: 600;
+}
+.conversation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.conversation strong,
+.conversation span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.conversation time,
+.conversation span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.conversation > span {
+  grid-column: 1 / -1;
 }
 .dot {
   width: 9px;
@@ -1005,6 +1052,7 @@ textarea {
   color: var(--muted);
 }
 .compare .total {
+  white-space: nowrap;
   font-size: 1.2rem;
 }
 .compare .good {
@@ -1222,7 +1270,7 @@ main.app.bare {
   .nav a {
     min-height: 64px;
   }
-  .nav-mark {
+  .friend.nav-mark {
     display: block;
     margin: 0 auto 18px;
   }
@@ -1257,4 +1305,28 @@ main.app.bare {
   align-items: stretch;
   gap: 0.75rem;
   margin-block: 0.75rem;
+}
+
+.request-thumb {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.request-head strong {
+  flex: 1;
+}
+.request-meta b {
+  color: var(--ink);
+}
+.request-meta .follow {
+  margin-inline-start: auto;
+  border: 1.5px solid var(--line);
+  border-radius: 30px;
+  padding: 1px 12px;
+  color: var(--ink);
+}
+.sorting {
+  margin-bottom: 10px;
 }

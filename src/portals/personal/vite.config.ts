@@ -24,13 +24,14 @@ function precache(): Plugin {
         .map((name) => name.replaceAll('\\', '/'))
         .filter((name) => statSync(join(publicDir, name)).isFile())
         .sort()
-      const icons = copied.filter((name) => /^icons\/.*\.png$/.test(name))
+      // أيقونة المتصفح تُخزَّن مسبقًا، والباقي عند أول طلب.
+      const icons = copied.filter((name) => /^icons\/(?!favicon).*\.png$/.test(name))
       // خطوط اللغات الأخرى تُخزَّن عند أول استخدام.
       const later = (name: string) => name.endsWith('.woff2') && !/(arabic|latin)-wght/.test(name)
       const files = [
         '',
         'manifest.webmanifest',
-        'icons/mark.svg',
+        'icons/favicon.png',
         'fonts/readex-ar.woff2',
         'brand/friend.webp',
         ...built.filter((name) => !later(name)),

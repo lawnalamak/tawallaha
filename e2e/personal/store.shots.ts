@@ -14,7 +14,7 @@ const out = join(root, 'docs/portals/personal/store')
 const assets = mkdtempSync(join(tmpdir(), 'tw-shots-'))
 mkdirSync(out, { recursive: true })
 cpSync(join(root, 'dist/personal-e2e-server'), join(assets, 'app'), { recursive: true })
-// أيقونة المتجر يصنعها android.icons.ts من الشعار المعتمد نفسه.
+// أيقونة المتجر يصنعها brand.icons.ts من الشعار المعتمد نفسه.
 
 const srv = await server(defaults, { assets })
 const site = (await srv.mf.ready).origin
@@ -55,7 +55,7 @@ try {
       justify-content:center;gap:56px;font-family:t,sans-serif}
     img{width:320px;height:320px;background:#fff;border-radius:48px;padding:20px}
     h1{margin:0;font-size:96px}p{margin:8px 0 0;font-size:36px}
-  </style><img src="${data('brand/friend.webp', 'image/webp')}"><div><h1>تولاها</h1><p>قل وش تبي واترك الباقي علينا</p></div></html>`)
+  </style><img src="${data('brand/friend.webp', 'image/webp')}"><div><h1>تولاها</h1><p>قل وش تبي، وتولاها يتولى الباقي</p></div></html>`)
   await banner.evaluate(() => document.fonts.ready)
   await banner.screenshot({ path: join(out, 'feature-1024x500.png') })
 } finally {

@@ -29,5 +29,10 @@ void connect().then((gateway) => {
 })
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // عامل نسخة جديدة يسأل الصفحات المفتوحة؛ من لا يجيب شيفرة قديمة فيعيد تحميلها.
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data === 'tw-isolated?') event.ports[0]?.postMessage(true)
+  })
+  navigator.serviceWorker.startMessages()
   addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}))
 }

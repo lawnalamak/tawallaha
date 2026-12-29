@@ -15,7 +15,6 @@ import {
   Simulate,
 } from '../ui/cards'
 import { Confirm, Empty, Page, Sheet, Status } from '../ui/common'
-import { setDraft } from '../data/draft'
 import { usePrefs } from '../ui/prefs'
 
 export const WHATSAPP_NUMBER = '966530999475'
@@ -46,10 +45,8 @@ export function RequestDetail({ id }: { id: string }) {
   const appointments = data.appointments.filter((a) => a.requestId === id)
   const hasOffers = data.offers.some((o) => o.requestId === id)
 
-  const continueChat = () => {
-    setDraft((d) => ({ ...d, requestId: id, replyTo: undefined }))
-    go('/chat')
-  }
+  const chat = '/chat/' + encodeURIComponent(id)
+  const continueChat = () => go(chat)
   /** نشارك العنوان العام والحالة فقط: لا وصف ولا أسعار ولا مزود ولا رقم. */
   const share = () =>
     void shareText(
@@ -168,7 +165,7 @@ export function RequestDetail({ id }: { id: string }) {
           <button
             className="link"
             onClick={() =>
-              void act({ type: 'request.alternatives', requestId: id }).then((ok) => ok && go('/chat'))
+              void act({ type: 'request.alternatives', requestId: id }).then((ok) => ok && go(chat))
             }
           >
             {t('alternatives')}

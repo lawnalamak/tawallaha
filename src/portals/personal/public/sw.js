@@ -1,5 +1,5 @@
 /* يخزن ملفات البناء المعدودة وحدها. لا واجهة برمجية ولا جلسات ولا طلبات ولا مسارات خدمات أخرى. */
-/* global self, caches, fetch, URL, Response */
+/* global self, caches, fetch, URL, Response, MessageChannel, setTimeout */
 try {
   self.importScripts('./precache.js')
 } catch {
@@ -41,6 +41,46 @@ async function clean() {
     names.filter((n) => n.startsWith(PREFIX) && n !== CACHE).map((n) => caches.delete(n)),
   )
   await self.clients.claim()
+  await reloadStale()
+}
+
+/** هل تعرف الصفحة عزل الحسابات؟ شيفرة ما قبله لا تسمع السؤال فلا تجيب. */
+const answers = (client) =>
+  new Promise((resolve) => {
+    const channel = new MessageChannel()
+    const timer = setTimeout(() => resolve(false), 3000)
+    channel.port1.onmessage = () => {
+      clearTimeout(timer)
+      channel.port1.close()
+      resolve(true)
+    }
+    client.postMessage('tw-isolated?', [channel.port2])
+  })
+
+// تبويب بقي على شيفرة قديمة قد ينقل ما لا يُعرف صاحبه إلى من يدخل بعده، فيُعاد تحميله. وقبلها
+// يُنقل إلى شاشة دون محادثة: مغادرتها تنهي تسجيلًا جاريًا فتحفظه الشيفرة القديمة لصاحبه، ولا يضيع.
+async function reloadStale() {
+  const pages = await self.clients.matchAll({ type: 'window' })
+  const stale = (await Promise.all(pages.map(async (c) => ((await answers(c)) ? null : c)))).filter(
+    Boolean,
+  )
+  if (!stale.length) return
+  // لا ننتظر التنقل: قد ينتظر هو اكتمال التفعيل.
+  const go = (client, url) => client.navigate(url.href).catch(() => {})
+  for (const client of stale) {
+    // الفرق في ما بعد # وحده: لا يُحمَّل المستند من جديد.
+    const url = new URL(client.url)
+    url.hash = '/account'
+    go(client, url)
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  for (const client of stale) {
+    const url = new URL(client.url)
+    // تغيير الاستعلام يجعله تحميلًا كاملًا.
+    url.searchParams.set('v', self.__BUILD__ || 'dev')
+    url.hash = '/'
+    go(client, url)
+  }
 }
 
 async function serve(event) {

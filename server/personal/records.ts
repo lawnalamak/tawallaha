@@ -23,6 +23,28 @@ export async function messages(db: Storage, limit: number) {
   return [...stored].reverse()
 }
 
+const PAGE = 128
+
+/** آخر limit رسالة تخص الطلب: يُرشَّح قبل الحد، فلا تزيحها رسائل الطلبات الأخرى. */
+export async function requestMessages(db: Storage, requestId: string, limit: number) {
+  const found: StoredMessage[] = []
+  let end: string | undefined
+  while (found.length < limit) {
+    const page = [
+      ...(await db.list<StoredMessage>({
+        prefix: 'm:',
+        reverse: true,
+        limit: PAGE,
+        ...(end ? { end } : {}),
+      })),
+    ]
+    found.push(...page.map(([, m]) => m).filter((m) => m.requestId === requestId))
+    if (page.length < PAGE) break
+    end = page[page.length - 1][0]
+  }
+  return found.slice(0, limit).reverse()
+}
+
 export function event(request: Request, type: EventType, status?: RequestStatus, note?: string): void {
   const at = now()
   request.events = [

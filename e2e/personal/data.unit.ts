@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandSchema, snapshotSchema, type CommandInput } from '../../shared/contracts/personal'
+import {
+  commandSchema,
+  offerVersion,
+  snapshotSchema,
+  type CommandInput,
+} from '../../shared/contracts/personal'
 import { demoGateway, type Storage } from '../../src/portals/personal/data/demo'
 import { httpGateway } from '../../src/portals/personal/data/http'
 import { nextToSend, unclaimed, visible, type Queued } from '../../src/portals/personal/data/outbox'
@@ -108,16 +113,32 @@ test('التفاوض ثم اختيار العرض ثم التأكيد ثم ال�
   assert.equal(snapshot.offers.length, 2)
   const [first, second] = snapshot.offers
 
-  await env.send({ type: 'offer.action', offerId: first.id, action: 'discount', target: 200 })
+  await env.send({
+    type: 'offer.action',
+    offerId: first.id,
+    action: 'discount',
+    target: 200,
+    seen: offerVersion(first),
+  })
   snapshot = await env.gateway.simulate(request.id)
   const reduced = snapshot.offers.find((o) => o.id === first.id)!
   assert.equal(reduced.previousPrice, 280)
   assert.equal(reduced.price, 252)
 
-  snapshot = await env.send({ type: 'offer.action', offerId: second.id, action: 'accept' })
+  snapshot = await env.send({
+    type: 'offer.action',
+    offerId: second.id,
+    action: 'accept',
+    seen: offerVersion(second),
+  })
   assert.equal(snapshot.appointments.length, 0, 'الاختيار وحده لا يحجز')
   // تبديل الاختيار يلغي التأكيد المعلق للعرض السابق.
-  snapshot = await env.send({ type: 'offer.action', offerId: first.id, action: 'accept' })
+  snapshot = await env.send({
+    type: 'offer.action',
+    offerId: first.id,
+    action: 'accept',
+    seen: offerVersion(reduced),
+  })
   const pending = snapshot.approvals.filter((a) => a.state === 'pending')
   assert.equal(pending.length, 1)
   assert.equal(pending[0].offerId, first.id)
@@ -142,7 +163,12 @@ test('العرض المنتهي لا يُقبل', async () => {
   env.advance(49 * 3600_000)
   assert.equal((await env.gateway.load()).offers[0].state, 'expired')
   await assert.rejects(
-    env.send({ type: 'offer.action', offerId: snapshot.offers[0].id, action: 'accept' }),
+    env.send({
+      type: 'offer.action',
+      offerId: snapshot.offers[0].id,
+      action: 'accept',
+      seen: offerVersion(snapshot.offers[0]),
+    }),
   )
 })
 
@@ -150,7 +176,12 @@ test('الإلغاء يسحب العروض والمواعيد والتذكيرا
   const env = setup()
   const request = await env.ask('مكيف')
   const offers = await toOffers(env, request.id)
-  await env.send({ type: 'offer.action', offerId: offers.offers[0].id, action: 'accept' })
+  await env.send({
+    type: 'offer.action',
+    offerId: offers.offers[0].id,
+    action: 'accept',
+    seen: offerVersion(offers.offers[0]),
+  })
   await env.send({
     type: 'reminder.create',
     note: 'راجع العروض',
@@ -225,6 +256,35 @@ test('الربط الحقيقي يصنف الأخطاء ولا يقبل ردًا
   assert.equal(seen!.url, '/api/personal/snapshot')
   assert.equal(seen!.init!.credentials, 'include')
   assert.equal(new Headers(seen!.init!.headers).get('x-tawallaha-client'), 'personal')
+})
+
+test('خادم الإصدار: كوكي جلسة منتهية لا تمنع ربط الجوال، والجلسة الحية لا تُمس', async () => {
+  // قواعد 79d7ede: يرفض الربط (409) ما دامت كوكي دون اسم حسابها، والخروج يمسح المنتهية وحدها.
+  function release(session: 'dead' | 'live') {
+    let cookie = true
+    const gateway = httpGateway('/api/personal', async (_url, init) => {
+      if (init?.method === 'DELETE') {
+        if (session === 'live') return new Response('{}', { status: 409 })
+        cookie = false
+        return new Response(null, { status: 204 })
+      }
+      if (cookie) return new Response('{}', { status: 409 })
+      return new Response(
+        JSON.stringify({
+          linkId: 'link-0001',
+          code: 'TW-ABCD2345',
+          waUrl: 'https://wa.me/966500000000',
+          expiresAt: '2027-01-10T08:10:00.000Z',
+        }),
+      )
+    })
+    return { gateway, kept: () => cookie }
+  }
+  const dead = release('dead')
+  assert.equal((await dead.gateway.startLink('+966501234567')).code, 'TW-ABCD2345')
+  const live = release('live')
+  await assert.rejects(live.gateway.startLink('+966501234567'), { kind: 'identity' })
+  assert.equal(live.kept(), true)
 })
 
 test('الخروج دون اتصال: لا يُطلب شيء باسم الجلسة قبل إنهائها على الخادم', async () => {
@@ -397,6 +457,7 @@ test('صندوق الإرسال: لا يُرسل قبل التحقق ولا لغ
   const item = (id: string, owner?: string): Queued => ({
     id,
     owner,
+    guest: owner ? undefined : true,
     type: 'message.send',
     text: id,
     attachments: [],

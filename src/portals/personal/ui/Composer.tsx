@@ -1,11 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Camera, Check, Link2, MapPin, Mic, Paperclip, Trash2, X } from 'lucide-react'
 import type { Attachment, Request } from '../../../../shared/contracts/personal'
-import { currentDraft, EMPTY_DRAFT, setDraft, subscribeDraft, type Draft } from '../data/draft'
+import {
+  addAttachment,
+  currentDraft,
+  draftScope,
+  EMPTY_DRAFT,
+  onWiped,
+  part,
+  setThreadDraft,
+  subscribeDraft,
+  type Draft,
+} from '../data/draft'
 import { idb } from '../data/idb'
 import { useStore } from '../data/store'
 import type { Key } from '../i18n'
 import { locate } from '../lib/device'
+import { isNative } from '../lib/native'
 import { normalizeText, safeUrl } from '../lib/format'
 import { useRecorder } from '../lib/recorder'
 import { AttachmentView } from './Attachments'
@@ -20,15 +31,37 @@ function useDraft() {
   return draft
 }
 
-export function Composer({ onSent }: { onSent?: () => void }) {
+/** `thread`: محادثة طلب بعينه، فتُرسل ضمنه ولها مسودتها. دونه العامة. */
+export function Composer({
+  thread,
+  onSent,
+}: {
+  thread?: string
+  onSent?: (requestId?: string) => void
+}) {
   const { t, toast } = usePrefs()
   const { data, send, messages } = useStore()
-  const draft = useDraft()
+  const draft = part(useDraft(), thread)
+  const here = () => part(currentDraft(), thread)
+  const setDraft = (update: (d: Draft) => Draft) => setThreadDraft(thread, update)
   const [linking, setLinking] = useState(false)
   const [similar, setSimilar] = useState<Request | null>(null)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const box = useRef<HTMLTextAreaElement>(null)
+
+  /** صاحب التسجيل الجاري ووقت بدئه: من بدأه، لا من يظهر حين ينتهي. */
+  const recording = useRef<{ owner: string | null; since: number }>({ owner: null, since: 0 })
+  // تبدل الحساب من تبويب آخر: لا يبقى أمام التالي رابط كتبه غيره ولا طلبه المشابه.
+  const account = data?.account?.id
+  const shown = useRef(account)
+  useEffect(() => {
+    if (shown.current && shown.current !== account) {
+      setLinking(false)
+      setSimilar(null)
+    }
+    shown.current = account
+  }, [account])
 
   useEffect(() => {
     const area = box.current
@@ -37,46 +70,76 @@ export function Composer({ onSent }: { onSent?: () => void }) {
     area.style.height = Math.min(area.scrollHeight, 160) + 'px'
   }, [draft.text])
 
-  async function attach(blob: Blob, meta: Omit<Attachment, 'id' | 'mime' | 'size'>) {
+  async function attach(
+    blob: Blob,
+    meta: Omit<Attachment, 'id' | 'mime' | 'size'>,
+    scope = draftScope(),
+    since = Date.now(),
+  ) {
     if (blob.size > MAX_BYTES) return toast('tooBig')
-    if (currentDraft().attachments.length >= 10) return toast('tooMany')
+    if (here().attachments.length >= 10) return toast('tooMany')
     const id = crypto.randomUUID()
     await idb.set('blob:' + id, blob)
-    add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size })
+    add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size }, scope, since)
   }
-  function add(item: Attachment) {
-    if (currentDraft().attachments.length >= 10) return toast('tooMany')
-    setDraft((d) => ({ ...d, attachments: [...d.attachments, item] }))
+  function add(item: Attachment, scope = draftScope(), since = Date.now()) {
+    if (scope === draftScope() && here().attachments.length >= 10) return toast('tooMany')
+    void addAttachment(scope, item, since, thread)
   }
   function removeAttachment(id: string) {
     void idb.del('blob:' + id)
     setDraft((d) => ({ ...d, attachments: d.attachments.filter((a) => a.id !== id) }))
   }
   async function pick(files: FileList | null) {
+    const scope = draftScope()
+    const since = Date.now()
     for (const file of Array.from(files ?? []))
-      await attach(file, {
-        kind: file.type.startsWith('image/') ? 'image' : 'file',
-        name: file.name.slice(0, 180),
-      })
+      await attach(
+        file,
+        {
+          kind: file.type.startsWith('image/') ? 'image' : 'file',
+          name: file.name.slice(0, 180),
+        },
+        scope,
+        since,
+      )
   }
 
   const recorder = useRecorder((blob, seconds) => {
-    void attach(blob, { kind: 'audio', name: t('voiceNote'), durationSec: seconds })
+    const { owner, since } = recording.current
+    void attach(blob, { kind: 'audio', name: t('voiceNote'), durationSec: seconds }, owner, since)
   })
+  function record() {
+    recording.current = { owner: draftScope(), since: Date.now() }
+    void recorder.start().catch(() => toast(isNative() ? 'micDeniedApp' : 'micDenied'))
+  }
+  // خرج صاحب التسجيل من تبويب آخر: يقف الميكروفون ولا يُحفظ ما سُجّل له.
+  const finish = useRef(recorder.finish)
+  finish.current = recorder.finish
+  useEffect(
+    () =>
+      onWiped((id) => {
+        if (recording.current.owner === id) finish.current(false)
+      }),
+    [],
+  )
 
   async function addLocation() {
+    const scope = draftScope()
+    const since = Date.now()
     try {
       const { lat, lng } = await locate()
-      add({ id: crypto.randomUUID(), kind: 'location', name: t('myLocation'), lat, lng })
+      add({ id: crypto.randomUUID(), kind: 'location', name: t('myLocation'), lat, lng }, scope, since)
     } catch {
-      toast('locationDenied')
+      toast(isNative() ? 'locationDeniedApp' : 'locationDenied')
     }
   }
 
   async function submit(mode?: 'same' | 'new') {
-    const current = currentDraft()
+    const current = here()
     if (sending.current || (!current.text.trim() && !current.attachments.length)) return
-    let requestId = current.requestId
+    // داخل محادثة الطلب الطلب معروف؛ خارجها لا يُربط إلا باختيار صريح.
+    let requestId = thread ?? current.requestId
     if (!requestId && !mode && current.text.trim()) {
       const words = normalizeText(current.text)
       const open = data?.requests.find(
@@ -102,14 +165,14 @@ export function Composer({ onSent }: { onSent?: () => void }) {
       )
       if (result === 'queued' && !navigator.onLine) toast('offline')
       if (result === 'rejected') toast('errRejected')
-      onSent?.()
+      onSent?.(requestId)
     } finally {
       sending.current = false
       setBusy(false)
     }
   }
 
-  const about = data?.requests.find((r) => r.id === draft.requestId)
+  const about = thread ? undefined : data?.requests.find((r) => r.id === draft.requestId)
   const replied = messages.find((m) => m.id === draft.replyTo)
   const ready = !!(draft.text.trim() || draft.attachments.length)
 
@@ -256,12 +319,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
             <span className="grow" />
             {ready ? (
               <>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={t('record')}
-                  onClick={() => void recorder.start().catch(() => toast('micDenied'))}
-                >
+                <button type="button" className="icon" aria-label={t('record')} onClick={record}>
                   <Mic size={21} />
                 </button>
                 <button className="send" disabled={busy} aria-label={t('send')}>
@@ -269,12 +327,7 @@ export function Composer({ onSent }: { onSent?: () => void }) {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="send"
-                aria-label={t('record')}
-                onClick={() => void recorder.start().catch(() => toast('micDenied'))}
-              >
+              <button type="button" className="send" aria-label={t('record')} onClick={record}>
                 <Mic size={22} />
               </button>
             )}

@@ -239,6 +239,26 @@ test.describe('تبويبان دون اتصال', () => {
     for (const tab of [page, second]) await expect(tab.locator('.message.mine')).toHaveCount(3)
   })
 
+  test('ما أرسله تبويب لا يختفي من الآخر بعد خروجه من الانتظار', async ({ page, context }) => {
+    await signIn(page, 'aa-cross@example.com')
+    // الأول لا يستطيع الإرسال، ولا يعيد التحميل دوريًا: ما يعرفه يأتيه من الثاني وحده.
+    await page.route('**/api/personal/commands', (route) => route.abort())
+    await page.goto(site + '/app/#/chat')
+    await write(page, 'يرسلها الثاني')
+    await expect(page.getByText('محفوظة، تنتظر الاتصال')).toBeVisible()
+    await page.evaluate(() =>
+      Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }),
+    )
+
+    const second = await context.newPage()
+    await second.goto(site + '/app/#/chat')
+    await expect.poll(async () => (await owner(second)).texts).toEqual(['يرسلها الثاني'])
+    await expect.poll(() => waiting(second)).toEqual([])
+
+    await expect(page.getByText('محفوظة، تنتظر الاتصال')).toHaveCount(0)
+    await expect(page.locator('.message.mine p')).toHaveText(['يرسلها الثاني'])
+  })
+
   test('ما مسحه الخروج من تبويب لا يعيده تبويب آخر ولا يُرسل', async ({ page, context }) => {
     await signIn(page, 'aa-gone@example.com')
     // الإرسال وحده ينقطع، والباقي يعمل.
@@ -300,6 +320,73 @@ test.describe('تبويبان دون اتصال', () => {
 
 const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+test.describe('تبديل المستخدم بعد انقطاع الشبكة', () => {
+  const SEND_HERE = 'أرسلها بهذا الحساب'
+
+  for (const reopen of [false, true])
+    test(`انتهت جلسة الأول ثم دخل الثاني (${reopen ? 'بعد إعادة فتح الصفحة' : 'الصفحة نفسها'}): لا يرى ما كُتب، ويبقى للأول`, async ({
+      page,
+      context,
+    }) => {
+      const tag = reopen ? 'r' : 's'
+      await signIn(page, `aa-end${tag}@example.com`)
+      await page.goto(site + '/app/#/chat')
+      await expect(box(page)).toBeVisible()
+      const first = await context.cookies()
+      await context.setOffline(true)
+      await write(page, 'قبل الانتهاء')
+      await context.clearCookies()
+      await context.setOffline(false)
+      await expect(page.getByText('سجّل الدخول لنستلم طلبك')).toBeVisible()
+      await write(page, 'كتبت بعد الانتهاء')
+      await box(page).fill('مسودة بعد الانتهاء')
+      if (reopen) {
+        await page.reload()
+        await expect(page.getByText('سجّل الدخول لنستلم طلبك')).toBeVisible()
+        await expect(page.getByText(/الانتهاء/)).toHaveCount(0)
+        await expect(box(page)).toHaveValue('')
+      }
+
+      await signIn(page, `bb-end${tag}@example.com`)
+      // قبل أي كتابة: الإرسال يكتب فوق ما في المربع.
+      await page.goto(site + '/app/#/chat')
+      await expect(box(page)).toHaveValue('')
+      await send(page, 'طلب باء')
+      await expect(page.getByText(/الانتهاء/)).toHaveCount(0)
+      await expect(page.locator('.unclaimed')).toHaveCount(0)
+      expect((await owner(page)).texts).toEqual(['طلب باء'])
+      expect(await waiting(page)).toEqual(['قبل الانتهاء', 'كتبت بعد الانتهاء'])
+
+      // يخرج الثاني ويعود الأول بجلسته.
+      await page.goto(site + '/app/#/account')
+      await press(page, LOGOUT)
+      await expect(page).toHaveURL(/#\/welcome/)
+      await context.addCookies(first)
+      await page.goto(site + '/app/#/chat')
+      await page.reload()
+      await expect.poll(async () => (await owner(page)).texts).toEqual(['قبل الانتهاء'])
+      await expect(page.locator('.unclaimed')).toContainText('كتبت بعد الانتهاء')
+      await expect(box(page)).toHaveValue('مسودة بعد الانتهاء')
+      await page.getByRole('button', { name: SEND_HERE }).click()
+      await expect
+        .poll(async () => (await owner(page)).texts)
+        .toEqual(['قبل الانتهاء', 'كتبت بعد الانتهاء'])
+      await expect.poll(() => waiting(page)).toEqual([])
+    })
+
+  test('بعد خروج صريح يبقى المكتوب رسالة ضيف تُعرض على من يدخل', async ({ page }) => {
+    await signIn(page, 'aa-left@example.com')
+    await page.goto(site + '/app/#/account')
+    await press(page, LOGOUT)
+    await expect(page).toHaveURL(/#\/welcome/)
+    await page.goto(site + '/app/#/chat')
+    await write(page, 'كتبها ضيف')
+    await signIn(page, 'bb-guest@example.com')
+    await page.goto(site + '/app/#/chat')
+    await expect(page.locator('.unclaimed')).toContainText('كتبها ضيف')
+  })
+})
 
 test.describe('المرفقات الخاصة', () => {
   test.use({ serviceWorkers: 'allow' })

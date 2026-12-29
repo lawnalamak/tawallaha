@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Search, X } from 'lucide-react'
-import { useStore } from '../data/store'
+import { unanswered, useStore } from '../data/store'
+import { go } from '../lib/router'
 import { normalizeText } from '../lib/format'
 import { Simulate } from '../ui/cards'
 import { Empty, Page } from '../ui/common'
@@ -8,29 +9,39 @@ import { Composer } from '../ui/Composer'
 import { MessageView } from '../ui/MessageView'
 import { usePrefs } from '../ui/prefs'
 
-export function Chat() {
-  const { t, fmt } = usePrefs()
+/**
+ * العامة (`thread` غائب) تعرض كل ما قيل، ومحادثة الطلب تعرض رسائله وحدها.
+ * الارتباط من `requestId` في الرسالة فقط، ولا يُستنتج من ترتيب الرسائل.
+ */
+export function Chat({ thread }: { thread?: string }) {
+  const { t } = usePrefs()
   const { messages, data, awaiting } = useStore()
   const [query, setQuery] = useState<string | null>(null)
   const words = query ? normalizeText(query) : ''
+  const request = thread ? data?.requests.find((r) => r.id === thread) : undefined
+  const own = thread ? messages.filter((m) => m.requestId === thread) : messages
   const shown = words
-    ? messages.filter((m) =>
+    ? own.filter((m) =>
         normalizeText(m.text + ' ' + m.attachments.map((a) => a.name).join(' ')).includes(words),
       )
-    : messages
-  // آخر طلب تحدثنا فيه، وآخر حدث مؤكد له.
-  const requestId = [...messages].reverse().find((m) => m.requestId)?.requestId
-  const request = data?.requests.find((r) => r.id === requestId)
-  const last = request?.events.at(-1)
+    : own
+  const waiting = awaiting && own.some((m) => unanswered(m, messages))
 
   useEffect(() => {
     if (!words) window.scrollTo(0, document.documentElement.scrollHeight)
-  }, [messages.length, words, last?.id, awaiting])
+  }, [own.length, words, waiting])
+
+  if (thread && data && !request)
+    return (
+      <Page title={t('chatTitle')} back="/chats">
+        <Empty>{t('notFound')}</Empty>
+      </Page>
+    )
 
   return (
     <Page
-      title={t('chatTitle')}
-      back="/"
+      title={thread ? (request?.title ?? t('chatTitle')) : t('chatTitle')}
+      back={thread ? '/chats' : '/'}
       actions={
         <button
           className="icon"
@@ -42,6 +53,16 @@ export function Chat() {
         </button>
       }
     >
+      {request && (
+        <div className="thread-bar">
+          <button className="link" onClick={() => go('/requests/' + encodeURIComponent(request.id))}>
+            <span className={'dot status-' + request.status} />
+            <span dir="ltr">{request.ref}</span>
+            <b>{t('requestDetails')}</b>
+          </button>
+          <Simulate requestId={request.id} />
+        </div>
+      )}
       {query !== null && (
         <input
           className="search"
@@ -56,31 +77,23 @@ export function Chat() {
       {shown.length ? (
         <ol className="messages" aria-live="polite">
           {shown.map((m) => (
-            <MessageView key={m.id} message={m} />
+            <MessageView key={m.id} message={m} thread={thread} />
           ))}
         </ol>
       ) : (
         <Empty>{t(words ? 'noMatches' : 'chatEmpty')}</Empty>
       )}
-      {!words && awaiting && (
+      {!words && waiting && (
         <p className="waiting" role="status">
           {t('awaitingReply')}
         </p>
       )}
-      {!words && request && last && (
-        <div className="progress">
-          <a href={'#/requests/' + request.id}>
-            <span className={'dot status-' + request.status} />
-            <span dir="ltr">{request.ref}</span>
-            <b>{t(`ev_${last.type}`)}</b>
-            <time>{fmt.short(last.at)}</time>
-          </a>
-          <Simulate requestId={request.id} />
+      {/* لا صندوق كتابة لطلب لم يتأكد أنه لصاحب الجلسة. */}
+      {(!thread || request) && (
+        <div className="dock">
+          <Composer thread={thread} />
         </div>
       )}
-      <div className="dock">
-        <Composer />
-      </div>
     </Page>
   )
 }

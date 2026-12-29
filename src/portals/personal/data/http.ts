@@ -86,6 +86,8 @@ export function httpGateway(
     if (response.status === 401) throw new GatewayError('unauthorized', 'auth')
     if (response.status === 408 || response.status === 429 || response.status >= 500)
       throw new GatewayError('server ' + response.status, 'network')
+    if (response.status === 400 && (await response.json().catch(() => null))?.error === 'changed')
+      throw new GatewayError('changed', 'rejected')
     if (!response.ok) throw new GatewayError('rejected ' + response.status, 'rejected')
     return response.status === 204 ? null : response.json()
   }
@@ -147,7 +149,14 @@ export function httpGateway(
       return parse(emailVerifySchema, { state: 'verified', account: body?.account })
     },
     async startLink(phone, owner) {
-      const response = await change('/link', { method: 'POST', body: JSON.stringify({ phone }) }, owner)
+      const ask = () => change('/link', { method: 'POST', body: JSON.stringify({ phone }) }, owner)
+      let response = await ask()
+      if (response.status === 409 && !owner) {
+        // خادم 79d7ede: كوكي جلسة منتهية تمنع الربط. خروج باسم لا يطابق أحدًا يمسحها إن كانت
+        // منتهية، ويُرفض دون أي أثر إن كانت حية.
+        await change('/session', { method: 'DELETE' }, 'ended')
+        response = await ask()
+      }
       // 422: الخادم لم يُربط بخدمة واتساب بعد.
       if (response.status === 422) throw new GatewayError('unavailable', 'rejected')
       return parse(linkStartSchema, await read(response))

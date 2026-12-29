@@ -9,14 +9,22 @@ import {
   type ReactNode,
 } from 'react'
 import type { Command, CommandInput, Message, Snapshot } from '../../../../shared/contracts/personal'
-import { forgetDraft, setDraftOwner } from './draft'
+import { dropDraft, forgetDraft, retryFiles, setDraftAfter, setDraftOwner } from './draft'
 import { GatewayError, type Gateway } from './gateway'
 import { idb } from './idb'
 import { outboxBox } from './box'
-import { nextToSend, owns, unclaimed, visible, type Queued } from './outbox'
+import { ENDED, nextToSend, owns, unclaimed, visible, type Queued } from './outbox'
 
 /** 'unsaved': تنتظر الإرسال في ذاكرة الصفحة فقط. */
-export type SendResult = 'ok' | 'queued' | 'unsaved' | 'network' | 'rejected'
+/** changed: العرض غير الذي رآه المستخدم. stale: تبدّل صاحب الشاشة قبل وصول الرد. */
+export type SendResult = 'ok' | 'queued' | 'unsaved' | 'network' | 'rejected' | 'changed' | 'stale'
+
+/** رسالة وصلت الخادم ولم يأتِ ردها بعد. */
+export const unanswered = (m: Message, all: Message[]) =>
+  m.from === 'me' &&
+  m.delivery === 'sent' &&
+  Date.now() - Date.parse(m.at) < 180_000 &&
+  !all.some((r) => r.from !== 'me' && r.replyTo === m.id)
 
 type Store = {
   gateway: Gateway
@@ -76,6 +84,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   /** يزيد عند الخروج، فتُهمل ردود الحساب السابق المتأخرة. */
   const epoch = useRef(0)
   const loads = useRef(0)
+  const applied = useRef(0)
   const polling = useRef(false)
   const hydrated = useRef<Promise<void> | null>(null)
 
@@ -98,26 +107,50 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
 
   /** يقرأ صندوق الإرسال وآخر هوية مرة واحدة قبل أي كتابة. */
   const hydrate = useCallback(() => {
-    hydrated.current ??= Promise.all([commit(), idb.get<string | null>('owner')]).then(
-      ([, owner = null]) => {
-        // للنسبة فقط: لا تُعرض رسائله ولا مسودته قبل أن يؤكده الخادم.
-        identityRef.current = owner
-        setIdentity(owner)
-      },
-    )
+    hydrated.current ??= Promise.all([
+      commit(),
+      idb.get<string | null>('owner'),
+      idb.get<string>(ENDED),
+    ]).then(([, owner = null, ended = null]) => {
+      // للنسبة فقط: لا تُعرض رسائله ولا مسودته قبل أن يؤكده الخادم.
+      identityRef.current = owner
+      setIdentity(owner)
+      // وقبل التأكيد ما يُكتب يُنسب لصاحب الجهاز، فلا يأخذه من يدخل بعده.
+      setDraftAfter(owner ?? ended)
+    })
     return hydrated.current
   }, [commit])
+
+  /** خرج هذا الحساب أو حُذف في تبويب آخر: لا يبقى هنا معروضًا، ولا يُكتب باسمه بعد المسح. */
+  const forgetShown = useCallback((owner: string) => {
+    dropDraft(owner)
+    if (identityRef.current !== owner) return
+    epoch.current++
+    // دون identify: التبويب الذي خرج هو من يكتب على الجهاز، وهذا خروج لا انتهاء جلسة.
+    identityRef.current = null
+    setIdentity(null)
+    verifiedRef.current = false
+    setVerified(false)
+    setData(null)
+    setTyped(new Set())
+    setLoadError('auth')
+  }, [])
 
   useEffect(() => {
     if (!('BroadcastChannel' in window)) return
     const channel = new BroadcastChannel('tawallaha-outbox')
-    channel.onmessage = () => void commit()
+    channel.onmessage = ({ data: said }) => {
+      if (said?.wiped) forgetShown(said.wiped)
+      void commit()
+      // رسالة أُرسلت من تبويب آخر خرجت من الصندوق: لقطتنا أقدم منها، فنحدّثها وإلا اختفت.
+      if (said === 'sent' && navigator.onLine) void reloadRef.current()
+    }
     peers.current = channel
     return () => {
       peers.current = null
       channel.close()
     }
-  }, [commit])
+  }, [commit, forgetShown])
 
   const identify = useCallback((owner: string | null) => {
     if (owner === identityRef.current) return
@@ -135,6 +168,12 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
   /** آخر حساب لم يعد صاحب الجلسة (401 أو 409): لا يبقى منه شيء معروضًا، ولا يُنسب له جديد. */
   const loseIdentity = useCallback(() => {
     epoch.current++
+    const ended = identityRef.current
+    if (ended) {
+      // ما ينتظر رده باسمه لا يُعرض بعد الآن.
+      void idb.set(ENDED, ended)
+      setDraftAfter(ended)
+    }
     setSession(false)
     setData(null)
     setTyped(new Set())
@@ -155,6 +194,11 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       }
       identify(owner)
       void setDraftOwner(owner)
+      // بعد نقل المسودة: من تأكد الآن هو صاحب الجهاز، فيعود الضيف ضيفًا.
+      if (owner) {
+        void idb.del(ENDED)
+        setDraftAfter(null)
+      }
       setSession(true)
       setData((old) =>
         old && next.revision < old.revision && next.account?.id === old.account?.id ? old : next,
@@ -176,7 +220,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
         if (started !== epoch.current) break
         const item = nextToSend(queueRef.current, identityRef.current, verifiedRef.current)
         if (!item) break
-        const { at: _, failed: __, owner: ___, ...command } = item
+        const { at: _, failed: __, owner: ___, after: ____, guest: _____, ...command } = item
         try {
           const next = await gateway.send(command, identityRef.current)
           if (started !== epoch.current) break
@@ -184,7 +228,9 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
           // وصلت مرفقاتها الخادم: لا تبقى منها نسخة خاصة على الجهاز.
           // المحاكي يعرض مرفقات المرسلة من نسختها المحلية.
           await commit(() => box.remove(item, gateway.mode !== 'server'))
+          peers.current?.postMessage('sent')
         } catch (error) {
+          // فشل إرسال لحساب سابق لا يمس جلسة من بعده، وتبقى الرسالة لصاحبها.
           if (started !== epoch.current) break
           // انقطاع أو انتهاء جلسة أو تبدل حساب: تبقى في الانتظار. الفشل النهائي للرفض فقط.
           if (error instanceof GatewayError && error.kind !== 'rejected') {
@@ -210,20 +256,23 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     await hydrate()
     const ticket = ++loads.current
     const started = epoch.current
-    const stale = () => ticket !== loads.current || started !== epoch.current
     try {
       const next = await gateway.load()
-      if (stale()) return
+      // الأقدم يُقبل ما لم يُطبَّق أحدث منه؛ وإلا حجب تتابعُ الطلبات على شبكة بطيئة كل تحديث.
+      if (started !== epoch.current || ticket < applied.current) return
+      applied.current = ticket
       apply(next)
       setLoadError(false)
     } catch (error) {
-      if (stale()) return
+      // الفشل لا يُعتد به إلا من آخر طلب.
+      if (started !== epoch.current || ticket !== loads.current) return
       if (error instanceof GatewayError && error.kind === 'auth') return loseSession()
       return setLoadError('network')
     }
     await flush()
     // ربما توفرت مساحة منذ آخر محاولة.
     if (unsavedRef.current.size) await commit()
+    await retryFiles()
   }, [gateway, apply, flush, hydrate, loseSession, commit])
   reloadRef.current = reload
 
@@ -266,8 +315,12 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       if (command.type === 'message.send') {
         // بعد فقد الجلسة لا هوية، فلا يُنسب الجديد لحساب حتى يؤكده صاحبه.
         const owner = identityRef.current ?? undefined
+        // يُقرأ من الجهاز كل مرة: قد يكون تبويب آخر هو من عرف بانتهاء الجلسة.
+        const after = owner ? undefined : await idb.get<string>(ENDED)
         setTyped((ids) => new Set(ids).add(command.id))
-        await commit(() => box.add({ ...command, owner, at: new Date().toISOString() }))
+        const guest = owner ? undefined : true
+        const at = new Date().toISOString()
+        await commit(() => box.add({ ...command, owner, after, guest, at }))
         onSaved?.()
         await flush()
         const left = queueRef.current.find((q) => q.id === command.id)
@@ -280,11 +333,16 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
       const started = epoch.current
       try {
         const next = await gateway.send(command, identityRef.current)
-        if (started !== epoch.current) return 'rejected'
+        if (started !== epoch.current) return 'stale'
         apply(next)
         return 'ok'
       } catch (error) {
-        if (started !== epoch.current) return 'rejected'
+        // فشلُ أمرٍ لحساب سابق لا يمس جلسة من بعده.
+        if (started !== epoch.current) return 'stale'
+        if (error instanceof GatewayError && error.message === 'changed') {
+          void reload()
+          return 'changed'
+        }
         if (error instanceof GatewayError && error.kind === 'auth') loseSession()
         if (error instanceof GatewayError && error.kind === 'identity') {
           loseIdentity()
@@ -325,14 +383,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
 
   // الرد يُصنع على الخادم بعد استلام الرسالة، فنسأل عنه كل ثانيتين ما دام منتظرًا.
   const awaiting =
-    gateway.mode === 'server' &&
-    !!data?.messages.some(
-      (m) =>
-        m.from === 'me' &&
-        m.delivery === 'sent' &&
-        Date.now() - Date.parse(m.at) < 180_000 &&
-        !data.messages.some((r) => r.from !== 'me' && r.replyTo === m.id),
-    )
+    gateway.mode === 'server' && !!data?.messages.some((m) => unanswered(m, data.messages))
   useEffect(() => {
     if (!awaiting) return
     const timer = window.setInterval(pollVisible, 2000)
@@ -351,7 +402,8 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     return () => removeEventListener('beforeunload', warn)
   }, [atRisk])
 
-  const hidden = !verified && loadError ? queue.filter((q) => q.owner && !typed.has(q.id)) : []
+  const hidden =
+    !verified && loadError ? queue.filter((q) => (q.owner || q.after) && !typed.has(q.id)) : []
 
   const value: Store = {
     held: !hidden.length ? false : hidden.some((q) => unsaved.has(q.id)) ? 'unsaved' : 'saved',
@@ -389,9 +441,13 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
     /** يمسح من الجهاز ما يخص هذا الحساب وحده؛ رسائل غيره ومسودته تبقى له. */
     async wipe(owner) {
       epoch.current++
+      // قبل أي مسح: التبويبات الأخرى تترك الحساب فلا تعيد كتابة شيء له.
+      if (owner) peers.current?.postMessage({ wiped: owner })
       // يشمل ما كتبه تبويب آخر لهذا الحساب.
       await commit()
-      await drop(queueRef.current.filter((q) => owns(q, owner)))
+      await drop(queueRef.current.filter((q) => owns(q, owner) || (!!owner && q.after === owner)))
+      // خروج صريح: لا يبقى أثر لانتهاء جلسة سابقة لهذا الحساب.
+      if ((await idb.get<string>(ENDED)) === owner) await idb.del(ENDED)
       if ((data?.account?.id ?? null) === owner)
         for (const message of data?.messages ?? [])
           for (const file of message.attachments) await idb.del('blob:' + file.id)

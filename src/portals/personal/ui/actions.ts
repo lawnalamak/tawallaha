@@ -10,6 +10,7 @@ export function useAct() {
     const result = await send(command)
     if (result === 'network') toast('errNetwork')
     if (result === 'rejected') toast('errRejected')
+    if (result === 'changed') toast('offerChanged')
     return result === 'ok'
   }
 }

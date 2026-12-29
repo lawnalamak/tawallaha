@@ -45,6 +45,8 @@ export type State = {
   done: string[]
   /** مهام محرك الذكاء، وكل مهمة تقابل طلبًا في التطبيق بالمعرّف نفسه. */
   tasks: Task[]
+  /** مهمة أُضيفت داخل طلب قائم: معرّفها ← معرّف طلبها. غيرها طلبها بمعرّفها. */
+  taskRequest?: Record<string, string>
   language?: string
   /** رسائل تنتظر رد المساعد. */
   queue: Job[]

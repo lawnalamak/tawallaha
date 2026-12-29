@@ -1,5 +1,11 @@
 /** أوامر التطبيق. كل أمر يعدّل حالة صاحب الجلسة فقط، وما لا يوجد يُرفض. */
-import type { Attachment, Command, Message } from '../../shared/contracts/personal/index.js'
+import {
+  offerVersion,
+  type Attachment,
+  type Command,
+  type Message,
+  type Offer,
+} from '../../shared/contracts/personal/index.js'
 import type { Storage } from './env.js'
 import { fileMeta, stored } from './files.js'
 import { append, event, messages, now } from './records.js'
@@ -30,6 +36,17 @@ function find<T extends { id: string }>(items: T[], id: string): T {
   const item = items.find((entry) => entry.id === id)
   if (!item) throw new Rejected('not_found')
   return item
+}
+
+/** لا يُنفَّذ شيء إلا على عرض قائم هو نفسه الذي رآه المستخدم. */
+function unchanged(offer: Offer | undefined, seen: string | undefined) {
+  if (
+    !offer ||
+    offer.state !== 'active' ||
+    (offer.validUntil && Date.parse(offer.validUntil) < Date.now()) ||
+    offerVersion(offer) !== seen
+  )
+    throw new Rejected('changed')
 }
 
 async function send(context: Context, command: Extract<Command, { type: 'message.send' }>) {
@@ -149,12 +166,18 @@ export async function apply(context: Context, command: Command) {
       })
       return
     }
-    // Booking and negotiation require separate consent and are not live.
-    case 'approval.decide':
-      find(state.approvals, command.approvalId)
+    // Booking and negotiation require separate consent and are not live; a stale offer is refused first.
+    case 'approval.decide': {
+      const approval = find(state.approvals, command.approvalId)
+      if (command.approve && approval.offerId)
+        unchanged(
+          state.offers.find((offer) => offer.id === approval.offerId),
+          approval.offerVersion,
+        )
       throw new Rejected('unavailable')
+    }
     case 'offer.action':
-      find(state.offers, command.offerId)
+      unchanged(find(state.offers, command.offerId), command.seen)
       throw new Rejected('unavailable')
     case 'offer.save':
       find(state.offers, command.offerId).saved = command.saved

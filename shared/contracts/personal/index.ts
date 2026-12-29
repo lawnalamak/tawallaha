@@ -175,6 +175,21 @@ export const offerSchema = z.object({
 })
 export type Offer = z.infer<typeof offerSchema>
 
+/** ما يلتزم به المستخدم في العرض. تغير أي منه يبطل ما وافق عليه. */
+export const offerVersion = (offer: Offer) =>
+  JSON.stringify([
+    offer.price,
+    offer.currency,
+    offer.priceKind,
+    offer.fees.map((fee) => [fee.label, fee.amount]),
+    offer.eta,
+    offer.warranty,
+    offer.included,
+    offer.excluded,
+    offer.terms,
+    offer.validUntil,
+  ])
+
 /** أي إجراء له أثر خارج المحادثة يمر بموافقة صريحة. */
 export const approvalSchema = z.object({
   id,
@@ -184,6 +199,8 @@ export const approvalSchema = z.object({
   /** كل ما سيخرج للطرف الآخر، بنصه. */
   shares: z.array(short).max(10),
   offerId: id.optional(),
+  /** نسخة العرض التي أُنشئت عليها موافقة الحجز. */
+  offerVersion: z.string().max(20_000).optional(),
   createdAt: iso,
   expiresAt: iso.optional(),
   state: z.enum(['pending', 'approved', 'declined', 'expired']),
@@ -364,6 +381,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     /** accept لا يحجز: يولّد موافقة تعرض ما سيُشارك. */
     action: z.enum(['accept', 'reject', 'better', 'discount']),
     target: z.number().positive().optional(),
+    /** offerVersion للعرض كما ظهر للمستخدم. لا يُنفَّذ على غيره. */
+    seen: z.string().max(20_000).optional(),
   }),
   z.object({ ...base, type: z.literal('offer.save'), offerId: z.string(), saved: z.boolean() }),
   z.object({

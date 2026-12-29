@@ -13,6 +13,8 @@ export type Thought =
       ok: true
       reply: string
       tasks?: Task[]
+      /** عمليات على المهام رفضها المحرك. */
+      refused?: number
       language?: string
       sources: string[]
     }
@@ -50,6 +52,7 @@ export async function think(
   let language = input.language
   let tasks: Task[] | undefined
   const deferred: string[] = []
+  let refused = 0
   const sources = new Set<string>()
   let reply: string
   try {
@@ -65,6 +68,7 @@ export async function think(
           tasks: input.tasks,
           onTasks: (value) => (tasks = value),
           onDeferred: (line) => deferred.push(line),
+          onRefused: (count) => (refused = count),
         },
       },
       [context, ...input.history.slice(-7)],
@@ -87,6 +91,7 @@ export async function think(
     ok: true,
     reply: [...kept, ...deferred].join('\n').trim().slice(0, 4000) || copy.done,
     tasks,
+    refused,
     language,
     sources: [...sources].slice(0, 6),
   }

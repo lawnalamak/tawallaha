@@ -2,8 +2,8 @@
  * ترقية جهاز شغّل نسخة المحاكي على العنوان نفسه: لا يبقى ولا يُرسل إلا ما لحساب حقيقي.
  * منطق صرف يُختبر دون متصفح؛ يطبقه idb عند فتح القاعدة.
  */
-import type { Attachment } from '../../../../shared/contracts/personal'
-import { OUTBOX, outboxKey, type Queued } from './outbox'
+import { draftFiles, type Draft } from './draft-files'
+import { ENDED, GUEST_DRAFT, OUTBOX, outboxKey, type Queued } from './outbox'
 
 const simulated = (owner: unknown) => typeof owner === 'string' && owner.startsWith('demo-')
 const real = (owner: unknown) => typeof owner === 'string' && owner !== '' && !simulated(owner)
@@ -36,11 +36,43 @@ export function simulatorLeftovers(entries: Map<string, unknown>) {
     if (key.startsWith('demo:') || key === 'draft' || (key === 'owner' && !real(value))) remove.push(key)
     else if (key.startsWith('draft:')) {
       if (!real(key.slice('draft:'.length))) remove.push(key)
-      else
-        for (const a of (value as { attachments?: Attachment[] } | undefined)?.attachments ?? [])
-          files.add('blob:' + a.id)
+      else for (const a of draftFiles(value as Draft | undefined)) files.add('blob:' + a.id)
     }
   }
   remove.push(...keys.filter((key) => key.startsWith('blob:') && !files.has(key)))
+  return { remove, put }
+}
+
+/** ما لا يُعرف صاحبه يبقى على الجهاز بمفتاح لا تقرؤه هذه النسخة ولا السابقة. */
+export const UNKNOWN = 'unknown:'
+
+/**
+ * ترقية من نسخة لم تكن تعلّم ما يكتبه الضيف. لا يُعرف أن صاحبه ضيف إلا على جهاز لم يدخله حساب قط:
+ * لا أثر لهوية ولا لشيء منسوب لحساب. غير ذلك يُعزل، فلا يقرؤه حتى تبويب بقي على النسخة السابقة.
+ */
+export function adoptGuest(entries: Map<string, unknown>) {
+  const remove: string[] = []
+  const put: [string, unknown][] = []
+  const items = [...entries]
+    .filter(([key]) => key.startsWith(OUTBOX))
+    .map(([key, value]) => [key, value as Queued] as const)
+  const signedIn =
+    entries.has('owner') ||
+    entries.has(ENDED) ||
+    [...entries.keys()].some((key) => key.startsWith('draft:')) ||
+    items.some(([, item]) => item.owner || item.after)
+  for (const [key, item] of items) {
+    if (item.owner || item.after || item.guest) continue
+    if (!signedIn) put.push([key, { ...item, guest: true }])
+    else {
+      remove.push(key)
+      put.push([UNKNOWN + key, item])
+    }
+  }
+  if (entries.has('draft')) {
+    remove.push('draft')
+    const key = signedIn ? UNKNOWN + 'draft:' + crypto.randomUUID() : GUEST_DRAFT
+    put.push([key, entries.get('draft')])
+  }
   return { remove, put }
 }

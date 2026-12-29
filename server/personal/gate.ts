@@ -12,7 +12,13 @@ export const RESEND_AFTER = minute
 export const ATTEMPTS = 5
 
 type Challenge = { id: string; hash: string; expires: number; attempts: number; dead?: boolean }
-type Identity = { challenge?: Challenge; sends?: number[]; account?: string }
+type Identity = {
+  challenge?: Challenge
+  /** ما قبل آخر إصدار: يعود إن لم يصل بريد الجديد. */
+  previous?: Challenge
+  sends?: number[]
+  account?: string
+}
 export type Report = { account: string; at: string; type: 'report' | 'rating'; detail: unknown }
 
 export class PersonalGate {
@@ -26,11 +32,11 @@ export class PersonalGate {
     switch (op) {
       case 'directory.restore': {
         const key = 'account/' + body.user.id
-        if (!await db.get(key)) await db.put(key, {id:body.id, at:body.at, user:body.user})
+        if (!(await db.get(key))) await db.put(key, { id: body.id, at: body.at, user: body.user })
         return json({})
       }
       case 'directory.list':
-        return json([...(await db.list<Listing>({prefix:'account/'})).values()])
+        return json([...(await db.list<Listing>({ prefix: 'account/' })).values()])
       case 'directory.get':
         return json((await db.get<Listing>('account/' + body.key)) ?? null)
       case 'activity.note':
@@ -38,14 +44,15 @@ export class PersonalGate {
       case 'activity.forget': {
         // Only a masked profile projection survives the recent-activity window.
         if (op === 'activity.note' && body.user && /^us_[a-zA-Z_-]{21}$/.test(body.user.id))
-          await db.put('account/' + body.user.id, {id:body.id, at:now, user:body.user})
+          await db.put('account/' + body.user.id, { id: body.id, at: now, user: body.user })
         if (op === 'activity.forget' && body.key) await db.delete('account/' + body.key)
-        const active = (await db.get<{ id: string; at: number }[]>('recent') ?? [])
-          .filter(entry => entry.at > now - 24 * hour && entry.id !== body.id)
+        const active = ((await db.get<{ id: string; at: number }[]>('recent')) ?? []).filter(
+          (entry) => entry.at > now - 24 * hour && entry.id !== body.id,
+        )
         if (op === 'activity.recent') return json(active.slice(0, 40))
         if (op === 'activity.note') active.unshift({ id: body.id, at: now })
         await db.put('recent', active.slice(0, 40))
-        await db.setAlarm(Math.min(...active.map(entry => entry.at + 24 * hour), now + 24 * hour))
+        await db.setAlarm(Math.min(...active.map((entry) => entry.at + 24 * hour), now + 24 * hour))
         return json({})
       }
       case 'take': {
@@ -55,7 +62,7 @@ export class PersonalGate {
         await this.expire(body.window)
         return json({ ok: true })
       }
-      /** يصدر رمزًا جديدًا ويلغي السابق. */
+      /** يصدر رمزًا جديدًا ويلغي السابق (إلا إن تعذر إرسال الجديد). */
       case 'code.issue': {
         // Finish async hashing before reading storage so no pending await can split the read and write.
         const id = body.prefix + '.' + random(16)
@@ -69,6 +76,7 @@ export class PersonalGate {
         await db.put('identity', {
           ...identity,
           sends: [...sends, now],
+          previous: identity.challenge,
           challenge: { id, hash, expires, attempts: 0 },
         } satisfies Identity)
         return json({
@@ -85,7 +93,9 @@ export class PersonalGate {
         await db.put('identity', {
           ...identity,
           sends: identity.sends?.slice(0, -1),
-          challenge: undefined,
+          // الرمز الذي وصل صاحبه من قبل يبقى صالحًا لمدته.
+          challenge: identity.previous,
+          previous: undefined,
         })
         return json({})
       }
@@ -198,13 +208,14 @@ export class PersonalGate {
     const db = this.state.storage
     const list = await db.get<{ id: string; at: number }[]>('recent')
     if (list) {
-      const fresh = list.filter(item => item.at + 24 * hour > Date.now())
+      const fresh = list.filter((item) => item.at + 24 * hour > Date.now())
       if (fresh.length) {
         await db.put('recent', fresh)
-        await db.setAlarm(Math.min(...fresh.map(item => item.at)) + 24 * hour)
+        await db.setAlarm(Math.min(...fresh.map((item) => item.at)) + 24 * hour)
       } else await db.delete('recent')
       return
     }
-    if (!(await db.get('identity')) && !(await db.list({prefix:'account/',limit:1})).size) await db.deleteAll()
+    if (!(await db.get('identity')) && !(await db.list({ prefix: 'account/', limit: 1 })).size)
+      await db.deleteAll()
   }
 }
