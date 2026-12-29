@@ -417,6 +417,50 @@ textarea {
 .turn h2 i + i {
   margin-inline-end: 4px;
 }
+.hello {
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.examples button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: start;
+  cursor: pointer;
+}
+.alerts {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.alerts a {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-inline-start: 4px solid var(--orange);
+  background: var(--surface);
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+.alerts span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .home-empty p {
   color: var(--muted);
   max-width: 32em;
@@ -1008,6 +1052,7 @@ textarea {
   color: var(--muted);
 }
 .compare .total {
+  white-space: nowrap;
   font-size: 1.2rem;
 }
 .compare .good {
@@ -1260,4 +1305,28 @@ main.app.bare {
   align-items: stretch;
   gap: 0.75rem;
   margin-block: 0.75rem;
+}
+
+.request-thumb {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.request-head strong {
+  flex: 1;
+}
+.request-meta b {
+  color: var(--ink);
+}
+.request-meta .follow {
+  margin-inline-start: auto;
+  border: 1.5px solid var(--line);
+  border-radius: 30px;
+  padding: 1px 12px;
+  color: var(--ink);
+}
+.sorting {
+  margin-bottom: 10px;
 }

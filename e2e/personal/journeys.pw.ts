@@ -54,7 +54,7 @@ async function advanceUntil(page: Page, target: () => Promise<boolean>) {
 
 test('مستخدم جديد: من الترحيب إلى أول طلب دون استبيان', async ({ page }) => {
   await start(page)
-  await expect(page.getByRole('heading', { name: 'وش تبي نتولّاه عنك اليوم؟' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'وش تبي أتولّى لك اليوم؟' })).toBeVisible()
   await ask(page, 'أبي أحد يعلّم أبوي على الجوال')
   await expect(page.getByText('حفظت طلبك على هذا الجهاز برقم T-1001')).toBeVisible()
   await openRequest(page, 'أبي أحد يعلّم أبوي على الجوال')
@@ -192,7 +192,7 @@ test('تعديل وإيقاف واستئناف وإلغاء', async ({ page }) =
   await expect(page.locator('.detail-head .status')).toHaveText('ملغي')
   await expect(page.locator('.manage')).toHaveCount(0)
   await page.goto('/#/requests')
-  await page.getByRole('button', { name: /الملغاة/ }).click()
+  await page.getByRole('button', { name: /^ملغاة/ }).click()
   await expect(page.locator('.request-row')).toHaveCount(1)
 })
 
@@ -353,7 +353,7 @@ for (const [locale, lang, dir] of [
       await page.setViewportSize({ width: 320, height: 640 })
       await page.addInitScript(() => localStorage.setItem('tw.welcomed', '1'))
       await page.goto('/')
-      await page.locator('.home-empty button').click()
+      await page.locator('.home-empty .link').click()
       for (const route of ROUTES) {
         await page.goto('/#' + route)
         await expect(page.locator('html')).toHaveAttribute('lang', lang)

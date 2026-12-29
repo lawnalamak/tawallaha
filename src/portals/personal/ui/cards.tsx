@@ -3,6 +3,7 @@ import { CalendarPlus, ExternalLink, Star } from 'lucide-react'
 import type {
   Appointment,
   Approval,
+  Attachment,
   Offer,
   Request,
   Result,
@@ -14,8 +15,8 @@ import { offerTotal, safeUrl } from '../lib/format'
 import { calendarFile } from '../lib/ics'
 import { go } from '../lib/router'
 import { useAct } from './actions'
-import { Status } from './common'
-import { offerState, outdated, useExpiry } from './offers'
+import { Status, useAttachmentUrl } from './common'
+import { live, offerState, outdated, useExpiry } from './offers'
 import { usePrefs } from './prefs'
 
 export function ApprovalCard({ approval, showTitle }: { approval: Approval; showTitle?: boolean }) {
@@ -211,6 +212,13 @@ export function AppointmentCard({ appointment }: { appointment: Appointment }) {
   )
 }
 
+/** صورة من محادثة الطلب نفسه، من جهازك أو من خادمنا فقط. */
+function Thumb({ item }: { item: Attachment }) {
+  const url = useAttachmentUrl(item)
+  if (!url?.startsWith('blob:') && !url?.startsWith('/api/personal/files/')) return null
+  return <img className="request-thumb" src={url} alt="" loading="lazy" />
+}
+
 export function RequestRow({ request }: { request: Request }) {
   const { t, fmt } = usePrefs()
   const { data } = useStore()
@@ -222,9 +230,23 @@ export function RequestRow({ request }: { request: Request }) {
     (a) => a.requestId === request.id && !['cancelled', 'done'].includes(a.state),
   )
   const pending = data?.approvals.some((a) => a.requestId === request.id && a.state === 'pending')
+  const image = data?.messages
+    .filter((m) => m.requestId === request.id)
+    .flatMap((m) => m.attachments)
+    .find((a) => a.kind === 'image')
+  // السعر المتفق عليه إن وُجد، وإلا أقل إجمالي قائم. سعر الزيارة وحده لا يُعرض سعرًا للطلب.
+  const priced = data?.offers.filter((o) => o.requestId === request.id && o.priceKind === 'total') ?? []
+  const agreed = priced.find((o) => offerState(o) === 'accepted')
+  const current = priced.filter(live)
+  const lowest =
+    !agreed && current.length && current.every((o) => o.currency === current[0].currency)
+      ? current.reduce((a, b) => (offerTotal(b) < offerTotal(a) ? b : a))
+      : undefined
+  const when = appointment?.start ?? agreed?.scheduledStart
   return (
     <a className="request-row" href={'#/requests/' + request.id}>
       <span className="request-head">
+        {image && <Thumb item={image} />}
         <strong dir="auto">{request.title}</strong>
         <Status status={request.status} />
       </span>
@@ -243,7 +265,10 @@ export function RequestRow({ request }: { request: Request }) {
                 : t('offersCount', { n: offers })}
           </span>
         )}
-        {appointment && <span>{fmt.dateTime(appointment.start)}</span>}
+        {agreed && <b>{fmt.money(offerTotal(agreed), agreed.currency)}</b>}
+        {lowest && <b>{t('priceFrom', { v: fmt.money(offerTotal(lowest), lowest.currency) })}</b>}
+        {when && <span>{fmt.dateTime(when)}</span>}
+        <span className="follow">{t('follow')}</span>
       </span>
     </a>
   )

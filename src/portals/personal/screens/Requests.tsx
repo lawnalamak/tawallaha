@@ -10,33 +10,34 @@ import { usePrefs } from '../ui/prefs'
 
 export const FILTERS = [
   'all',
-  'active',
-  'approval',
+  'decision',
+  'searching',
   'offers',
-  'upcoming',
+  'executing',
   'completed',
   'cancelled',
-  'saved',
 ] as const
 export type Filter = (typeof FILTERS)[number]
 
-export function filterRequests(data: Snapshot, filter: Filter, now = Date.now()): Request[] {
-  const has = {
-    approval: new Set(data.approvals.filter((a) => a.state === 'pending').map((a) => a.requestId)),
-    offers: new Set(data.offers.filter(live).map((o) => o.requestId)),
-    upcoming: new Set(
-      data.appointments
-        .filter((a) => !['cancelled', 'done'].includes(a.state) && Date.parse(a.start) > now)
-        .map((a) => a.requestId),
-    ),
+/** بعد هذه الحالات لا قرار ينتظرك في العروض. */
+const SETTLED = ['completed', 'cancelled', 'confirmed', 'in_progress', 'paused']
+
+export function filterRequests(data: Snapshot, filter: Filter): Request[] {
+  const approval = new Set(data.approvals.filter((a) => a.state === 'pending').map((a) => a.requestId))
+  const offered = new Set(data.offers.filter(live).map((o) => o.requestId))
+  const offers = (r: Request) =>
+    !SETTLED.includes(r.status) && (r.status === 'offers' || offered.has(r.id))
+  const decision = (r: Request) => approval.has(r.id) || r.status === 'problem' || offers(r)
+  const match: Record<Filter, (r: Request) => boolean> = {
+    all: () => true,
+    decision,
+    searching: (r) => ['received', 'searching', 'contacting'].includes(r.status) && !decision(r),
+    offers,
+    executing: (r) => r.status === 'confirmed' || r.status === 'in_progress',
+    completed: (r) => r.status === 'completed',
+    cancelled: (r) => r.status === 'cancelled',
   }
-  return data.requests.filter((r) => {
-    if (filter === 'all') return true
-    if (filter === 'active') return !['completed', 'cancelled'].includes(r.status)
-    if (filter === 'completed' || filter === 'cancelled') return r.status === filter
-    if (filter === 'saved') return r.saved
-    return has[filter].has(r.id)
-  })
+  return data.requests.filter(match[filter])
 }
 
 export function Requests() {

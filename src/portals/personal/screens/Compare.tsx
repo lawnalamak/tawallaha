@@ -18,6 +18,7 @@ export function Compare({ id }: { id: string }) {
   const [target, setTarget] = useState<{ offer: Offer; value: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [order, setOrder] = useState('')
   const offers = data?.offers.filter((o) => o.requestId === id) ?? []
   const request = data?.requests.find((r) => r.id === id)
   useExpiry(offers)
@@ -31,6 +32,18 @@ export function Compare({ id }: { id: string }) {
     active.every((o) => o.currency === active[0].currency && o.priceKind === active[0].priceKind)
       ? Math.min(...active.map(offerTotal))
       : null
+  const known = (value: (o: Offer) => number | undefined) =>
+    offers.filter((o) => value(o) !== undefined).length > 1
+  const start = (o: Offer) => (o.scheduledStart ? Date.parse(o.scheduledStart) : undefined)
+  const rating = (o: Offer) => (o.provider.rating !== undefined ? -o.provider.rating : undefined)
+  // لا يظهر ترتيب إلا إذا وُجد ما يرتَّب به. «الأفضل مطابقة» والترشيح ينتظران بيانات الخادم.
+  const sorts = [
+    lowest !== null && (['sortCheapest', offerTotal] as const),
+    known(start) && (['sortFastest', start] as const),
+    known(rating) && (['sortRated', rating] as const),
+  ].filter((s) => !!s)
+  const by = sorts.find(([key]) => key === order)?.[1]
+  const sorted = by ? [...offers].sort((a, b) => (by(a) ?? Infinity) - (by(b) ?? Infinity)) : offers
   const list = (items: string[]) => (items.length ? items.join('، ') : t('notProvided'))
   const open =
     request && !['completed', 'cancelled', 'confirmed', 'in_progress', 'paused'].includes(request.status)
@@ -116,7 +129,7 @@ export function Compare({ id }: { id: string }) {
   }
   /** بلا أسماء مزودين ولا وصف طلب ولا أي بيانات شخصية. */
   const share = () => {
-    const lines = offers.flatMap((o, i) => {
+    const lines = sorted.flatMap((o, i) => {
       if (!active.includes(o) || offerState(o) === 'expired') return []
       const details = [
         `${t('option', { n: i + 1 })}: ${fmt.money(offerTotal(o), o.currency)}`,
@@ -140,12 +153,26 @@ export function Compare({ id }: { id: string }) {
         <>
           {!confirming && approvals.map((a) => <ApprovalCard key={a.id} approval={a} />)}
           <p className="hint">{t('noPayment')}</p>
+          {sorts.length > 0 && (
+            <div className="filters sorting" role="group" aria-label={t('sortBy')}>
+              {sorts.map(([key]) => (
+                <button
+                  key={key}
+                  className={order === key ? 'on' : ''}
+                  aria-pressed={order === key}
+                  onClick={() => setOrder(order === key ? '' : key)}
+                >
+                  {t(key)}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="compare" tabIndex={0} role="region" aria-label={t('compareTitle')}>
             <table>
               <thead>
                 <tr>
                   <td />
-                  {offers.map((o) => (
+                  {sorted.map((o) => (
                     <th key={o.id} scope="col" className={'offer-' + offerState(o)}>
                       <span dir="auto">{o.provider.name}</span>
                       <OfferState offer={o} />
@@ -157,7 +184,7 @@ export function Compare({ id }: { id: string }) {
                 {rows.map(([label, cell]) => (
                   <tr key={label}>
                     <th scope="row">{label}</th>
-                    {offers.map((o) => (
+                    {sorted.map((o) => (
                       <td key={o.id} className={'offer-' + offerState(o)}>
                         {cell(o)}
                       </td>
@@ -166,7 +193,7 @@ export function Compare({ id }: { id: string }) {
                 ))}
                 <tr className="choices">
                   <td />
-                  {offers.map((o) => (
+                  {sorted.map((o) => (
                     <td key={o.id}>
                       {gateway.mode === 'demo' && live(o) && open && (
                         <>
