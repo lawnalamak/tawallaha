@@ -19,6 +19,16 @@ async function signedIn(page: Page, server: LocalServer, business = 'biz_a') {
   await page.goto(server.whatsappLink(business))
   await expect(heading(page, 'الرئيسية')).toBeVisible()
 }
+/** The business profile form, on a server that takes its edits. */
+async function profileForm(page: Page, server: LocalServer) {
+  server.distribution.offered = true
+  server.distribution.capabilities = ['profile']
+  await signedIn(page, server)
+  await open(page, 'business/profile')
+  const name = page.getByLabel('اسم النشاط', { exact: true })
+  await expect(name).toHaveValue(A)
+  return name
+}
 /** Another tab of the same browser signs in: the cookie changes under the first one. */
 async function switchInAnotherTab(page: Page, server: LocalServer) {
   const tab = await page.context().newPage()
@@ -135,18 +145,17 @@ test('the same account stays as it was, including what is half written', async (
 })
 
 test('an action from a screen whose account changed is applied to neither', async ({ page, server }) => {
-  await signedIn(page, server)
-  await open(page, 'business/support')
-  await page.getByLabel('عنوان المشكلة').fill('سؤال من برودة الدار')
-  await page.getByLabel('اشرح ما حدث').fill('نص يخص النشاط الأول فقط')
-  const tickets = async (business: string) => (await server.workspace(business)).tickets.length
-  const before = [await tickets('biz_a'), await tickets('biz_b')]
+  const name = await profileForm(page, server)
+  await name.fill('اسم يخص النشاط الأول فقط')
+  const names = async () =>
+    Promise.all(['biz_a', 'biz_b'].map(async (id) => (await server.workspace(id)).business.name))
+  const before = await names()
   await switchInAnotherTab(page, server)
-  await page.getByRole('button', { name: 'أرسل للدعم' }).click()
+  await page.getByRole('button', { name: 'حفظ', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('تغيّر الحساب')
   // The second account's own screen comes up, with nothing typed for the first one.
-  await expect(page.getByLabel('عنوان المشكلة')).toHaveValue('')
-  expect([await tickets('biz_a'), await tickets('biz_b')]).toEqual(before)
+  await expect(name).toHaveValue(B)
+  expect(await names()).toEqual(before)
 })
 
 test('a late session answer for the previous account is never applied', async ({ page, server }) => {
@@ -176,16 +185,15 @@ test('a late session answer for the previous account is never applied', async ({
 })
 
 test('a changed role takes effect before anything else is shown', async ({ page, server }) => {
-  await signedIn(page, server)
-  await open(page, 'business/support')
-  await page.getByLabel('عنوان المشكلة').fill('مسودة بدور المالك')
+  const name = await profileForm(page, server)
+  await name.fill('مسودة بدور المالك')
   await page.route('**/partner/v1/session', async (route) => {
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...(await response.json()), role: 'technician' } })
   })
   await reconnect(page)
   // A new role is a new screen: nothing entered under the old one stays.
-  await expect(page.getByLabel('عنوان المشكلة')).toHaveValue('')
+  await expect(name).toHaveValue(A)
   // Reads of the session can still be in flight here; finish them before the server closes.
   await page.unrouteAll({ behavior: 'wait' })
 })

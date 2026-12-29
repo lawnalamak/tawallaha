@@ -30,3 +30,16 @@ test('time off is left out when the server takes the profile but not availabilit
   await expect(page.locator('main').getByRole('button', { name: 'حفظ', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'أضف إجازة' })).toHaveCount(0)
 })
+
+test('settings leaves out alert switches the server cannot save, and takes deletion by email', async ({
+  page,
+  server,
+}) => {
+  await open(page, server, 'business/settings', 'الإعدادات والخصوصية')
+  await expect(page.locator('main input[type="checkbox"]')).toHaveCount(0)
+  await expect(page.locator('main').getByRole('link', { name: 'اطلب حذف بياناتي' })).toHaveAttribute(
+    'href',
+    /^mailto:/,
+  )
+  await expect(page.locator('main').getByRole('button', { name: 'اطلب حذف بياناتي' })).toHaveCount(0)
+})
