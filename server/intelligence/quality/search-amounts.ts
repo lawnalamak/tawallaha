@@ -41,13 +41,13 @@ export function currentSearch(query: string, turns: readonly string[]) {
       current.add(value)
     }
   }
-  const stale = staleValues(turns).numbers
+  const stale = staleValues(turns)
   // Give the existing word filter only the text between whole amounts. A previous budget of
   // «ألف» must not remove the multiplier from its replacement «١٨ ألف».
   const kept: string[] = []
   let from = 0
   const ordinary = (to: number) => {
-    if (from < to) kept.push(withoutStale(words.slice(from, to).join(' '), turns))
+    if (from < to) kept.push(withoutStale(words.slice(from, to).join(' '), turns, stale))
   }
   for (const { value, start, end } of scaled) {
     // Never synthesize a new budget from pieces of unrelated numbers.
@@ -57,7 +57,7 @@ export function currentSearch(query: string, turns: readonly string[]) {
     // A span inside a model code or a hyphenated range cannot safely be split.
     if (owner[start - 1] === first || owner[end + 1] === after - 1) return ''
     ordinary(first)
-    if (current.has(value) && !stale.has(value)) kept.push(...words.slice(first, after))
+    if (current.has(value) && !stale.numbers.has(value)) kept.push(...words.slice(first, after))
     from = after
   }
   ordinary(words.length)

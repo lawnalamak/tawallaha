@@ -166,8 +166,7 @@ export function staleValues(turns: readonly string[]) {
 }
 
 /** The query without the words that name a stale city or amount. */
-export function withoutStale(query: string, turns: readonly string[]) {
-  const stale = staleValues(turns)
+export function withoutStale(query: string, turns: readonly string[], stale = staleValues(turns)) {
   if (!stale.cities.size && !stale.numbers.size && !stale.details.stale.length) return query
   const words = query.split(/\s+/).filter(Boolean)
   const said = detailWords(words, stale.details)

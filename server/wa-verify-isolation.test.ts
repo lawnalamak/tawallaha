@@ -111,7 +111,6 @@ test('two requests: the first request’s amount does not enter the second searc
 })
 test(
   'two requests: the first request’s city does not replace the second one’s',
-  { todo: 'a city from an earlier turn is grounded, so the old city is searched' },
   async (t) => {
     const w = await world(t, env)
     const searched = await twoRequests(w, flat, 'وأبي مكتب للإيجار في ينبع', 'مكتب للإيجار في الهفوف')
