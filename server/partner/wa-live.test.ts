@@ -597,11 +597,22 @@ describe('TA-12: the portal on the real WhatsApp record', { skip: sources.skip }
       (await b.call(`/requests/${theirs.id}/commands`, offer(theirs, 187), 'k-1')).status,
       200,
     )
-    const seenByA = JSON.stringify([
-      (await a.call(LIST)).body,
-      (await a.call(`/requests/${mine.id}`)).body,
-    ])
-    for (const secret of ['187', 'ورشة النخيل', PARTNER_B]) assert.ok(!seenByA.includes(secret), secret)
+    // Inspect the price fields, not random digits inside a UUID or a timestamp.
+    for (const [viewer, request, expected, other, rival, phone] of [
+      [a, mine, 211, theirs, 'ورشة النخيل', PARTNER_B],
+      [b, theirs, 187, mine, 'ورشة الأفق', PARTNER_A],
+    ] as const) {
+      const list = (await viewer.call(LIST)).body
+      const detail = (await viewer.call(`/requests/${request.id}`)).body
+      assert.deepEqual(list.items.map((row: { id: string }) => row.id), [request.id])
+      for (const view of [list.items[0], detail]) {
+        assert.equal(view.id, request.id)
+        assert.deepEqual(view.offers.map((o: { price: number }) => o.price), [expected])
+      }
+      const visible = JSON.stringify([list, detail])
+      for (const secret of [rival, phone, other.id]) assert.ok(!visible.includes(secret), secret)
+      assert.doesNotMatch(visible, expected === 211 ? /"price":187\b/ : /"price":211\b/)
+    }
     assert.deepEqual((await w.offers()).map((o) => o.price).sort(), [187, 211])
   })
 
