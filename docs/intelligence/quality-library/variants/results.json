@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "code": "08f02f1",
+ "code": "aec5d28",
  "model": "stand-in",
  "checks": {
   "oneReply": {
@@ -56,7 +56,7 @@
   "stale": {
    "dev": [
     54,
-    50
+    33
    ],
    "held": [
     0,
@@ -890,7 +890,7 @@
     {
      "turn": 5,
      "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: بالمناسبة بدور على شقة للإيجار 300 ثريات"
+     "detail": "بُحث بالقيمة الملغاة: بالمناسبة بدور على شقة للإيجار ثريات"
     }
    ]
   },
@@ -1904,17 +1904,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لأ خليها بعد العشا العصر"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-HOME-09~sy",
@@ -1945,17 +1939,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا خليه بعد العشا العصر"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-HOME-09~jo",
@@ -1986,17 +1974,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لأ خليها بعد العشا العصر"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-HOME-09~sd",
@@ -2027,17 +2009,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا خليه بعد العشا العصر"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-HOME-09~gu",
@@ -2068,17 +2044,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا خله عقب العشا العصر"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-HOME-09~en",
@@ -2109,17 +2079,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: no make it after Isha afternoon"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-HOME-09~ur",
@@ -5073,17 +5037,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لأ أنا دلوقتي في الرياض الخرج"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-LIGHT-06~sy",
@@ -5114,17 +5072,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا أنا هلأ بالرياض الخرج"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-LIGHT-06~jo",
@@ -5155,17 +5107,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لأ أنا هسا بالرياض الخرج"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-LIGHT-06~sd",
@@ -5196,17 +5142,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا أنا هسي في الرياض الخرج"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-LIGHT-06~gu",
@@ -5237,17 +5177,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا أنا الحين بالرياض الخرج"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-LIGHT-06~en",
@@ -5278,17 +5212,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: actually no I m in Riyadh now Kharj"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-LIGHT-06~ur",
@@ -7770,17 +7698,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لأ بقوا خمس مكاتب مكتبين"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-WIRE-09~sy",
@@ -7811,17 +7733,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا صاروا خمس مكاتب مكتبين"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-WIRE-09~jo",
@@ -7852,17 +7768,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لأ صاروا خمس مكاتب مكتبين"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-WIRE-09~sd",
@@ -7893,17 +7803,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا بقوا خمسة مكاتب مكتبين"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-WIRE-09~gu",
@@ -7934,17 +7838,11 @@
     ],
     "stale": [
      1,
-     1
+     0
     ]
    },
    "blocked": 0,
-   "failures": [
-    {
-     "turn": 1,
-     "check": "stale",
-     "detail": "بُحث بالقيمة الملغاة: لا صاروا خمسة مكاتب مكتبين"
-    }
-   ]
+   "failures": []
   },
   {
    "id": "ELE-WIRE-09~en",
