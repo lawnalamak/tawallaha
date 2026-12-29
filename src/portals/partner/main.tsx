@@ -33,6 +33,10 @@ async function start() {
     dispatch = httpDispatch(API_BASE, fetch.bind(window), watch)
   }
 
+  // Installable web app. Only the real build: the preview and tests of it have no server to keep.
+  if (import.meta.env.PROD && import.meta.env.MODE !== 'simulator' && 'serviceWorker' in navigator)
+    navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {})
+
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <AppProvider gateway={gateway} dispatch={dispatch} simulator={simulator}>

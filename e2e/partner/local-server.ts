@@ -26,6 +26,8 @@ const TYPES: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 }
 const STATUS: Partial<Record<ErrorCode, number>> = {
   invalid: 422,

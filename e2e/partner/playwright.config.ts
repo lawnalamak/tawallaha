@@ -18,6 +18,8 @@ export default defineConfig({
     channel: process.env.PW_CHANNEL || 'chrome',
     baseURL: 'http://127.0.0.1:4340',
     trace: 'retain-on-failure',
+    // Only the installable-app tests run the service worker; elsewhere it would hide requests.
+    serviceWorkers: 'block',
   },
   // The simulator test build, asked for by name, and the default build with nothing behind it.
   webServer: [

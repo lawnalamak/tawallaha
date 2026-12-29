@@ -7,7 +7,8 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig({
   root,
   base: './',
-  publicDir: false,
+  // The install manifest, icons and service worker; a single-file build cannot carry them.
+  publicDir: process.env.PARTNER_SINGLE_FILE ? false : 'public',
   plugins: [react()],
   build: {
     outDir: fileURLToPath(new URL('../../../dist/partner-portal', import.meta.url)),
