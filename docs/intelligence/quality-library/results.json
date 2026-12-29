@@ -1,0 +1,1189 @@
+{
+ "schema": 1,
+ "code": "08f02f1",
+ "model": "stand-in",
+ "checks": {
+  "oneReply": {
+   "dev": [
+    55,
+    0
+   ],
+   "held": [
+    14,
+    0
+   ]
+  },
+  "reached": {
+   "dev": [
+    55,
+    0
+   ],
+   "held": [
+    14,
+    0
+   ]
+  },
+  "isolation": {
+   "dev": [
+    55,
+    0
+   ],
+   "held": [
+    14,
+    0
+   ]
+  },
+  "search": {
+   "dev": [
+    21,
+    0
+   ],
+   "held": [
+    3,
+    0
+   ]
+  },
+  "context": {
+   "dev": [
+    10,
+    1
+   ],
+   "held": [
+    1,
+    0
+   ]
+  },
+  "stale": {
+   "dev": [
+    6,
+    6
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "compare": {
+   "dev": [
+    1,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  }
+ },
+ "cases": [
+  {
+   "id": "ELE-HOME-01",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-02",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-03",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-04",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     7,
+     0
+    ],
+    "reached": [
+     7,
+     0
+    ],
+    "isolation": [
+     7,
+     0
+    ],
+    "context": [
+     4,
+     1
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 6,
+     "check": "context",
+     "detail": "غاب عن النموذج: الجبيل"
+    },
+    {
+     "turn": 5,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: بالمناسبة أبي شقة للإيجار 300 ثريات"
+    }
+   ]
+  },
+  {
+   "id": "ELE-HOME-06",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-07",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-08",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-HOME-09",
+   "sector": "ELE",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خله بعد العشاء العصر"
+    }
+   ]
+  },
+  {
+   "id": "ELE-SHOP-01",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-02",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sy",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-03",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-04",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-06",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-07",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-08",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-SHOP-09",
+   "sector": "ELE",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-01",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-02",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-03",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-04",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "compare": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-06",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا أنا الحين في الرياض الخرج"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-07",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: وأبي بعد محل ستائر 1200"
+    }
+   ]
+  },
+  {
+   "id": "ELE-LIGHT-08",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-LIGHT-09",
+   "sector": "ELE",
+   "category": "LIGHT",
+   "dialect": "eg",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-01",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-02",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-03",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-04",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-06",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-07",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-08",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-WIRE-09",
+   "sector": "ELE",
+   "category": "WIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا صاروا خمسة مكاتب مكتبين"
+    }
+   ]
+  },
+  {
+   "id": "ELE-FAULT-01",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-02",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-03",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-04",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-06",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-07",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "jo",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-08",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "ELE-FAULT-09",
+   "sector": "ELE",
+   "category": "FAULT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: آسف قصدي القويعية القنفذة"
+    }
+   ]
+  }
+ ],
+ "held": {
+  "ELE": {
+   "cases": 10,
+   "passed": 10,
+   "failed": 0,
+   "blocked": 0
+  }
+ },
+ "lookalikes": []
+}
