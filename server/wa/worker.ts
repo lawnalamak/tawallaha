@@ -1292,6 +1292,8 @@ export class PilotChat {
     const url = new URL(req.url)
     if (url.href === 'https://chat.internal/code-log' && this.id === String(codes.logId(this.env)))
       return codes.handle(this.db, req)
+    if (url.href === 'https://chat.internal/admin-proof' && req.method === 'GET')
+      return activity.proof(await this.db.get<Flags>('partner-flags'))
     if (url.href === 'https://chat.internal/admin-contact' && req.method === 'GET') {
       const thread = await this.db.get<Thread>(key)
       if (!thread || thread.expires <= Date.now() || !thread.lastInbound ||

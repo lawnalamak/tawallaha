@@ -1,3 +1,4 @@
+import { chatOf } from './accounts.js'
 import { listCodes } from './code-log.js'
 import { authentic, phoneOrigin, signature, validKey } from '../../shared/phone-transport.js'
 import { look, type Storage } from './admin-events.js'
@@ -79,7 +80,12 @@ export async function read(req: Request, env: Environment) {
   const nonce = req.headers.get('x-tw-nonce') || ''
   const contact = req.headers.get('x-tw-contact')
   if (contact !== null && !/^wa_[a-p]{20}$/.test(contact)) return hidden()
-  const purpose = contact ? 'tawallaha-admin-contact-v1/' + contact : 'tawallaha-admin-activity-v1'
+  const lookup = req.headers.get('x-tw-proof')
+  if (lookup !== null && (lookup !== 'last' || contact !== null || !req.body)) return hidden()
+  const number = lookup ? await readNumber(req) : ''
+  if (lookup && !/^[1-9]\d{7,14}$/.test(number)) return hidden()
+  const purpose = lookup ? 'tawallaha-admin-proof-v1/' + number :
+    contact ? 'tawallaha-admin-contact-v1/' + contact : 'tawallaha-admin-activity-v1'
   if (req.method !== 'POST' || req.url !== phoneOrigin + '/bridge/admin/activity' ||
       !validKey(key) || !trustedSender(env) || env.TASKS_ORIGIN !== phoneOrigin ||
       !/^\d{13}$/.test(at) || Math.abs(Date.now() - Number(at)) > 30000 ||
@@ -90,6 +96,10 @@ export async function read(req: Request, env: Environment) {
     const r = await env.CHATS.get(id).fetch(new Request(path))
     if (!r.ok) throw Error('unavailable')
     return r.json()
+  }
+  if (lookup) {
+    const id = env.CHATS.idFromString(chatOf(env, number))
+    return env.CHATS.get(id).fetch(new Request('https://chat.internal/admin-proof'))
   }
   if (contact) {
     const current = await get(indexId(env)) as Pointer[]
@@ -118,4 +128,23 @@ export async function read(req: Request, env: Environment) {
     media: env.ENABLE_MEDIA === 'on', ai: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL),
     assistant: env.REPLY_MODE === 'assistant' && env.PILOT === 'on',
   }, { headers: { 'cache-control': 'no-store' } })
+}
+
+
+// Only the private portal can sign a request for an individual registration.
+async function readNumber(req: Request) {
+  const reader = req.body!.getReader()
+  let value = ''
+  for (;;) {
+    const part = await reader.read()
+    if (part.done) return value
+    if (part.value.byteLength + value.length > 15) { await reader.cancel(); return '' }
+    value += new TextDecoder().decode(part.value)
+  }
+}
+export function proof(flags?: Flags) {
+  const now = Date.now()
+  const stamp = (flags?.welcomeUntil ?? 0) - 7 * day
+  return Response.json({ lastVerifiedAt: stamp <= now && stamp > now - 7 * day ? stamp : undefined },
+    { headers: { 'cache-control': 'no-store' } })
 }

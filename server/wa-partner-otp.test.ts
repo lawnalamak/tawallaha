@@ -1088,4 +1088,14 @@ test('admin keeps one verified delivery after code use, without the code or raw 
   assert.ok(!JSON.stringify(codes).includes(A))
   assert.equal(codes[0].message, undefined)
   assert.equal(codes[0].code, undefined)
+  const query = (number: string) => w.mf.dispatchFetch(phoneOrigin+'/bridge/admin/activity',{
+    method:'POST',body:number,headers:{'x-tw-proof':'last','x-tw-time':at,'x-tw-nonce':nonce,'x-tw-auth':signed},
+  })
+  const signed = await signature(key,['tawallaha-admin-proof-v1/'+A,at,nonce].join('\n'))
+  assert.equal((await query(B)).status,404)
+  const ok = await query(A)
+  assert.equal(ok.status,200)
+  const result = await ok.json() as any
+  assert.deepEqual(Object.keys(result),['lastVerifiedAt'])
+  assert.ok(Math.abs(result.lastVerifiedAt - codes[0].verifiedAt) < 5000)
 })
