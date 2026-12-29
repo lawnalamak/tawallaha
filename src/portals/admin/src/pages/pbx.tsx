@@ -94,7 +94,7 @@ function Desk({ data }: { data: PbxView }) {
               {matching.map(p => <option key={p.id} value={p.id}>{[names.get(p.id),p.city,ready.includes(p.id)?L('متاح','Online'):L('غير متاح','Offline')].filter(Boolean).join(' · ')}</option>)}
             </select>
           </label>
-          {current && <div className="row wrap">{who(current.id)} <bdi>{current.phone}</bdi> {current.city}
+          {current && <div className="row wrap">{who(current.id)} {current.name && <bdi>{current.phone}</bdi>} {current.city}
             <span>{ready.includes(current.id) ? L('جاهز للرد','Ready') : L('الاستقبال مغلق','Not receiving')}</span></div>}
           <div className="callout small">
             {L('يفتح الشريك بوابته ويختار «استقبال مكالمة من تولاها». عند الرد يتصل المتصفحان مباشرة وقد يظهر عنوان الشبكة للطرف الآخر.',

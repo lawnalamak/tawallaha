@@ -31,9 +31,24 @@ const batch = <T>(v: Batch<T>) => Array.isArray(v.rows) && Number.isFinite(v.asO
 const sum = <T>(rows: T[], get: (r: T) => number | undefined) => rows.reduce((n, r) => n + (get(r) ?? 0), 0)
 const day = 86400000
 
+// The portal may send a catalogue slug or the original free text. Keep unknown values intact.
+const places = new Map(Object.entries({
+  jubail:'الجبيل', aljubail:'الجبيل', riyadh:'الرياض', jeddah:'جدة', dammam:'الدمام',
+  makkah:'مكة', mecca:'مكة', madinah:'المدينة المنورة', medina:'المدينة المنورة', taif:'الطائف',
+  khobar:'الخبر', alkhobar:'الخبر', dhahran:'الظهران', ahsa:'الأحساء', alahsa:'الأحساء',
+  qatif:'القطيف', yanbu:'ينبع', abha:'أبها', tabuk:'تبوك', buraidah:'بريدة', buraydah:'بريدة',
+  hail:'حائل', jazan:'جازان', najran:'نجران', arar:'عرعر', sakaka:'سكاكا', baha:'الباحة',
+}))
+const place = (value?:string) => typeof value === 'string' ? places.get(value.toLowerCase().replace(/[ _-]/g,'')) ?? value : undefined
+
 export function operations(portal: Binding, personal: Binding): Pick<AdminServerOptions, 'voice' | 'partnerProof' | 'sources' | 'live' | 'sourceTimeoutMs'> {
   const internal = 'https://tawallaha.internal/admin-'
-  const directory = feed<Batch<PartnerRow & { match?: string }>>(portal, internal + 'partners', batch)
+  const partners = feed<Batch<PartnerRow & { match?: string }>>(portal, internal + 'partners', batch)
+  const directory = async () => {
+    const source = await partners()
+    return source && { ...source, rows:source.rows.map(p => ({ ...p, city:place(p.city),
+      coverage:Array.isArray(p.coverage) ? p.coverage.map(c => place(c) ?? c) : undefined })) }
+  }
   const app = feed<App>(personal, internal + 'activity', batch)
   const channel = feed<Channel>(portal, internal + 'channel', batch)
   const health = feed<Health>(personal, 'https://tawallaha.com/api/personal/health', v => v.ok === true)

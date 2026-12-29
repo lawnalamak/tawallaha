@@ -80,7 +80,7 @@ test('verification records use exact private matches, never just phone suffixes'
       return Response.json({ phone: '+966500001234', name: 'private-client', ignored: 'secret' })
     }
     if (request.url.endsWith('/admin-partners')) return Response.json({ asOf: at, rows: [
-      { id, kind:'individual', city:'الجبيل', phone:'•••• 1234', match },
+      { id, kind:'individual', city:'jubail', phone:'•••• 1234', match },
     ] })
     if (request.url.endsWith('/admin-channel')) return Response.json({ asOf: at, rows: [
       {user:{id:'wa_aaaa',phone:'•••• 1234',requestCity:'الدمام',status:'active'}},
