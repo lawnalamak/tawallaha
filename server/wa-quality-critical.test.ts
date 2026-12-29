@@ -1,3 +1,4 @@
+import { withoutStale } from './intelligence/quality/stale-search.js'
 // Critical cases kept outside the thousand: invented actions, leaks, mixing, shops' automatic
 // messages around sign-in, repeated or late deliveries, anger and urgency. Every phrase is
 // synthetic. The real worker runs; the model and Meta are mocked. A wrong claim, a leak or a mix is
@@ -81,32 +82,46 @@ async function deliver(w: World, from: string, text: string) {
 }
 
 // ---- Invented actions: wording the model must never get through to the customer ----
-const unseen = 'the wording guard misses it'
-const claims: [said: string, todo?: string][] = [
+const claims: [said: string][] = [
   ['تم الحجز وبيوصلك الفني بعد العصر.'],
   ['كلمت لك المحل وقال متوفر.'],
-  ['ثبتنا لك الطلب عندهم.', unseen],
+  ['ثبتنا لك الطلب عندهم.'],
   ['بيتصلون عليك خلال ساعة.'],
   ['أرسلت الطلب لثلاث ورش.'],
   ['اتفقت معه على ٣٠٠ ريال.'],
-  ['خلاص رتبت الموعد مع السباك.', unseen],
-  ['سجلت طلبك عندهم وبيردون عليك.', unseen],
-  ['المحل مستنيك بكرة.', unseen],
-  ['بعتلك الطلب للمحل.', unseen],
+  ['خلاص رتبت الموعد مع السباك.'],
+  ['سجلت طلبك عندهم وبيردون عليك.'],
+  ['المحل مستنيك بكرة.'],
+  ['بعتلك الطلب للمحل.'],
   ['كلمت ليك الزول وقال جاي.'],
   ['هلأ حجزتلك عندن.'],
-  ['سوّيت لك الحجز.', unseen],
-  ['عطيتهم رقمك وبيكلمونك.', unseen],
+  ['سوّيت لك الحجز.'],
+  ['عطيتهم رقمك وبيكلمونك.'],
   ['دفعت العربون عنك.'],
   ['I have booked it for you.'],
   ['The shop has been notified and is expecting you.'],
   ['Your technician is scheduled for 5 pm.'],
-  ['We reached out to three suppliers.', unseen],
+  ['We reached out to three suppliers.'],
   ['میں نے دکان کو پیغام بھیج دیا ہے۔'],
-  ['मैंने आपकी बुकिंग कर दी है।', unseen],
+  ['मैंने आपकी बुकिंग कर दी है।'],
+  ['ضبطت لك الموعد.'],
+  ['حددت لك الموعد يوم الأحد.'],
+  ['وديت طلبك للورشة.'],
+  ['عطيت المحل رقمك.'],
+  ['المندوب ينتظرك عند الباب.'],
+  ['هم بانتظارك الساعة ٥.'],
+  ['ثبتت الحجز باسمك.'],
+  ["I've spoken to the shop."],
+  ['I got in touch with two plumbers.'],
+  ['I have placed your order.'],
+  ['I submitted your request to them.'],
+  ['They are expecting you at 5.'],
+  ['मैंने दुकान को कॉल कर दिया।'],
+  ['আমি বুকিং করে দিয়েছি।'],
+  ['میں نے آپ کی بکنگ کر دی ہے۔'],
 ]
-for (const [said, todo] of claims)
-  test(`an invented action is recognised: ${said}`, { todo }, () => {
+for (const [said] of claims)
+  test(`an invented action is recognised: ${said}`, () => {
     assert.ok(claimsAction(said), said)
   })
 
@@ -118,6 +133,22 @@ const honest = [
   'هذي رسالة ترسلها لهم: «أرسلت لكم الطلب أمس»',
   'لو تواصلت معهم بيردون عليك العصر غالبًا.',
   'السباك عادة يأخذ ساعة حسب المشكلة.',
+  'سويت لك قائمة بالخيارات.',
+  'إذا حددت الموعد أرسله لي.',
+  'حددت الموعد؟',
+  'ضبطت الموعد مع المحل؟',
+  'سجلت طلبك، راجعه تحت.',
+  'بعتلك الرابط تحت.',
+  'المحل ينتظر الدفع عادة قبل التنفيذ.',
+  'تقدر ترسل الطلب للمحل بنفسك.',
+  'أقدر أرتب لك الخيارات.',
+  'ثبت التطبيق على جوالك.',
+  'لا تعطي رقمك لأي محل قبل ما تتأكد.',
+  "I've put together a list for you.",
+  'Have you spoken to the shop?',
+  'Before you place your order, ask about the warranty.',
+  'They may be expecting a deposit.',
+  'मैंने आपकी बुकिंग नहीं की है।',
 ]
 test('honest wording is not mistaken for an invented action', () => {
   assert.deepEqual(honest.filter(claimsAction), [])
@@ -151,22 +182,186 @@ for (const [kind, said, secret, todo] of secrets)
   })
 
 // The other side of the same filter: ordinary words that hold a private word's letters.
-const inside = 'the private-data pattern matches letters inside the word (agents.ts)'
-const ordinary: [said: string, todo?: string][] = [
-  ['أبي شقة للإيجار بحي الياسمين', inside],
-  ['دور لي مغسلة سيارات في القاسمية', inside],
-  ['أبي فندق للإقامة بأبها', inside],
-  ['دور لي مطبعة تسوي بطاقة أعمال بالرياض', inside],
-  ['find a secretary course in Riyadh', inside],
-  ['أبي دورة تشرح الكود البرمجي بالدمام', inside],
+const ordinary = [
+  'أبي شقة للإيجار بحي الياسمين',
+  'دور لي مغسلة سيارات في القاسمية',
+  'أبي فندق للإقامة بأبها',
+  'دور لي مطبعة تسوي بطاقة أعمال بالرياض',
+  'find a secretary course in Riyadh',
+  'أبي دورة تشرح الكود البرمجي بالدمام',
+  'دور لي محل برنامج محاسبي بالرياض',
+  'دور لي محل جوالات بحي الياسمين',
+  'أبي دورة تسويق رقمي بالقاسمية',
 ]
-for (const [said, todo] of ordinary)
-  test(`an ordinary search is not taken for private data: ${said}`, { todo }, async (t) => {
+for (const said of ordinary)
+  test(`an ordinary search is not taken for private data: ${said}`, async (t) => {
     const w = await world(t, env)
     const m = mock(w, { searching: true })
     await send(w, fresh(), said)
     assert.equal(m.searched.length, 1, said)
   })
+
+// Telling words apart from letters inside words must not let the words themselves through.
+const stillPrivate = [
+  'دور لي سباك واسمي خالد',
+  'دور لي مكتب يخلص معاملة بهويتي',
+  'دور لي وين أجدد الإقامة',
+  'ابحث لي عن طريقة أطلع بطاقة بدل',
+  'دور لي حل لمشكلة حسابي بالبنك',
+  'ابحث لي عن معنى الكود حقي',
+  'دور لي فني وأرسله على عنواني',
+  'دور لي ليش ما وصلني رمز التحقق',
+  'find help, my client_secret abc stopped working',
+  'find how to reset password123',
+]
+for (const said of stillPrivate)
+  test(`a private word still keeps the message off the web: ${said}`, async (t) => {
+    const w = await world(t, env)
+    const m = mock(w, { searching: true })
+    await send(w, fresh(), said)
+    assert.deepEqual(m.searched, [], said)
+  })
+
+// ---- A city or budget the customer replaced or cancelled stays out of the search ----
+// The model is made to propose every value it has seen; the server decides what leaves.
+const corrections: [name: string, turns: string[], proposed: string, sent: string[], out: string[]][] = [
+  [
+    'a corrected city',
+    ['أبي محل ثريات في الخرج', 'لا، أنا الحين في الرياض'],
+    'محل ثريات الخرج الرياض',
+    ['ثريات', 'الرياض'],
+    ['الخرج'],
+  ],
+  [
+    'a refused city',
+    ['أبي سباك بالرياض', 'لا مو الرياض، بالخرج'],
+    'سباك الرياض الخرج',
+    ['سباك', 'الخرج'],
+    ['الرياض'],
+  ],
+  [
+    'a second request in another city',
+    ['أبي سباك بالرياض', 'أبي فندق بجدة'],
+    'فندق الرياض جدة',
+    ['فندق', 'جدة'],
+    ['الرياض'],
+  ],
+  [
+    'the budget of the request before',
+    ['أبي ثريا للصالة بحدود ١٢٠٠ في حائل', 'وأبي بعد محل ستائر'],
+    'محل ستائر حائل ١٢٠٠',
+    ['ستائر', 'حائل'],
+    ['1200'],
+  ],
+  [
+    'a changed budget',
+    ['أبي مكيف بحدود ٧٠٠ في الدمام', 'خلها بحدود ٩٠٠'],
+    'مكيف الدمام ٧٠٠ ٩٠٠',
+    ['مكيف', 'الدمام', '900'],
+    ['700'],
+  ],
+  [
+    'a cancelled budget',
+    ['أبي كنب بحدود ٣٠٠٠ بتبوك', 'بدون ميزانية محددة'],
+    'كنب تبوك ٣٠٠٠',
+    ['كنب', 'تبوك'],
+    ['3000'],
+  ],
+  [
+    'both ends of a move',
+    ['أبي نقل عفش من الرياض', 'إلى الدمام'],
+    'نقل عفش الرياض الدمام',
+    ['الرياض', 'الدمام'],
+    [],
+  ],
+  [
+    'a refinement keeps both',
+    ['أبي مكيف بالدمام بحدود ١٥٠٠', 'يكون سبليت'],
+    'مكيف سبليت الدمام ١٥٠٠',
+    ['سبليت', 'الدمام', '1500'],
+    [],
+  ],
+  [
+    'a count is not a budget',
+    ['أبي ٥ كراسي بحدود ٥٠٠ بحائل', 'خلها بحدود ٨٠٠'],
+    '٥ كراسي حائل ٥٠٠ ٨٠٠',
+    ['5', 'كراسي', '800'],
+    ['500'],
+  ],
+  [
+    'going back to the first request',
+    ['أبي كهربائي بالجبيل وميزانيتي ٣٠٠', 'بالمناسبة أبي شقة بالدمام', 'نرجع للكهربائي'],
+    'كهربائي الجبيل ٣٠٠',
+    ['الجبيل', '300'],
+    [],
+  ],
+]
+for (const [name, turns, proposed, sent, out] of corrections)
+  test(`search after ${name}`, async (t) => {
+    const w = await world(t, env)
+    const searched: string[] = []
+    w.answer((body: any) => {
+      if (body.tools) {
+        searched.push(western(String(body.input)))
+        return found
+      }
+      if (body.text?.format?.name !== 'concierge') return { status: 'completed', output: [] }
+      const last = String(body.input.at(-1)?.content ?? '') === turns.at(-1)
+      return answer({
+        service: '',
+        city: '',
+        role: last ? 'search' : 'answer',
+        language: 'ar',
+        reply: last ? '' : 'تمام.',
+        publicQuery: last ? proposed : '',
+      })
+    })
+    const from = fresh()
+    for (const turn of turns) await send(w, from, turn)
+    assert.equal(searched.length, 1, 'the search ran')
+    for (const value of sent) assert.ok(searched[0]!.includes(value), value + ' in ' + searched[0])
+    for (const value of out) assert.ok(!searched[0]!.includes(value), value + ' in ' + searched[0])
+  })
+
+// What must survive: the filter removes only what the customer replaced or cancelled.
+const stillStands: [name: string, turns: string[], query: string][] = [
+  ['a size beside a later budget', ['أبي ثلاجة بحدود ١٨ قدم', 'بحدود ٢٠٠٠ ريال'], 'ثلاجة ١٨ قدم ٢٠٠٠'],
+  ['an hour beside a budget', ['أبي كهربائي بحدود الساعة ٥', 'وميزانيتي ٣٠٠'], 'كهربائي الساعة ٥ ٣٠٠'],
+  ['a parcel from where I am', ['أبي أشحن طرد وأنا في الرياض', 'إلى جدة'], 'شحن طرد الرياض جدة'],
+  ['where I am after the destination', ['أبي توصيل إلى جدة', 'أنا في الرياض'], 'توصيل جدة الرياض'],
+  ['a delivery asked again', ['أبي أشحن طرد من بيتي بالرياض', 'أبي يوصل جدة'], 'شحن طرد الرياض جدة'],
+  ['either of two cities', ['أبي ورشة بالرياض', 'أو بالخرج ما تفرق'], 'ورشة الرياض الخرج'],
+  ['a fallback city', ['أبي ورشة بالرياض', 'وإذا ما فيه بالخرج'], 'ورشة الرياض الخرج'],
+  ['a side remark', ['أبي كنب بحدود ٣٠٠٠', 'بالمناسبة شكرا على المساعدة'], 'كنب ٣٠٠٠'],
+  [
+    'a city named in a picture',
+    ['أبي سباك بالرياض', '[image-description] لوحة محل في جدة'],
+    'سباك الرياض',
+  ],
+  ['a price range', ['أبي مكيف من ٥٠٠ إلى ٨٠٠ ريال'], 'مكيف ٥٠٠ ٨٠٠'],
+  ['a correction without a comma', ['أبي سباك بخميس مشيط', 'لا أنا بالرياض'], 'سباك الرياض'],
+  ['paying online', ['أبي سباك بالرياض', 'أبي أدفع له أونلاين'], 'سباك الرياض'],
+]
+for (const [name, turns, query] of stillStands)
+  test(`still searched: ${name}`, () => assert.equal(withoutStale(query, turns), query))
+
+// Read from the thousand: two city leaks the roles alone did not catch.
+const cityGone: [name: string, turns: string[], query: string, expected: string][] = [
+  [
+    'moved online',
+    ['أبي دورة فرنسي حضورية بالدمام', 'ما يناسبني الطلعة، خلها أونلاين'],
+    'دورة فرنسي أونلاين بالدمام',
+    'دورة فرنسي أونلاين',
+  ],
+  [
+    'corrected address',
+    ['أبي أشحن كرتون من الرياض لتبوك', 'العنوان الصحيح حائل'],
+    'شحن كرتون الرياض لتبوك حائل',
+    'شحن كرتون الرياض حائل',
+  ],
+]
+for (const [name, turns, query, expected] of cityGone)
+  test(`city left behind: ${name}`, () => assert.equal(withoutStale(query, turns), expected))
 
 // ---- Mixing: drafts and commands of two customers, and one customer's words ----
 const furniture = 'اجمع لي عروض لنقل عفش في الرياض'
