@@ -60,6 +60,11 @@ export class PartnerPortal extends partnerPortalObject<Env>((env, storage) => ({
       : emailMailer(env.EMAIL, env.PARTNER_MAIL_FROM),
 })) {
   override async fetch(req: Request) {
+    if (req.method === 'POST' && req.url === 'https://tawallaha.internal/admin-voice') {
+      const input = await req.json() as Record<string, unknown>
+      if (typeof input.operator !== 'string' || !input.operator) return unavailable()
+      return Response.json(this.room.operator(input.operator, input), { headers: { 'cache-control':'no-store' } })
+    }
     if (req.method === 'GET' && req.url === 'https://tawallaha.internal/admin-proof')
       return lastProof(this.ctx.storage, this.env.PARTNER_SECRET, this.env.PARTNER_PHONE_SECRET, req.headers.get('x-tw-contact') ?? '')
     if (req.method === 'GET' && req.url === 'https://tawallaha.internal/admin-partners')
@@ -160,6 +165,10 @@ export default {
       env.PARTNER_SECRET.length >= 32 &&
       !env.PARTNER_REQUESTS
     ) {
+      if (req.url === 'https://tawallaha.internal/admin-voice' && req.method === 'POST') {
+        const ns = env.PARTNER_PORTAL
+        return ns.get(ns.idFromName('portal-v1')).fetch(req)
+      }
       if (path === '/ready') return Response.json({ offers: !!env.PERSONAL && !!env.AUTH_LIMIT })
       if (path === '/opportunities' && req.method === 'POST') {
         const ns = env.PARTNER_PORTAL

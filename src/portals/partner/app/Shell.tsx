@@ -1,3 +1,4 @@
+import { useVoice, VoiceStatus } from '../voice'
 import { Bell, Bot, Briefcase, House, Inbox, LogOut } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Brand, LanguageButton } from '../features/Brand'
@@ -105,6 +106,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className="main" id="main" tabIndex={-1}>
+            {!SIMULATOR && <Receiver key={ws.business.id} />}
             {children}
           </main>
         </div>
@@ -114,4 +116,28 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
     </>
   )
+}
+
+function Receiver() {
+  const { locale } = useApp()
+  const { ws, role, employeeId } = useWorkspace()
+  const line = useVoice()
+  if (role !== 'owner') return null
+  const ar = locale === 'ar'
+  function receive() {
+    const tab = crypto.randomUUID()
+    const identity = [ws.business.id, employeeId, role].join(':')
+    line.open(async input => {
+      const res = await fetch('/partner/v1/voice', { method:'POST', headers:{
+        'Content-Type':'application/json', 'x-partner-identity':identity,
+      }, body:JSON.stringify({ ...input, tab }), signal:AbortSignal.timeout(8500) })
+      if (!res.ok) throw Error('voice unavailable')
+      return res.json()
+    }, false)
+  }
+  return <section style={{ padding:'10px 14px', marginBottom:16, border:'1px solid #b4cbe4', borderRadius:14 }}>
+    <VoiceStatus line={line} ar={ar} />
+    {!line.active && <button onClick={receive}>{ar ? 'استقبال مكالمة من تولاها' : 'Receive a Tawallaha call'}</button>}
+    <small style={{display:'block',marginTop:6}}>{ar ? 'داخل البوابة فقط. أبقِ الصفحة مفتوحة. عند الرد يتصل المتصفحان مباشرة وقد يظهر عنوان الشبكة للطرف الآخر.' : 'Keep this page open. Answering connects both browsers directly and may reveal your IP address to the other party.'}</small>
+  </section>
 }

@@ -73,6 +73,7 @@ import type { SwitchboardPartner } from '../../shared/contracts/partner/switchbo
 import type { BusinessRecord, Member, PartnerStore, Tx } from './store'
 
 export type PartnerApiOptions = {
+  room?: import('./voice-room').VoiceRoom
   store: PartnerStore
   /** The WhatsApp record of requests and offers. */
   requests: RequestSource
@@ -780,6 +781,20 @@ export function createPartnerApi(options: PartnerApiOptions) {
     const matched = /^\/requests\/([\w-]{1,80})(\/commands)?$/.exec(path)
 
     switch (`${method} ${matched ? '/requests/:id' + (matched[2] ?? '') : path}`) {
+      case 'POST /voice': {
+        const input = await bodyOf(request)
+        const room = options.room
+        if (!room) throw new ApiError(404, 'no_route')
+        const member = await signedIn(request, true, async (_tx, who) => {
+          if (who.me.role !== 'owner' || who.business.dataDeletionRequestedAt) return new ApiError(403, 'forbidden')
+          return { businessId: who.member.businessId, seat: who.hash }
+        })
+        if (typeof input.tab !== 'string' || !/^[a-f0-9-]{36}$/.test(input.tab))
+          throw new ApiError(422, 'invalid')
+        const key = await hmac(secret, 'admin-partner-v1:' + member.businessId)
+        const id = 'pt_' + key.slice(0,20).replace(/[0-9]/g, n => String.fromCharCode(103 + Number(n)))
+        return reply(200, room.partner(id, member.seat + ':' + input.tab, input))
+      }
       case 'GET /session': {
         const who = await store.transaction((tx) => lookup(tx, request))
         return reply(200, who && sessionSchema.parse(who.session))

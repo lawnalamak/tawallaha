@@ -1,3 +1,4 @@
+import { VoiceRoom } from './voice-room'
 /**
  * The portal as one Durable Object. The host adds the binding, exports a class built here and
  * passes /partner/v1/* to it; see docs/portals/partner/SERVER.md. It creates no partner and no
@@ -19,6 +20,7 @@ const CLEAN_EVERY_MS = 3_600_000
 export function partnerPortalObject<Env>(deps: (env: Env, storage: ObjectStorage) => PortalDeps) {
   return class PartnerPortal {
     readonly store: PartnerStore
+    readonly room = new VoiceRoom()
     constructor(
       readonly ctx: ObjectState,
       readonly env: Env,
@@ -30,7 +32,7 @@ export function partnerPortalObject<Env>(deps: (env: Env, storage: ObjectStorage
       const options = deps(this.env, this.ctx.storage)
       if (!options.secret || !options.origins.length)
         return Response.json({ error: 'unavailable' }, { status: 503 })
-      const api = createPartnerApi({ ...options, store: this.store })
+      const api = createPartnerApi({ ...options, store: this.store, room: this.room })
       const url = new URL(request.url)
       const response =
         url.hostname === INTERNAL_HOST
