@@ -62,7 +62,7 @@ test('the default build carries no simulator, demo account or demo code', async 
 
 test('no session service at all: a clear error and no portal', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('alert')).toContainText('الخدمة غير متوفرة حاليًا')
+  await expect(page.getByRole('alert')).toContainText('الخدمة غير متاحة الآن')
   await expect(home(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'أعد المحاولة' })).toBeVisible()
 })
@@ -72,7 +72,7 @@ for (const status of [404, 503]) {
     await signedOut(page)
     await page.route('**/auth/email/start', (r) => r.fulfill({ status, body: 'x' }))
     await askCode(page)
-    await expect(page.getByRole('alert')).toContainText('الخدمة غير متوفرة حاليًا')
+    await expect(page.getByRole('alert')).toContainText('الخدمة غير متاحة الآن')
     await expect(page.getByRole('heading', { name: 'أدخل الرمز' })).toHaveCount(0)
     await expect(page.locator('.auth-mascot')).toBeVisible()
   })
@@ -98,7 +98,7 @@ test('"signed in" without a session cookie is not believed', async ({ page }) =>
   await askCode(page)
   await page.getByLabel('رمز التحقق').fill('123456')
   await press(page, 'تأكيد الرمز')
-  await expect(page.getByRole('alert')).toContainText('الخدمة غير متوفرة حاليًا')
+  await expect(page.getByRole('alert')).toContainText('الخدمة غير متاحة الآن')
   await expect(home(page)).toHaveCount(0)
 })
 
@@ -125,7 +125,8 @@ test('sign-out that fails says so; one that works ends the session', async ({ pa
   await expect(home(page)).toBeVisible()
   const out = page.getByRole('button', { name: 'تسجيل الخروج' }).filter({ visible: true })
   await out.click()
-  await expect(page.getByRole('status')).toContainText('الخدمة غير متوفرة حاليًا')
+  await expect(page.getByRole('status')).toContainText('لم يتم تسجيل الخروج')
+  await expect(page.getByRole('status')).toContainText('الخدمة غير متاحة الآن')
   await expect(home(page)).toBeVisible()
   working = true
   await out.click()

@@ -20,7 +20,7 @@ const assign = (page: Page) => page.getByRole('button', { name: /^(إسناد|غ
 const rows = (page: Page) => page.locator('main .tasks li')
 /** The tab of the whole team's tasks; its name carries a count. */
 const teamTab = (page: Page) => page.getByRole('button', { name: /^الفريق/ })
-const toast = (page: Page) => page.locator('[aria-live="polite"]')
+const toast = (page: Page) => page.getByRole('status')
 /** Anything that points at a request of the first business, wherever it is on the page. */
 const linksToA = (page: Page) => page.locator('a[href*="req_biz_a_"]')
 const reconnect = (page: Page) => page.evaluate(() => void dispatchEvent(new Event('online')))

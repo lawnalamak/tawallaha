@@ -163,7 +163,7 @@ test('a request record that cannot be reached shows an error, never zero counts'
 }) => {
   api.registry.down = true
   await emailSignIn(page, api, A)
-  const failure = page.getByRole('alert').filter({ hasText: 'الخدمة غير متوفرة حاليًا' })
+  const failure = page.getByRole('alert').filter({ hasText: 'الخدمة غير متاحة الآن' })
   await expect(failure).toBeVisible()
   await expect(page.locator('.ledger')).toHaveCount(0)
   await expect(page.locator('#needs')).toHaveCount(0)

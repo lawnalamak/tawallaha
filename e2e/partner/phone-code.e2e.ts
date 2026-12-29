@@ -145,7 +145,7 @@ test('nothing is sent without permission, and nothing is claimed when sending is
   await press(page, sendButton)
   await expect(page.getByText('رموز واتساب غير متاحة حاليًا')).toBeVisible()
   await expect(codeTitle(page)).toHaveCount(0)
-  await expect(page.getByText('أرسلنا رمزًا')).toHaveCount(0)
+  await expect(page.getByText(/رمز واتساب للرقم|تم تسليم الرمز/)).toHaveCount(0)
 
   api.wa.disabled = false
   api.wa.lost = true
@@ -191,14 +191,14 @@ test('signing in takes the number and a code; a number with its account is not r
   await typeCode(page, code(api))
   await expect(home(page)).toBeVisible()
   await expect(welcome(page)).toContainText(account.name)
-  await expect(welcome(page)).not.toContainText('ولم نغيّر بياناته')
+  await expect(welcome(page)).not.toContainText('حسابك الحالي')
 })
 
 test('registering a number that has an account says so and changes nothing', async ({ page, api }) => {
   api.wa.accounts.set(PHONE, account)
   await register(page, api)
   await typeCode(page, code(api))
-  await expect(welcome(page)).toContainText('ولم نغيّر بياناته')
+  await expect(welcome(page)).toContainText('سجّلت الدخول إلى حسابك الحالي، ولم تتغيّر بياناته')
   expect((await workspaceOf(page, api)).business.name).toBe(account.name)
 })
 
@@ -390,7 +390,7 @@ test('a session gone before it is read: no greeting, and no claim that nothing w
   await expect(page.getByText('لم يثبت الدخول في هذا المتصفح')).toBeVisible()
   await expect(codeTitle(page)).toHaveCount(0)
   await expect(permission(page)).toBeVisible()
-  await expect(page.getByText('لم يُفتح أي دخول')).toHaveCount(0)
+  await expect(page.getByText('الخدمة غير متاحة الآن')).toHaveCount(0)
   await expect(welcome(page)).toHaveCount(0)
   expect(await stored(page, 'welcome')).toBeNull()
   expect(await stored(page, 'code.register')).toBeNull()

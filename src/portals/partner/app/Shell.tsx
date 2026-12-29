@@ -33,7 +33,7 @@ export function useSignOut() {
       await gateway.signOut()
     } catch (error) {
       // The session may still be open: say so instead of showing a signed-out screen.
-      return toast(errorText(t, error), true)
+      return toast(`${t.common.signOutFailed} ${errorText(t, error)}`, true)
     }
     forgetStored()
     navigate('login')
