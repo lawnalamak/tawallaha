@@ -129,3 +129,10 @@ export function requestedNotice(history: { role: string; content: string }[]) {
   const prompt = /(?:ارسل|ابعث|الصق|حط|send|paste|share).{0,38}(?:النص|الرسالة|الرساله|الكلام|الرد|text|message|reply)/u
   return intent.test(fold(question.content)) && prompt.test(fold(answer.content))
 }
+
+// A forwarded card only answers an adjacent, explicit question about that card.
+// Never prepend it to an unrelated request, a search, or a command.
+export function aboutNotice(text: string) {
+  const question = fold(text).replace(/[؟?]/gu, '').trim()
+  return /^(?:متى (?:يفتحون|يفتحوا|يقفلون|يسكرون|دوامهم|يردون)|(?:وش|ايش|شنو|شو|ايه) (?:دوامهم|ساعات العمل|يقصدون|يعني كلامهم)|الساعة كم (?:يفتحون|يقفلون)|(?:لخص|ترجم|اشرح)(?:ها| لي)?(?: الرسالة| الرساله| النص| كلامهم| الرد)?|when (?:do|will) they (?:open|close|reply)|what are their (?:opening )?hours|(?:summari[sz]e|explain|translate)(?: it| this| the message)?)$/u.test(question)
+}

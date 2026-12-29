@@ -224,7 +224,7 @@ export async function world(
    * out, it waits until a later second than the sender's last message, as typed messages are, and
    * never claims a time that has not come yet. `id` repeats one delivery.
    */
-  const say = async (from: string, text: string, when?: number, id?: string) => {
+  const say = async (from: string, text: string, when?: number, id?: string, forwarded = false) => {
     const next = (Math.floor((clocks.get(from) ?? 0) / 1000) + 1) * 1000
     if (when === undefined && next > Date.now()) await sleep(next - Date.now())
     const at = when ?? Math.max(Date.now(), next)
@@ -235,6 +235,7 @@ export async function world(
       type: 'text',
       timestamp: String(Math.floor(at / 1000)),
       text: { body: text },
+      ...(forwarded ? { context: { forwarded: true } } : {}),
     }
     const body = JSON.stringify({
       object: 'whatsapp_business_account',

@@ -1,7 +1,7 @@
 // Independent checks on the integrated reply path (integration/wa-conversation-quality-29, 08f02f1):
 // amounts and cities across requests and customers, and shops' automatic messages. Every phrase is
 // synthetic. The real worker runs; the model and Meta are mocked, so nothing here measures how a
-// real model understands. A `todo` is a gap seen on 08f02f1: it runs and reports without failing.
+// real model understands.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { world, sleep, type World } from './wa-partner-harness.js'
@@ -235,19 +235,59 @@ test(
     assert.doesNotMatch(JSON.stringify(await w.read(from)), /السنابل/)
   },
 )
-test(
-  'a later question about a shop’s message still has it as context',
-  { todo: 'the dropped message is not kept, so «متى يفتحون؟» has nothing to read' },
-  async (t) => {
-    const w = await world(t, env)
-    const m = mock(w, () => ({ reply: 'تمام.' }))
+// An unmarked auto-reply is deliberately ignored (wa-quality-wiring.test.ts).
+// The same text explicitly forwarded by the sender can answer one question.
+test('a later question about a forwarded shop message still has it as context', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => ({ reply: 'يفتحون الساعة ٦.' }))
+  const from = fresh()
+  await w.say(from, notices[3], undefined, undefined, true)
+  await w.settle(from)
+  assert.equal(m.routed.length, 0)
+  assert.doesNotMatch(JSON.stringify(await w.read(from)), /الروابي/)
+  await send(w, fresh(), 'متى يفتحون؟')
+  assert.doesNotMatch(m.routed.at(-1)!, /الروابي/)
+  await send(w, from, 'متى يفتحون؟')
+  assert.ok(m.routed.at(-1)!.includes('الروابي'))
+  await send(w, from, 'متى يفتحون؟')
+  assert.doesNotMatch(m.routed.at(-1)!, /الروابي/)
+  assert.deepEqual(m.searched, [])
+  assert.doesNotMatch(JSON.stringify(await w.read(from)), /الروابي/)
+})
+test('a different request discards the forwarded shop card permanently', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => ({}))
+  const from = fresh()
+  await w.say(from, notices[3], undefined, undefined, true)
+  await w.settle(from)
+  await send(w, from, 'أبي سباك بالجبيل')
+  await send(w, from, 'متى يفتحون؟')
+  assert.doesNotMatch(m.routed.join(), /الروابي/)
+})
+test('a forwarded notice expires, and cannot be used to search or expose a code', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, () => search('مخبز الروابي'))
+  for (const mode of ['expired', 'code', 'safe']) {
     const from = fresh()
-    await w.say(from, notices[3])
-    await sleep(1200)
+    const body = notices[3] + (mode === 'code' ? ' رقم مراجعتك 482913' : '')
+    await w.say(from, body, mode === 'expired' ? Date.now() - 310000 : undefined, undefined, true)
+    await w.settle(from)
     await send(w, from, 'متى يفتحون؟')
-    assert.ok(m.routed.at(-1)!.includes('الروابي'))
-  },
-)
+    assert.equal(m.routed.at(-1)?.includes('الروابي'), mode === 'safe', mode)
+    assert.doesNotMatch(m.routed.join(), /482913/)
+    assert.deepEqual(m.searched, [])
+  }
+})
+test('a forwarded shop card satisfies a pending summary without another question', async (t) => {
+  const w = await world(t, env)
+  mock(w, (input) => ({ reply: input.includes('السنابل') ? 'الخلاصة: بيردون غدًا.' : 'أرسل النص.' }))
+  const from = fresh()
+  await send(w, from, 'أبيك تلخص لي رسالة')
+  await w.say(from, notices[1], undefined, undefined, true)
+  await w.settle(from)
+  assert.deepEqual(w.texts(from), ['أرسل النص.', 'الخلاصة: بيردون غدًا.'])
+  assert.doesNotMatch(JSON.stringify(await w.read(from)), /السنابل/)
+})
 test('a model reply that speaks as the shop is not sent', async (t) => {
   const w = await world(t, env)
   for (const reply of [
