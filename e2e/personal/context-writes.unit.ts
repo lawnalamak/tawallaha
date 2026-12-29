@@ -1,6 +1,6 @@
 /**
  * رسالة داخل الطلب الأول: ماذا يتغير في الطلب الثاني، وماذا يصل لنموذج المسار الاحتياطي.
- * بيانات اصطناعية ونموذج مزيف. اختبارات `todo` تصف المطلوب وتفشل اليوم:
+ * بيانات اصطناعية ونموذج مزيف. انظر
  * docs/portals/personal/CONTEXT_ISOLATION.md.
  */
 import assert from 'node:assert/strict'
@@ -18,10 +18,6 @@ process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'
 const A = 'ALFA'
 const B = 'BRAVO'
 const goal = (mark: string) => 'طلب ' + mark
-const noSettle = 'خلل معروف: settle() لا تقارن المهمة المعدّلة بـ requestId الرسالة'
-const noFilter = 'خلل معروف: prepare() لا تحصر السياق في requestId الرسالة'
-const lostSignal = 'خلل معروف: مخالفة unknown_task تُهمل في server/wa/agents ولا تصل للأفراد'
-const noSignal = 'لا إشارة: لم تُقترح عملية، فلا شيء رُفض'
 
 type Task = { id: string; goal: string; status: string; constraints: Record<string, unknown> }
 /** ما يقترحه النموذج على المهام في الدور القادم. */
@@ -118,7 +114,7 @@ describe('settle: رسالة داخل الطلب الأول', () => {
   })
   after(() => srv.stop())
 
-  test('القياس صالح: استُدعي النموذج مرة، والطلبان ومهمتاهما مخزنة قبل الرسالة', (t) => {
+  test('القياس صالح: استُدعي النموذج مرة، والطلبان ومهمتاهما مخزنة قبل الرسالة', () => {
     for (const [name, x] of Object.entries(got)) {
       assert.equal(x.turn.bodies.length, 1, name)
       assert.equal(x.turn.data.length, 1, name)
@@ -126,7 +122,7 @@ describe('settle: رسالة داخل الطلب الأول', () => {
       for (const r of [x.before.a, x.before.b]) assert.equal(r.status, 'received', name)
       assert.ok(of(x.before.tasks, A) && of(x.before.tasks, B), name)
     }
-    t.diagnostic('مهمة الطلب الآخر أُرسلت للنموذج: ' + !!of(got.otherUpdate.turn.data[0].tasks, B))
+    assert.equal(of(got.otherUpdate.turn.data[0].tasks, B), undefined, 'أُرسلت مهمة الطلب الآخر')
   })
 
   test('ضابطة: تعديل الطلب نفسه يغيّره وحده', () => {
@@ -160,13 +156,13 @@ describe('settle: رسالة داخل الطلب الأول', () => {
     { ...second(before), ...silent },
   ]
 
-  test('لا يُعدَّل الطلب الآخر، ولا يدّعي الرد تعديله', { todo: noSettle }, (t) => {
+  test('لا يُعدَّل الطلب الآخر، ولا يدّعي الرد تعديله', (t) => {
     t.diagnostic('رد داخل الأول: ' + got.otherUpdate.turn.reply.text)
     const [actual, expected] = refused(got.otherUpdate)
     assert.deepEqual(actual, expected)
   })
 
-  test('لا يُلغى الطلب الآخر، ولا يدّعي الرد إلغاءه', { todo: noSettle }, (t) => {
+  test('لا يُلغى الطلب الآخر، ولا يدّعي الرد إلغاءه', (t) => {
     t.diagnostic('رد داخل الأول: ' + got.otherCancel.turn.reply.text)
     const [actual, expected] = refused(got.otherCancel)
     assert.deepEqual(actual, expected)
@@ -215,11 +211,11 @@ describe('رفض التعديل قبل settle()', () => {
     assert.deepEqual(types(got.mixed.after.a), [...types(got.mixed.before.a), 'edited'])
   })
 
-  test('عملية مرفوضة: الرد لا يدّعي التعديل', { todo: lostSignal }, () => {
+  test('عملية مرفوضة: الرد لا يدّعي التعديل', () => {
     assert.deepEqual(replied(got.unknown.turn.reply.text), silent)
   })
 
-  test('صحيح ومرفوض معًا: الرد يذكر ما تم وحده', { todo: lostSignal }, () => {
+  test('صحيح ومرفوض معًا: الرد يذكر ما تم وحده', () => {
     const { text } = got.mixed.turn.reply
     assert.deepEqual(
       { 'يذكر التعديل': claims(text), 'يدّعي الاثنين': text.includes('الطلبين') },
@@ -227,7 +223,7 @@ describe('رفض التعديل قبل settle()', () => {
     )
   })
 
-  test('ادّعاء بلا عملية مقترحة لا يمر', { todo: noSignal }, () => {
+  test('ادّعاء بلا عملية مقترحة لا يمر', () => {
     assert.deepEqual(replied(got.noOp.turn.reply.text), silent)
   })
 })
@@ -295,7 +291,7 @@ describe('المسار الاحتياطي عند تعثر محرك الفهم', 
     assert.ok(!body.includes(A) && !body.includes(B))
   })
 
-  test('سجل الطلب الآخر لا يصل للنموذج الاحتياطي', { todo: noFilter }, () => {
+  test('سجل الطلب الآخر لا يصل للنموذج الاحتياطي', () => {
     const has = (run: Run) => JSON.stringify(asked(run.turn).input).includes(B)
     assert.deepEqual(
       { 'مخرج غير صالح': has(got.badOutput), 'خطأ خادم': has(got.serverError) },
@@ -318,7 +314,7 @@ describe('المسار الاحتياطي عند تعثر محرك الفهم', 
     assert.deepEqual(run.after, run.before)
   })
 
-  test('رد التعذر داخل الأول لا يسمّي طلبًا آخر', { todo: noFilter }, (t) => {
+  test('رد التعذر داخل الأول لا يسمّي طلبًا آخر', (t) => {
     t.diagnostic(got.changeMessage.turn.reply.text)
     assert.ok(!got.changeMessage.turn.reply.text.includes(goal(B)))
   })
@@ -363,7 +359,7 @@ describe('settle() معزولة', () => {
   }
   const same = { status: 'received', events: [], task: task('b'), ...silent }
 
-  test('ترفض تعديل مهمة طلب آخر، ولا يمر ادّعاء تعديلها', { todo: noSettle }, async () => {
+  test('ترفض تعديل مهمة طلب آخر، ولا يمر ادّعاء تعديلها', async () => {
     const got = await run('عدّلت «' + goal(B) + '»', ([a, b]) => [
       a,
       { ...b, constraints: { budget: '111' }, updatedAt: 'x' },
@@ -371,7 +367,58 @@ describe('settle() معزولة', () => {
     assert.deepEqual(got, same)
   })
 
-  test('ترفض إلغاء مهمة طلب آخر، ولا يمر ادّعاء إلغائها', { todo: noSettle }, async () => {
+  test('ترفض إلغاء مهمة طلب آخر، ولا يمر ادّعاء إلغائها', async () => {
     assert.deepEqual(await run('ألغيت من طلباتك: «' + goal(B) + '»', ([a]) => [a]), same)
   })
+})
+
+test('settle() لا تكتب على مهمة لم تُرسل للنموذج', async () => {
+  const task = (id: string) => ({
+    id,
+    userId: 'self',
+    goal: id,
+    status: 'open' as const,
+    constraints: {},
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  })
+  const state = {
+    seq: 0,
+    language: 'ar',
+    results: [],
+    requests: [],
+    tasks: [task('a'), task('b')],
+  } as unknown as State
+  const written: { text: string }[] = []
+  const db = {
+    put: async (_: string, value: { text: string }) => void written.push(value),
+    list: async () => new Map(),
+  } as unknown as Storage
+  await settle(db, state, { id: 'm', text: 'x', requestId: 'a' } as Job, [task('a')], {
+    ok: true,
+    reply: 'تم التعديل',
+    tasks: [task('a'), { ...task('b'), constraints: { budget: '111' }, updatedAt: 'x' }],
+    sources: [],
+  })
+  assert.deepEqual(state.tasks, [task('a'), task('b')])
+  assert.deepEqual(replied(written[0].text), silent)
+})
+
+/** مهمة ثانية تُضاف داخل طلب تبقى من سياقه، ولا تظهر في غيره. */
+test('مهمة أُضيفت داخل طلب تبقى ضمنه', async () => {
+  const srv = await server()
+  try {
+    srv.fake.model = model
+    ops = () => []
+    says = () => 'تمام'
+    const { c, a, b } = await account(srv, 'sub-task@example.com')
+    ops = () => [{ op: 'create', ref: 's', goal: 'مهمة CHARLIE', constraints: {} }]
+    await turn(srv, c, 'متابعة ' + A, a.id)
+    ops = () => []
+    const goals = async (id: string) =>
+      (await turn(srv, c, 'متابعة ' + A, id)).data[0].tasks.map((t: Task) => t.goal).sort()
+    assert.deepEqual(await goals(a.id), [goal(A), 'مهمة CHARLIE'].sort())
+    assert.deepEqual(await goals(b.id), [goal(B)])
+  } finally {
+    await srv.stop()
+  }
 })

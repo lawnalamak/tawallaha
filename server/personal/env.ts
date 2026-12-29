@@ -32,12 +32,21 @@ export interface Storage {
   put<T>(key: string, value: T): Promise<void>
   delete(key: string | string[]): Promise<unknown>
   deleteAll(): Promise<void>
-  list<T>(options: { prefix: string; reverse?: boolean; limit?: number }): Promise<Map<string, T>>
+  list<T>(options: {
+    prefix: string
+    reverse?: boolean
+    limit?: number
+    end?: string
+  }): Promise<Map<string, T>>
   getAlarm(): Promise<number | null>
   setAlarm(time: number): Promise<void>
   deleteAlarm(): Promise<void>
 }
-export type DoState = { waitUntil?(job: Promise<unknown>): void; storage: Storage; blockConcurrencyWhile<T>(task: () => Promise<T>): Promise<T> }
+export type DoState = {
+  waitUntil?(job: Promise<unknown>): void
+  storage: Storage
+  blockConcurrencyWhile<T>(task: () => Promise<T>): Promise<T>
+}
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {

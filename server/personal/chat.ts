@@ -6,7 +6,8 @@ import { textFor } from './copy.js'
 import type { Env, Storage } from './env.js'
 import { readFile } from './files.js'
 import { describe } from './media.js'
-import { append, createRequest, event, messages, now } from './records.js'
+import { honestReply, type Change } from './outcome.js'
+import { append, createRequest, event, messages, now, requestMessages } from './records.js'
 import type { Job, State } from './state.js'
 
 const ATTEMPTS = 2
@@ -24,9 +25,15 @@ function say(from: 'assistant' | 'system', text: string, extra: Partial<Message>
   }
 }
 
+/** طلب المهمة: المضافة داخل طلب تتبعه، وغيرها طلبها بمعرّفها. */
+const owner = (state: State, taskId: string) => state.taskRequest?.[taskId] ?? taskId
+
 /** ما يحتاجه النموذج من الحساب وقت الرد. */
 export async function prepare(db: Storage, state: State, job: Job) {
-  const all = (await messages(db, 30)).map(([, m]) => m)
+  // رسالة داخل طلب ترى سجله ومهامه وحدها. رسالة المحادثة العامة ترى الحساب كما كانت.
+  const all = job.requestId
+    ? await requestMessages(db, job.requestId, 30)
+    : (await messages(db, 30)).map(([, m]) => m)
   const at = all.findIndex((m) => m.id === job.id)
   const history = (at < 0 ? all : all.slice(0, at))
     .filter((m) => m.from !== 'system' && (m.context ?? m.text))
@@ -45,7 +52,11 @@ export async function prepare(db: Storage, state: State, job: Job) {
           .slice(-20)
           .map((m) => m.value)
       : [],
-    tasks: state.tasks.filter((t) => t.status === 'open' || t.status === 'waiting'),
+    tasks: state.tasks.filter(
+      (t) =>
+        (t.status === 'open' || t.status === 'waiting') &&
+        (!job.requestId || owner(state, t.id) === job.requestId),
+    ),
     language: state.language,
   }
 }
@@ -91,33 +102,59 @@ export async function settle(
 
   const linked = job.requestId ? state.requests.find((r) => r.id === job.requestId) : undefined
   let focus = linked
+  let refused = thought.refused ?? 0
+  const applied: Change[] = []
   if (thought.tasks) {
     const next = thought.tasks
+    // لا يُكتب إلا على مهمة أُرسلت للنموذج، وداخل طلب على مهامه وحدها.
+    const given = new Set(sent.map((t) => t.id))
+    const mine = new Set([...given].filter((id) => !job.requestId || owner(state, id) === job.requestId))
     for (const task of sent) {
       const after = next.find((t) => t.id === task.id)
+      if (after && after.updatedAt === task.updatedAt) continue
+      if (!mine.has(task.id)) {
+        refused++
+        continue
+      }
       const request = state.requests.find((r) => r.id === task.id)
       if (!after) {
         state.tasks = state.tasks.filter((t) => t.id !== task.id)
-        if (request && next.length < 10) event(request, 'cancelled', 'cancelled')
+        // عشر مهام فأكثر: الغائبة أزاحها حد المحرك، لا إلغاء.
+        if (next.length < 10) {
+          if (request) event(request, 'cancelled', 'cancelled')
+          applied.push('cancelled')
+        }
         focus ??= request
-      } else if (after.updatedAt !== task.updatedAt) {
+      } else {
         if (request) event(request, 'edited')
+        applied.push('edited')
         focus ??= request
       }
     }
     for (const task of next) {
       const at = state.tasks.findIndex((t) => t.id === task.id)
-      if (at >= 0) state.tasks[at] = task
-      else if (!sent.some((t) => t.id === task.id)) {
+      if (given.has(task.id)) {
+        if (at >= 0 && mine.has(task.id)) state.tasks[at] = task
+      } else if (at >= 0) {
+        if (task.updatedAt !== state.tasks[at].updatedAt) refused++
+      } else {
         state.tasks.push(task)
+        applied.push('created')
         // مهمة أضيفت من رسالة داخل طلب قائم تبقى ضمنه.
-        if (linked) continue
+        if (linked) {
+          state.taskRequest = { ...state.taskRequest, [task.id]: linked.id }
+          continue
+        }
         const request = createRequest(state, task.id, task.goal, job.text)
         event(request, 'understood')
         focus ??= request
       }
     }
     state.tasks = state.tasks.slice(-20)
+    if (state.taskRequest)
+      state.taskRequest = Object.fromEntries(
+        Object.entries(state.taskRequest).filter(([id]) => state.tasks.some((t) => t.id === id)),
+      )
   }
 
   const cards: Message['cards'] = []
@@ -159,11 +196,22 @@ export async function settle(
   await append(
     db,
     state,
-    say('assistant', thought.reply, {
-      replyTo: job.id,
-      cards,
-      ...(focus ? { requestId: focus.id } : {}),
-    }),
+    say(
+      'assistant',
+      honestReply({
+        language: state.language,
+        message: job.text,
+        reply: thought.reply,
+        applied,
+        refused,
+        open: sent.length > 0,
+      }),
+      {
+        replyTo: job.id,
+        cards,
+        ...(focus ? { requestId: focus.id } : {}),
+      },
+    ),
   )
   return true
 }

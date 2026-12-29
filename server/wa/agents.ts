@@ -25,6 +25,8 @@ type Config = {
     tasks: Task[]
     onTasks: (tasks: Task[]) => void
     onDeferred: (line: string) => void
+    /** Operations the engine refused (a task it was not given). Count only; optional. */
+    onRefused?: (count: number) => void
     /** Reason codes only, never message content. Empty means the module's route was used. */
     onOutcome?: (reasons: string[], intent?: string) => void
   }
@@ -383,6 +385,9 @@ async function understand(
     out && !out.degraded ? out.intent : undefined,
   )
   if (!out || out.degraded) return null
+  cfg.intelligence!.onRefused?.(
+    out.violations.filter((v) => v.startsWith('unknown_task:')).length,
+  )
   const before = new Set(cfg.intelligence!.tasks.map((t) => t.id))
   return {
     text: JSON.stringify(out.route),

@@ -1,9 +1,11 @@
 /**
  * ما يصل للنموذج فعلًا حين ينتقل المستخدم بين طلبين، ومع حسابين. بيانات اصطناعية ونموذج مزيف.
- * اختبارا `todo` يصفان المطلوب وهما يفشلان اليوم: انظر docs/portals/personal/CONTEXT_ISOLATION.md.
+ * انظر docs/portals/personal/CONTEXT_ISOLATION.md.
  */
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
+import { build } from 'esbuild'
+import { Miniflare } from 'miniflare'
 import { prepare } from '../../server/personal/chat'
 import type { Storage } from '../../server/personal/env'
 import type { Job, State } from '../../server/personal/state'
@@ -17,7 +19,6 @@ process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'
 const A = 'ALFA'
 const B = 'BRAVO'
 const Z = 'ZULU'
-const todo = 'خلل معروف: prepare() في server/personal/chat.ts لا يحصر السياق في requestId'
 
 /** كل رسالة جديدة تحمل علامتها في الرد، ورسالة «جديد» تنشئ طلبًا يحمل العلامة. */
 const model: NonNullable<Fake['model']> = (message) => {
@@ -87,7 +88,7 @@ describe('ما يصل للنموذج: طلبان لحساب واحد وحساب 
     assert.ok(!turns.again.calls[0].includes(Z))
   })
 
-  test('رسالة داخل طلب لا تحمل سجل طلب آخر', { todo }, () => {
+  test('رسالة داخل طلب لا تحمل سجل طلب آخر', () => {
     assert.deepEqual(
       {
         'سجل الثاني وصل مع الأول': marks(turns.backA, 'history', B),
@@ -97,7 +98,7 @@ describe('ما يصل للنموذج: طلبان لحساب واحد وحساب 
     )
   })
 
-  test('رسالة داخل طلب لا تحمل مهمة طلب آخر', { todo }, () => {
+  test('رسالة داخل طلب لا تحمل مهمة طلب آخر', () => {
     assert.deepEqual(
       {
         'مهمة الثاني وصلت مع الأول': marks(turns.backA, 'tasks', B),
@@ -136,7 +137,7 @@ describe('الرجوع لطلب قديم بعد أكثر من ٣٠ رسالة ف
     assert.equal(back.reply.text, 'رد النموذج ' + A)
   })
 
-  test('يصل سياق الأول وحده: سجله ومهمته دون الثاني', { todo }, () => {
+  test('يصل سياق الأول وحده: سجله ومهمته دون الثاني', () => {
     assert.deepEqual(
       {
         'سجل الأول': JSON.stringify(back.data[0].history).includes('جديد ' + A),
@@ -149,8 +150,8 @@ describe('الرجوع لطلب قديم بعد أكثر من ٣٠ رسالة ف
   })
 })
 
-/** موضع الخلل: ناتج prepare() وحده، قبل محرك الذكاء وبلا خادم. */
-test('prepare() تحصر السجل والمهام في طلب الرسالة', { todo }, async () => {
+/** ناتج prepare() وحده، قبل محرك الذكاء وبلا خادم. */
+test('prepare() تحصر السجل والمهام في طلب الرسالة', async () => {
   const stored = [
     { id: 'm1', from: 'me', text: A, requestId: 'a' },
     { id: 'm2', from: 'me', text: B, requestId: 'b' },
@@ -172,4 +173,40 @@ test('prepare() تحصر السجل والمهام في طلب الرسالة', 
     { history: input.history.map((h) => h.content), tasks: input.tasks.map((t) => t.goal) },
     { history: [A], tasks: [A] },
   )
+})
+
+/** حد الرسائل في الدقيقة يمنع بلوغ هذا الطول عبر الواجهة، فيُقاس على تخزين Durable Object نفسه. */
+test('القراءة على دفعات تصل لسياق أقدم من ١٢٨ رسالة على التخزين الحقيقي', async () => {
+  const contents = `
+    import { requestMessages } from './server/personal/records'
+    export class Log {
+      constructor(ctx) { this.db = ctx.storage }
+      async fetch() {
+        for (let i = 1; i <= 400; i++)
+          await this.db.put('m:' + String(i).padStart(12, '0'), { id: i, requestId: i <= 40 ? 'a' : 'b' })
+        const ids = async (r) => (await requestMessages(this.db, r, 30)).map((m) => m.id)
+        return Response.json({ a: await ids('a'), b: await ids('b'), none: await ids('z') })
+      }
+    }
+    export default { fetch: (request, env) => env.LOG.get(env.LOG.idFromName('x')).fetch(request) }
+  `
+  const out = await build({
+    stdin: { contents, resolveDir: process.cwd(), loader: 'ts' },
+    bundle: true,
+    format: 'esm',
+    write: false,
+  })
+  const mf = new Miniflare({
+    modules: true,
+    script: out.outputFiles[0].text,
+    durableObjects: { LOG: 'Log' },
+    compatibilityDate: '2025-01-01',
+  })
+  try {
+    const got: any = await (await mf.dispatchFetch('http://x/')).json()
+    const range = (from: number) => Array.from({ length: 30 }, (_, i) => from + i)
+    assert.deepEqual(got, { a: range(11), b: range(371), none: [] })
+  } finally {
+    await mf.dispose()
+  }
 })
