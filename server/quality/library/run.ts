@@ -55,7 +55,7 @@ const words = (s: string) =>
 const has = (text: string, value: string) => western(text).includes(western(value))
 
 type Ask = { role: string; query: string }
-type Seen = { users: string[] | null; searched: string[] }
+type Seen = { users: string[] | null; searched: string[]; deferred?: boolean }
 /**
  * A model call is matched to a turn by the latest customer message in it: cases running at once
  * share no message. A search request holds only the query, so searching turns run one at a time.
@@ -83,7 +83,12 @@ async function play(
       return found
     }
     const name = body.text?.format?.name
-    if (name === 'offer_breakdown') return answer({ sameScope: false, offers: [] })
+    if (name === 'offer_breakdown') {
+      // The server left the arithmetic to the model, which this stand-in cannot do.
+      const slot = seen.get(keyOf(body.input.at(-1)?.content ?? ''))
+      if (slot) slot.deferred = true
+      return answer({ sameScope: false, offers: [] })
+    }
     if (name !== 'concierge') return { status: 'completed', output: [] }
     const users = body.input.filter((m: any) => m.role === 'user').map((m: any) => m.content)
     const key = keyOf(users.at(-1) ?? '')
@@ -186,13 +191,11 @@ async function play(
           slot.searched.length > 0,
           () => `حُجب البحث بكلام العميل، ورده: ${out.slice(0, 80)}`,
         )
-      if (t.compare.length && slot.users)
-        note(
-          i,
-          'compare',
-          t.compare.every((n) => has(out, n)),
-          () => `لم تُحسب المقارنة: ${out.slice(0, 80)}`,
-        )
+      if (t.compare.length && slot.users) {
+        const done = t.compare.every((n) => has(out, n))
+        if (!done && slot.deferred) r.blocked++
+        else note(i, 'compare', done, () => `لم تُحسب المقارنة: ${out.slice(0, 80)}`)
+      }
     }
   }
 

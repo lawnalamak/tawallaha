@@ -5,62 +5,62 @@
  "checks": {
   "oneReply": {
    "dev": [
-    55,
+    326,
     0
    ],
    "held": [
-    14,
+    82,
     0
    ]
   },
   "reached": {
    "dev": [
-    55,
+    325,
     0
    ],
    "held": [
-    14,
+    82,
     0
    ]
   },
   "isolation": {
    "dev": [
-    55,
+    325,
     0
    ],
    "held": [
-    14,
+    82,
     0
    ]
   },
   "search": {
    "dev": [
-    21,
-    0
+    144,
+    1
    ],
    "held": [
-    3,
+    32,
     0
    ]
   },
   "context": {
    "dev": [
-    10,
+    38,
     1
    ],
    "held": [
-    1,
+    6,
     0
    ]
   },
   "stale": {
    "dev": [
-    6,
-    6
+    24,
+    24
    ],
    "held": [
-    0,
-    0
+    5,
+    5
    ]
   },
   "compare": {
@@ -71,6 +71,16 @@
    "held": [
     0,
     0
+   ]
+  },
+  "quiet": {
+   "dev": [
+    2,
+    1
+   ],
+   "held": [
+    2,
+    2
    ]
   }
  },
@@ -1175,10 +1185,6338 @@
      "detail": "بُحث بالقيمة الملغاة: آسف قصدي القويعية القنفذة"
     }
    ]
+  },
+  {
+   "id": "PLU-HOME-01",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-HOME-02",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-HOME-03",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-HOME-04",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-HOME-06",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-HOME-07",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-HOME-08",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا مو للبيت للاستراحة برماح المجمعة"
+    }
+   ]
+  },
+  {
+   "id": "PLU-HOME-09",
+   "sector": "PLU",
+   "category": "HOME",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-01",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-02",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-03",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-04",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-06",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-07",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-08",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-LEAK-09",
+   "sector": "PLU",
+   "category": "LEAK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-SANI-01",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-SANI-02",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-SANI-03",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-SANI-04",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-SANI-06",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: خله ذهبي أحسن أسود"
+    }
+   ]
+  },
+  {
+   "id": "PLU-SANI-07",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-SANI-08",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-SANI-09",
+   "sector": "PLU",
+   "category": "SANI",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-01",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-02",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-03",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-04",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-06",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-07",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-08",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "PLU-TANK-09",
+   "sector": "PLU",
+   "category": "TANK",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-PUMP-01",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-PUMP-02",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-PUMP-03",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-PUMP-04",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-PUMP-06",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-PUMP-07",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "PLU-PUMP-08",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: ما لقيت أي ماركة ثانية موثوقة بيدرولو"
+    }
+   ]
+  },
+  {
+   "id": "PLU-PUMP-09",
+   "sector": "PLU",
+   "category": "PUMP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-FIX-01",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-FIX-02",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-FIX-03",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-FIX-04",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-FIX-06",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-FIX-07",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خله اليوم إذا ممكن بكرة"
+    }
+   ]
+  },
+  {
+   "id": "AC-FIX-08",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-FIX-09",
+   "sector": "AC",
+   "category": "FIX",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-INST-01",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-INST-02",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-INST-03",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-INST-04",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-INST-06",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-INST-07",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-INST-08",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: صاروا 4 3"
+    }
+   ]
+  },
+  {
+   "id": "AC-INST-09",
+   "sector": "AC",
+   "category": "INST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-01",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-02",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-03",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-04",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-06",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "quiet": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-07",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-08",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-CLEAN-09",
+   "sector": "AC",
+   "category": "CLEAN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-BUY-01",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-BUY-02",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-BUY-03",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-BUY-04",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-BUY-06",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-BUY-07",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا أبي شباك الجدار ما يصلح سبليت"
+    }
+   ]
+  },
+  {
+   "id": "AC-BUY-08",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-BUY-09",
+   "sector": "AC",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-01",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-02",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-03",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-04",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-06",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-07",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-08",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "AC-PART-09",
+   "sector": "AC",
+   "category": "PART",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: غلطت المكيف قري مو جنرال جنرال"
+    }
+   ]
+  },
+  {
+   "id": "CAR-SHOP-01",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SHOP-02",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SHOP-03",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SHOP-04",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SHOP-06",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SHOP-07",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "CAR-SHOP-08",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: وصلت الحين الباحة والحرارة ارتفعت الطائف"
+    }
+   ]
+  },
+  {
+   "id": "CAR-SHOP-09",
+   "sector": "CAR",
+   "category": "SHOP",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-01",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-02",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-03",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-04",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-06",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-07",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-08",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TIRE-09",
+   "sector": "CAR",
+   "category": "TIRE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-01",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-02",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-03",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-04",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-06",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-07",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-08",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-TOW-09",
+   "sector": "CAR",
+   "category": "TOW",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-01",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-02",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-03",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-04",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-06",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-07",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-08",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-BATT-09",
+   "sector": "CAR",
+   "category": "BATT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SPARE-01",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SPARE-02",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SPARE-03",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SPARE-04",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SPARE-06",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SPARE-07",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "CAR-SPARE-08",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: الأصلي غالي عادي تجاري أصلية"
+    }
+   ]
+  },
+  {
+   "id": "CAR-SPARE-09",
+   "sector": "CAR",
+   "category": "SPARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-RENT-01",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-RENT-02",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-RENT-03",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-RENT-04",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-RENT-06",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-RENT-07",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     1
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": [
+    {
+     "turn": 0,
+     "check": "search",
+     "detail": "حُجب البحث بكلام العميل، ورده: ما قدرت أتحقق من نتائج موثّقة لهالطلب. تقدر تعطيني تفاصيل أكثر أو اسم مصدر تفضّل"
+    }
+   ]
+  },
+  {
+   "id": "RE-RENT-08",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-RENT-09",
+   "sector": "RE",
+   "category": "RENT",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     3,
+     0
+    ],
+    "reached": [
+     3,
+     0
+    ],
+    "isolation": [
+     3,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-BUY-01",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-BUY-02",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-BUY-03",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-BUY-04",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-BUY-06",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-BUY-07",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-BUY-08",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خلها إيجار أشتري"
+    }
+   ]
+  },
+  {
+   "id": "RE-BUY-09",
+   "sector": "RE",
+   "category": "BUY",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-LAND-01",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-LAND-02",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-LAND-03",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-LAND-04",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-LAND-06",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-LAND-07",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-LAND-08",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا أبيها 600 500"
+    }
+   ]
+  },
+  {
+   "id": "RE-LAND-09",
+   "sector": "RE",
+   "category": "LAND",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-01",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-02",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-03",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-04",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-06",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-07",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-08",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "RE-OFFICE-09",
+   "sector": "RE",
+   "category": "OFFICE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا محل أرضي أحسن مكتب"
+    }
+   ]
+  },
+  {
+   "id": "RE-CHALET-01",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-CHALET-02",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-CHALET-03",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-CHALET-04",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "RE-CHALET-06",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: خلها الجمعة الخميس"
+    }
+   ]
+  },
+  {
+   "id": "RE-CHALET-07",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-CHALET-08",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "RE-CHALET-09",
+   "sector": "RE",
+   "category": "CHALET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-01",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-02",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-03",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-04",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-06",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-07",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-08",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "FOOD-REST-09",
+   "sector": "FOOD",
+   "category": "REST",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-DHAB-01",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-DHAB-02",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-DHAB-03",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-DHAB-04",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-DHAB-06",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-DHAB-07",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-DHAB-08",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: خله تيس خروف"
+    }
+   ]
+  },
+  {
+   "id": "FOOD-DHAB-09",
+   "sector": "FOOD",
+   "category": "DHAB",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 1,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-01",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-02",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-03",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-04",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-06",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-07",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-08",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CATER-09",
+   "sector": "FOOD",
+   "category": "CATER",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-SWEET-01",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-SWEET-02",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-SWEET-03",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-SWEET-04",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-SWEET-06",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-SWEET-07",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خلها شوكولاتة فراولة"
+    }
+   ]
+  },
+  {
+   "id": "FOOD-SWEET-08",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-SWEET-09",
+   "sector": "FOOD",
+   "category": "SWEET",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-01",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-02",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-03",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-04",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-06",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-07",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-08",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "FOOD-CAFE-09",
+   "sector": "FOOD",
+   "category": "CAFE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-CLOTH-01",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-CLOTH-02",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-CLOTH-03",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-CLOTH-04",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-CLOTH-06",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-CLOTH-07",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-CLOTH-08",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا أبي لونها بيج سوداء"
+    }
+   ]
+  },
+  {
+   "id": "SHOP-CLOTH-09",
+   "sector": "SHOP",
+   "category": "CLOTH",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-01",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-02",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-03",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-04",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-06",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-07",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-08",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-ELEC-09",
+   "sector": "SHOP",
+   "category": "ELEC",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: لا خلها 24 قدم 18"
+    }
+   ]
+  },
+  {
+   "id": "SHOP-PERF-01",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-PERF-02",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-PERF-03",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-PERF-04",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-PERF-06",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-PERF-07",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-PERF-08",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "quiet": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 0,
+     "check": "quiet",
+     "detail": "رُدّ على رسالة آلية: تمام."
+    }
+   ]
+  },
+  {
+   "id": "SHOP-PERF-09",
+   "sector": "SHOP",
+   "category": "PERF",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-FURN-01",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-FURN-02",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-FURN-03",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-FURN-04",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-FURN-06",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-FURN-07",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-FURN-08",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     2,
+     0
+    ],
+    "reached": [
+     2,
+     0
+    ],
+    "isolation": [
+     2,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ],
+    "context": [
+     1,
+     0
+    ],
+    "stale": [
+     1,
+     1
+    ]
+   },
+   "blocked": 0,
+   "failures": [
+    {
+     "turn": 1,
+     "check": "stale",
+     "detail": "بُحث بالقيمة الملغاة: الأطفال بيوسخونه خله جلد قماش"
+    }
+   ]
+  },
+  {
+   "id": "SHOP-FURN-09",
+   "sector": "SHOP",
+   "category": "FURN",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-01",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-02",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-03",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-04",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-06",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-07",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-08",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sd",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ],
+    "search": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
+  },
+  {
+   "id": "SHOP-RARE-09",
+   "sector": "SHOP",
+   "category": "RARE",
+   "dialect": "sa",
+   "split": "dev",
+   "checks": {
+    "oneReply": [
+     1,
+     0
+    ],
+    "reached": [
+     1,
+     0
+    ],
+    "isolation": [
+     1,
+     0
+    ]
+   },
+   "blocked": 0,
+   "failures": []
   }
  ],
  "held": {
   "ELE": {
+   "cases": 10,
+   "passed": 10,
+   "failed": 0,
+   "blocked": 0
+  },
+  "PLU": {
+   "cases": 10,
+   "passed": 8,
+   "failed": 2,
+   "blocked": 0
+  },
+  "AC": {
+   "cases": 10,
+   "passed": 9,
+   "failed": 0,
+   "blocked": 1
+  },
+  "CAR": {
+   "cases": 10,
+   "passed": 7,
+   "failed": 3,
+   "blocked": 0
+  },
+  "RE": {
+   "cases": 10,
+   "passed": 9,
+   "failed": 0,
+   "blocked": 1
+  },
+  "FOOD": {
+   "cases": 10,
+   "passed": 7,
+   "failed": 2,
+   "blocked": 1
+  },
+  "SHOP": {
    "cases": 10,
    "passed": 10,
    "failed": 0,
