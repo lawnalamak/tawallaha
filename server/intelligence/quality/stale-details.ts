@@ -52,7 +52,7 @@ const sizes = forms([
 // Days, nights, weeks and months all say how long, so one replaces another
 const units = forms([
   ['room', 'غرف غرفه حجرات room rooms'],
-  ['office', 'مكاتب مكتب'],
+  ['office', 'مكاتب مكتب office offices'],
   ['hour', 'ساعه ساعات hour hours'],
   ['stay', 'يوم ايام ليله ليالي اسبوع اسابيع شهر شهور اشهر day days night nights week weeks month'],
   ['person', 'شخص اشخاص نفر انفار person persons people'],
@@ -96,6 +96,11 @@ const spoken = new Map([
   ['تلاته', 'ثلاثه'],
   ['تلات', 'ثلاث'],
   ['تمانيه', 'ثمانيه'],
+  // Prayer times as English writes them
+  ['isha', 'العشاء'],
+  ['maghrib', 'المغرب'],
+  ['asr', 'العصر'],
+  ['dhuhr', 'الظهر'],
 ])
 
 /** A word of a table, allowing «و» «ب» «ل» «ال» in front of it. */
@@ -138,8 +143,21 @@ const momentName = (tokens: string[]) =>
     .map((t) => sameWord[t] ?? t)
     .join(' ')
 
+// «it s» and «I m» are English, not sizes
+const contraction = /^(?:it|i|that|what|he|she|let|there)$/
+const beforeLetter = /^(?:خلها|خله|خليها|خليه|صار|لا|،|to)$/
+
+/** `s`, `m` and `l` are sizes only where a size is being given; a search lists them bare. */
+function letterSize(tokens: string[], i: number, search: boolean) {
+  const before = tokens[i - 1] ?? ''
+  if (sizeWord.test(before) || sizeWord.test(tokens[i - 2] ?? '')) return true
+  if (search) return !contraction.test(before) && !/^\d/.test(before)
+  if (before === 'it') return tokens[i - 2] === 'make'
+  return tokens.length === 1 || beforeLetter.test(before)
+}
+
 /** Every detail a text names. `money` are amounts the budget check has already claimed. */
-function read(written: string[], money: readonly number[]) {
+function read(written: string[], money: readonly number[], search = false) {
   const tokens = written.map((t) => spoken.get(t) ?? t)
   const found: Detail[] = []
   const taken = new Set<number>()
@@ -172,7 +190,12 @@ function read(written: string[], money: readonly number[]) {
     const size = look(sizes, token)
     // «وسط البلد» is downtown, not a size
     const downtown = size === 'medium' && /^(?:البلد|المدينه|السوق)$/.test(tokens[i + 1] ?? '')
-    if (size && !downtown) return add('size', size, i)
+    if (size && !downtown && (!/^[sml]$/.test(token) || letterSize(tokens, i, search)))
+      return add('size', size, i)
+    // «a couple of offices» is two; «a flat for a couple» is people
+    const counted = look(units, tokens[tokens[i + 1] === 'of' ? i + 2 : i + 1] ?? '')
+    if (token === 'couple' && (tokens[i + 1] === 'of' || (search && counted)))
+      return add('count', '2', i, i, counted ?? '')
     const dual = look(duals, token)
     if (dual) return add('count', '2', i, i, dual)
     if (alone.has(token.replace(/^و?ل?/, '')) && !known(before) && !/^\d|^كل$/.test(before))
@@ -185,7 +208,9 @@ function read(written: string[], money: readonly number[]) {
     const noun =
       /^\p{L}/u.test(next) && !notNoun.test(next) && !taken.has(a.end + 1) && !known(next)
     const unit = noun ? (look(units, next) ?? next.replace(/^ال/, '')) : ''
-    if (/^\d{7,}$/.test(tokens[a.start]!) || /^[a-z]$/.test(before)) continue
+    // «S24» and «A1» are names; the «s» of «it s five» is not
+    const named = /^[a-z]$/.test(before) && /^\d/.test(tokens[a.start]!)
+    if (/^\d{7,}$/.test(tokens[a.start]!) || named) continue
     if (money.includes(a.value) || /^(?:ريال|ر|sar|sr)$/.test(next)) continue
     if (budgetWord.test(before) || budgetWord.test(earlier)) continue
     if (limit.test(before) || (/^(?:من|عن|than)$/.test(before) && limit.test(earlier))) continue
@@ -204,7 +229,7 @@ function read(written: string[], money: readonly number[]) {
 
 // «صار عندي تسريب» tells what happened, it changes nothing
 const changeVerb =
-  /(?:^| )و?(?:خلها|خله|خليها|خليه|خليهم|خلهم|خلوها|خلنا|غير|غيرها|غيره|عدل|عدلها|بدل|بدال|بدلها|حولها|صار(?! (?:عندي|عندنا|لي|لنا|معي|معنا|فيه|في|له|ما|تسرب|يسرب|تهرب|تطلع|تطفي|يطفي|تفصل|يفصل))|صارت(?! (?:تسرب|تهرب|تطلع|تطفي|تفصل|تنقط|تخر|تعلق|ترجف|تسخن))|صاروا|صرنا|تغير|قدمها|قدمه|اخرها|اخره|اجلها|اجله|قصدي|اقصد|غلطت|رجعها|رجعه|change|make|instead|actually|sorry)(?: |$)|^(?:لا|بلاش) /
+  /(?:^| )و?(?:خلها|خله|خليها|خليه|خليهم|خلهم|خلوها|خلنا|غير|غيرها|غيره|عدل|عدلها|بدل|بدال|بدلها|حولها|صار(?! (?:عندي|عندنا|لي|لنا|معي|معنا|فيه|في|له|ما|تسرب|يسرب|تهرب|تطلع|تطفي|يطفي|تفصل|يفصل))|صارت(?! (?:تسرب|تهرب|تطلع|تطفي|تفصل|تنقط|تخر|تعلق|ترجف|تسخن))|صاروا|صرنا|تغير|قدمها|قدمه|اخرها|اخره|اجلها|اجله|قصدي|اقصد|غلطت|رجعها|رجعه|change|make|instead|actually|sorry)(?: |$)|^(?:لا|بلاش) |^no (?!problem|worries|rush)/
 const preferred =
   /(?:^| )(?:احسن|انسب|افضل|ازين|تكفي|يكفي|يكفيني|يناسبني|تناسبني|better)(?: |$)|(?:^| )(?:اكثر|زادت|زاد|نقص|ما يكفي|ما تكفي|(?:طلع|طلعت|صار) (?:صغير|صغيره|كبير|كبيره|ضيق|واسع))(?: |$)/
 // «العيال يبون الجمعه» moves a booking; a wish for another colour may be a second thing
@@ -325,7 +350,7 @@ export function detailWords(
       owner.push(w)
     }
   })
-  const found = read(tokens, [])
+  const found = read(tokens, [], true)
   const gone = found.filter((d) => stale.some((s) => same(s, d)) && !live.some((l) => same(l, d)))
   /** A word goes only when all of it says the stale thing: «S24» and «3XL» stay whole. */
   const whole = (w: number, start: number, end: number) =>

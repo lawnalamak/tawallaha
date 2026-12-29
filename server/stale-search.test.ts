@@ -151,6 +151,18 @@ const changed: Case[] = [
     'مستودع 500',
   ],
   ['only the old figure goes', ['أبي ٥٠ منيو', 'خلها ١٥٠'], 'منيو 150 50', 'منيو 150'],
+  [
+    'a prayer time in English',
+    ['I need an electrician tomorrow afternoon', 'no, make it after Isha'],
+    'electrician tomorrow afternoon Isha',
+    'electrician tomorrow Isha',
+  ],
+  [
+    'a couple of, then five',
+    ['I need wiring for a couple of offices', "no, it's five offices now"],
+    'wiring couple offices five',
+    'wiring offices five',
+  ],
   // Another request
   ['the request before', ['أبي كوشة ذهبي يوم الخميس', 'طلب ثاني، أبي سباك'], 'سباك الخميس ذهبي', 'سباك'],
 ]
@@ -194,6 +206,13 @@ const stands: Case[] = [
     'a second room without «and»',
     ['أبي دهان أبيض للصالة', 'غرفة النوم خلها بيج'],
     'دهان أبيض صالة بيج غرفة نوم',
+    '',
+  ],
+  ['a married couple', ['flat for a couple', 'make it 5 rooms'], 'flat couple 5 rooms', ''],
+  [
+    'an apostrophe is no size',
+    ['I need a shirt size M', "make it blue, it's for work"],
+    'shirt M blue work',
     '',
   ],
   ['another thing counted', ['أبي شقة ٣ غرف', 'خلها دورين'], 'شقة 3 غرف دورين', ''],
