@@ -6,7 +6,7 @@ import { forgetStored } from '../features/EmailCode'
 import { SimulationBar } from '../features/SimulationBar'
 import { DutyBar, useBranchLabel } from '../features/DutyBar'
 import { clearSystemAlerts, useArrivals } from './alerts'
-import { SIMULATOR } from './mode'
+import { NATIVE, SIMULATOR } from './mode'
 import { API_BASE } from '../data/apiBase'
 import { Button } from '../ui/core'
 import { errorText, useApp, useData, useWorkspace } from './context'
@@ -122,7 +122,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </header>
           <DutyBar />
           <main className="main" id="main" tabIndex={-1}>
-            {!SIMULATOR && <Receiver key={ws.business.id} />}
+            {/* The installed app asks for no call or microphone permission. */}
+            {!SIMULATOR && !NATIVE && <Receiver key={ws.business.id} />}
             {children}
           </main>
         </div>

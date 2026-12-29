@@ -9,7 +9,19 @@ export default defineConfig({
   base: './',
   // The install manifest, icons and service worker; a single-file build cannot carry them.
   publicDir: process.env.PARTNER_SINGLE_FILE ? false : 'public',
-  plugins: [react()],
+  plugins: [
+    react(),
+    // The installed app gets one more script for the back button and links (mobile/native.js).
+    !!process.env.PARTNER_NATIVE && {
+      name: 'partner-native',
+      transformIndexHtml: {
+        order: 'pre' as const,
+        handler: () => [
+          { tag: 'script', attrs: { type: 'module', src: '/mobile/native.js' }, injectTo: 'body' as const },
+        ],
+      },
+    },
+  ],
   build: {
     outDir: fileURLToPath(new URL('../../../dist/partner-portal', import.meta.url)),
     emptyOutDir: true,

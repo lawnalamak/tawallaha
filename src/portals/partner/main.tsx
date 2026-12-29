@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import type { PartnerGateway } from '../../../shared/contracts/partner'
 import { App } from './app/App'
 import { AppProvider } from './app/context'
+import { NATIVE, SIMULATOR } from './app/mode'
 import { API_BASE } from './data/apiBase'
 import { changes } from './data/changes'
 import { httpDispatch, type DispatchGateway } from './data/dispatch'
@@ -34,7 +35,7 @@ async function start() {
   }
 
   // Installable web app. Only the real build: the preview and tests of it have no server to keep.
-  if (import.meta.env.PROD && import.meta.env.MODE !== 'simulator' && 'serviceWorker' in navigator)
+  if (import.meta.env.PROD && !SIMULATOR && !NATIVE && 'serviceWorker' in navigator)
     navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {})
 
   createRoot(document.getElementById('root')!).render(

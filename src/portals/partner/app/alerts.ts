@@ -3,7 +3,7 @@
  * app: that needs push from the server.
  */
 import { useEffect, useRef } from 'react'
-import { SIMULATOR } from './mode'
+import { NATIVE, SIMULATOR } from './mode'
 import { useApp, useWorkspace } from './context'
 
 const SOUND = 'tawallaha.partner.sound'
@@ -64,7 +64,7 @@ function chime() {
 
 /** System notifications go through the service worker, which only the real build registers. */
 export const systemAlerts = () =>
-  !SIMULATOR && 'Notification' in window && 'serviceWorker' in navigator
+  !SIMULATOR && !NATIVE && 'Notification' in window && 'serviceWorker' in navigator
 
 async function registration() {
   return systemAlerts() ? navigator.serviceWorker.getRegistration() : undefined

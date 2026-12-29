@@ -1,0 +1,27 @@
+{
+  "name": "tawallaha-business-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Android and iOS projects of the partner app. Independent of the repository root.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "web:live": "node build-web.mjs live",
+    "web:demo": "node build-web.mjs demo",
+    "sync:live": "npm run web:live && cap sync",
+    "sync:demo": "npm run web:demo && cap sync",
+    "android:demo": "npm run sync:demo && cd android && ./gradlew assembleDebug -PdemoData",
+    "android:live": "npm run sync:live && cd android && ./gradlew bundleRelease",
+    "ios:demo": "npm run sync:demo && cap open ios",
+    "ios:live": "npm run sync:live && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}
