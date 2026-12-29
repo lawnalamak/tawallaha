@@ -2,7 +2,7 @@
  * ترقية جهاز شغّل نسخة المحاكي على العنوان نفسه: لا يبقى ولا يُرسل إلا ما لحساب حقيقي.
  * منطق صرف يُختبر دون متصفح؛ يطبقه idb عند فتح القاعدة.
  */
-import type { Attachment } from '../../../../shared/contracts/personal'
+import { draftFiles, type Draft } from './draft-files'
 import { ENDED, GUEST_DRAFT, OUTBOX, outboxKey, type Queued } from './outbox'
 
 const simulated = (owner: unknown) => typeof owner === 'string' && owner.startsWith('demo-')
@@ -36,9 +36,7 @@ export function simulatorLeftovers(entries: Map<string, unknown>) {
     if (key.startsWith('demo:') || key === 'draft' || (key === 'owner' && !real(value))) remove.push(key)
     else if (key.startsWith('draft:')) {
       if (!real(key.slice('draft:'.length))) remove.push(key)
-      else
-        for (const a of (value as { attachments?: Attachment[] } | undefined)?.attachments ?? [])
-          files.add('blob:' + a.id)
+      else for (const a of draftFiles(value as Draft | undefined)) files.add('blob:' + a.id)
     }
   }
   remove.push(...keys.filter((key) => key.startsWith('blob:') && !files.has(key)))

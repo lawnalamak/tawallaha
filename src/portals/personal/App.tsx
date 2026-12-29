@@ -1,6 +1,6 @@
 import { DirectContact, useChannels } from './screens/Availability'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { CalendarDays, House, ListChecks, UserRound, WifiOff } from 'lucide-react'
+import { Bookmark, House, ListChecks, MessageCircle, UserRound, WifiOff } from 'lucide-react'
 import { useStore } from './data/store'
 import type { Key } from './i18n'
 import { copyText } from './lib/device'
@@ -8,10 +8,12 @@ import { go, goToSignIn, match, useRoute } from './lib/router'
 import { Account, ACCOUNT_PAGES, AccountSub, DeleteAccount, type AccountPage } from './screens/Account'
 import { Calendar } from './screens/Calendar'
 import { Chat } from './screens/Chat'
+import { Chats } from './screens/Chats'
 import { Compare } from './screens/Compare'
 import { Home } from './screens/Home'
 import { Notifications } from './screens/Notifications'
 import { RequestDetail } from './screens/RequestDetail'
+import { Saved } from './screens/Saved'
 import { Requests } from './screens/Requests'
 import { SignIn } from './screens/SignIn'
 import { LinkPhone, Welcome } from './screens/Welcome'
@@ -21,8 +23,9 @@ import { UnsavedDraft } from './ui/UnsavedDraft'
 
 const NAV: [string, Key, typeof House][] = [
   ['/', 'navHome', House],
+  ['/chats', 'navChats', MessageCircle],
   ['/requests', 'navRequests', ListChecks],
-  ['/calendar', 'navCalendar', CalendarDays],
+  ['/saved', 'navSaved', Bookmark],
   ['/account', 'navAccount', UserRound],
 ]
 
@@ -70,7 +73,11 @@ function screen(path: string) {
   const clean = path.split('?')[0]
   let params
   if (clean === '/') return <Home />
-  if (clean === '/chat') return <Chat />
+  // مفتاح لكل محادثة: لا يبقى تسجيل ولا ورقة مفتوحة عند الانتقال إلى أخرى.
+  if (clean === '/chat') return <Chat key="" />
+  if ((params = match('/chat/:id', clean))) return <Chat key={params.id} thread={params.id} />
+  if (clean === '/chats') return <Chats />
+  if (clean === '/saved') return <Saved />
   if (clean === '/requests') return <Requests />
   if ((params = match('/requests/:id', clean))) return <RequestDetail key={params.id} id={params.id} />
   if ((params = match('/requests/:id/compare', clean))) return <Compare key={params.id} id={params.id} />
@@ -199,7 +206,11 @@ export function App() {
       <nav className="nav" aria-label={t('appName')}>
         <Friend size={56} className="nav-mark" />
         {NAV.map(([path, key, Icon]) => {
-          const active = path === '/' ? route === '/' || route === '/chat' : route.startsWith(path)
+          // '/chats' يضيء أيضًا داخل المحادثة العامة ومحادثة أي طلب.
+          const active =
+            path === '/'
+              ? route === '/'
+              : route.startsWith(path) || (path === '/chats' && /^\/chat($|\/|\?)/.test(route))
           return (
             <a key={path} href={'#' + path} aria-current={active ? 'page' : undefined}>
               <Icon size={22} />

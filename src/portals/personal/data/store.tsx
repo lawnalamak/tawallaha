@@ -19,6 +19,13 @@ import { ENDED, nextToSend, owns, unclaimed, visible, type Queued } from './outb
 /** changed: العرض غير الذي رآه المستخدم. stale: تبدّل صاحب الشاشة قبل وصول الرد. */
 export type SendResult = 'ok' | 'queued' | 'unsaved' | 'network' | 'rejected' | 'changed' | 'stale'
 
+/** رسالة وصلت الخادم ولم يأتِ ردها بعد. */
+export const unanswered = (m: Message, all: Message[]) =>
+  m.from === 'me' &&
+  m.delivery === 'sent' &&
+  Date.now() - Date.parse(m.at) < 180_000 &&
+  !all.some((r) => r.from !== 'me' && r.replyTo === m.id)
+
 type Store = {
   gateway: Gateway
   data: Snapshot | null
@@ -376,14 +383,7 @@ export function StoreProvider({ gateway, children }: { gateway: Gateway; childre
 
   // الرد يُصنع على الخادم بعد استلام الرسالة، فنسأل عنه كل ثانيتين ما دام منتظرًا.
   const awaiting =
-    gateway.mode === 'server' &&
-    !!data?.messages.some(
-      (m) =>
-        m.from === 'me' &&
-        m.delivery === 'sent' &&
-        Date.now() - Date.parse(m.at) < 180_000 &&
-        !data.messages.some((r) => r.from !== 'me' && r.replyTo === m.id),
-    )
+    gateway.mode === 'server' && !!data?.messages.some((m) => unanswered(m, data.messages))
   useEffect(() => {
     if (!awaiting) return
     const timer = window.setInterval(pollVisible, 2000)

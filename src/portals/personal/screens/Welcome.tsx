@@ -137,7 +137,11 @@ function PhoneForm() {
           setLink(null)
         }
       } catch (error) {
-        if (alive && error instanceof GatewayError && (error.kind === 'auth' || error.kind === 'identity')) {
+        if (
+          alive &&
+          error instanceof GatewayError &&
+          (error.kind === 'auth' || error.kind === 'identity')
+        ) {
           clearInterval(timer)
           setLink(null)
           await reload()

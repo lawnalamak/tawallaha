@@ -10,7 +10,7 @@ export function useChannels(active: boolean) {
   useEffect(() => {
     if (!active) return
     const again = () => {
-      if (document.visibilityState === 'visible') setRound(n => n + 1)
+      if (document.visibilityState === 'visible') setRound((n) => n + 1)
     }
     document.addEventListener('visibilitychange', again)
     window.addEventListener('online', again)

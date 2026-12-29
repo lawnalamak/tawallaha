@@ -8,7 +8,7 @@ import { useAct } from './actions'
 import { AttachmentView } from './Attachments'
 import { AppointmentCard, ApprovalCard, OffersSummary, ResultCard } from './cards'
 import { Friend, Sheet } from './common'
-import { setDraft } from '../data/draft'
+import { setThreadDraft } from '../data/draft'
 import { usePrefs } from './prefs'
 
 const LONG = 500
@@ -33,7 +33,7 @@ function RichText({ text }: { text: string }) {
   )
 }
 
-export function MessageView({ message }: { message: Message }) {
+export function MessageView({ message, thread }: { message: Message; thread?: string }) {
   const { t, fmt, toast } = usePrefs()
   const act = useAct()
   const [reporting, setReporting] = useState(false)
@@ -44,6 +44,8 @@ export function MessageView({ message }: { message: Message }) {
   const text = long && !open ? message.text.slice(0, LONG) + '…' : message.text
   const replied = message.replyTo ? messages.find((m) => m.id === message.replyTo) : undefined
   const mine = message.from === 'me'
+  // في العامة وحدها: أي طلب تخصه الرسالة، كما ربطها الخادم أو صاحبها.
+  const tag = thread ? undefined : data?.requests.find((r) => r.id === message.requestId)
   const volatile = mine && unsaved.has(message.id)
   const copy = () => void copyText(message.text).then((ok) => toast(ok ? 'copied' : 'errGeneric'))
 
@@ -85,6 +87,11 @@ export function MessageView({ message }: { message: Message }) {
       <div className="meta">
         <time dateTime={message.at}>{fmt.short(message.at)}</time>
         {message.channel === 'whatsapp' && <span>{t('viaWhatsApp')}</span>}
+        {tag && (
+          <a className="tag" href={'#/chat/' + encodeURIComponent(tag.id)}>
+            {t('requestTag', { ref: tag.ref })}
+          </a>
+        )}
         {volatile && <span className="error">{t('notSaved')}</span>}
         {message.delivery === 'queued' && !volatile && (
           <span className="queued">
@@ -121,7 +128,11 @@ export function MessageView({ message }: { message: Message }) {
             <button
               className="link"
               onClick={() => {
-                setDraft((d) => ({ ...d, replyTo: message.id, requestId: message.requestId }))
+                setThreadDraft(thread, (d) => ({
+                  ...d,
+                  replyTo: message.id,
+                  requestId: message.requestId,
+                }))
                 setMenu(false)
                 document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus()
               }}

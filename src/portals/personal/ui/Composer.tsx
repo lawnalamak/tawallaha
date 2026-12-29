@@ -7,7 +7,8 @@ import {
   draftScope,
   EMPTY_DRAFT,
   onWiped,
-  setDraft,
+  part,
+  setThreadDraft,
   subscribeDraft,
   type Draft,
 } from '../data/draft'
@@ -30,10 +31,19 @@ function useDraft() {
   return draft
 }
 
-export function Composer({ onSent }: { onSent?: () => void }) {
+/** `thread`: محادثة طلب بعينه، فتُرسل ضمنه ولها مسودتها. دونه العامة. */
+export function Composer({
+  thread,
+  onSent,
+}: {
+  thread?: string
+  onSent?: (requestId?: string) => void
+}) {
   const { t, toast } = usePrefs()
   const { data, send, messages } = useStore()
-  const draft = useDraft()
+  const draft = part(useDraft(), thread)
+  const here = () => part(currentDraft(), thread)
+  const setDraft = (update: (d: Draft) => Draft) => setThreadDraft(thread, update)
   const [linking, setLinking] = useState(false)
   const [similar, setSimilar] = useState<Request | null>(null)
   const [busy, setBusy] = useState(false)
@@ -67,14 +77,14 @@ export function Composer({ onSent }: { onSent?: () => void }) {
     since = Date.now(),
   ) {
     if (blob.size > MAX_BYTES) return toast('tooBig')
-    if (currentDraft().attachments.length >= 10) return toast('tooMany')
+    if (here().attachments.length >= 10) return toast('tooMany')
     const id = crypto.randomUUID()
     await idb.set('blob:' + id, blob)
     add({ ...meta, id, mime: blob.type || 'application/octet-stream', size: blob.size }, scope, since)
   }
   function add(item: Attachment, scope = draftScope(), since = Date.now()) {
-    if (scope === draftScope() && currentDraft().attachments.length >= 10) return toast('tooMany')
-    void addAttachment(scope, item, since)
+    if (scope === draftScope() && here().attachments.length >= 10) return toast('tooMany')
+    void addAttachment(scope, item, since, thread)
   }
   function removeAttachment(id: string) {
     void idb.del('blob:' + id)
@@ -126,9 +136,10 @@ export function Composer({ onSent }: { onSent?: () => void }) {
   }
 
   async function submit(mode?: 'same' | 'new') {
-    const current = currentDraft()
+    const current = here()
     if (sending.current || (!current.text.trim() && !current.attachments.length)) return
-    let requestId = current.requestId
+    // داخل محادثة الطلب الطلب معروف؛ خارجها لا يُربط إلا باختيار صريح.
+    let requestId = thread ?? current.requestId
     if (!requestId && !mode && current.text.trim()) {
       const words = normalizeText(current.text)
       const open = data?.requests.find(
@@ -154,14 +165,14 @@ export function Composer({ onSent }: { onSent?: () => void }) {
       )
       if (result === 'queued' && !navigator.onLine) toast('offline')
       if (result === 'rejected') toast('errRejected')
-      onSent?.()
+      onSent?.(requestId)
     } finally {
       sending.current = false
       setBusy(false)
     }
   }
 
-  const about = data?.requests.find((r) => r.id === draft.requestId)
+  const about = thread ? undefined : data?.requests.find((r) => r.id === draft.requestId)
   const replied = messages.find((m) => m.id === draft.replyTo)
   const ready = !!(draft.text.trim() || draft.attachments.length)
 

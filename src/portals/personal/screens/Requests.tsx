@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CalendarDays } from 'lucide-react'
 import type { Request, Snapshot } from '../../../../shared/contracts/personal'
 import { useStore } from '../data/store'
 import { normalizeText } from '../lib/format'
@@ -50,7 +51,14 @@ export function Requests() {
   )
 
   return (
-    <Page title={t('navRequests')}>
+    <Page
+      title={t('navRequests')}
+      actions={
+        <a className="icon" href="#/calendar" aria-label={t('navCalendar')} title={t('navCalendar')}>
+          <CalendarDays size={21} />
+        </a>
+      }
+    >
       {data.requests.length > 0 && (
         <>
           <input

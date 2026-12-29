@@ -164,7 +164,7 @@ main:focus-visible {
   bottom: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--bg);
@@ -420,10 +420,6 @@ textarea {
 .home-empty p {
   color: var(--muted);
   max-width: 32em;
-}
-.home-links {
-  display: flex;
-  gap: 20px;
 }
 .dock {
   margin-top: auto;
@@ -684,20 +680,38 @@ textarea {
   align-items: center;
   gap: 4px;
 }
-.progress {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
-}
-.progress a {
+.thread-bar .link {
   display: flex;
   align-items: center;
   gap: 8px;
-  text-decoration: none;
-  color: var(--ink);
   font-size: 0.85rem;
 }
-.progress b {
-  flex: 1;
+.tag {
+  color: var(--link);
+  font-weight: 600;
+}
+.conversation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.conversation strong,
+.conversation span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.conversation time,
+.conversation span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.conversation > span {
+  grid-column: 1 / -1;
 }
 .dot {
   width: 9px;

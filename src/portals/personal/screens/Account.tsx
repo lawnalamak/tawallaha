@@ -149,6 +149,10 @@ export function Account() {
       />
 
       <nav className="menu-list">
+        <a href="#/calendar">
+          {t('navCalendar')}
+          <ChevronLeft className="flip" size={18} />
+        </a>
         {ACCOUNT_PAGES.filter((page) => !(page === 'install' && isNative())).map((page) => (
           <a key={page} href={'#/account/' + page}>
             {t(titles[page])}

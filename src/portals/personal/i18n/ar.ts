@@ -26,6 +26,14 @@ export default {
   navRequests: 'طلباتي',
   navCalendar: 'مواعيدي',
   navAccount: 'حسابي',
+  navChats: 'المحادثات',
+  navSaved: 'المحفوظات',
+  generalChat: 'المحادثة العامة',
+  searchChats: 'ابحث في المحادثات',
+  requestTag: 'طلب {ref}',
+  requestDetails: 'تفاصيل الطلب',
+  savedOffers: 'العروض المحفوظة',
+  emptySaved: 'لا شيء محفوظ بعد. احفظ طلبًا أو عرضًا ليظهر هنا.',
   notifications: 'التنبيهات',
 
   intro1: 'اكتب أو سجّل أو صوّر. بلهجتك وبدون نماذج.',
@@ -80,8 +88,6 @@ export default {
   yourTurn: 'دورك',
   onUs: 'علينا',
   homeEmpty: 'أي شيء يشغلك: موعد، عطل، سعر، مورد، هدية. اكتبه مثل ما تقوله.',
-  lastActive: 'أكمل آخر طلب',
-  openChat: 'كل المحادثة',
 
   placeholder: 'اكتب طلبك هنا…',
   attach: 'إرفاق ملف أو صورة',

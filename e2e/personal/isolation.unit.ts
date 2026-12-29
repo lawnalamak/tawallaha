@@ -76,6 +76,20 @@ test('الترقية من المحاكي تبقي ما للحساب الحقيق
   )
 })
 
+test('الترقية لا تمسح مرفق مسودة محادثة طلب لحساب حقيقي', () => {
+  const clean = simulatorLeftovers(
+    new Map<string, unknown>([
+      ['demo:state', {}],
+      [
+        'draft:' + REAL,
+        { text: '', attachments: [], threads: { r1: { text: '', attachments: [{ id: 't1' }] } } },
+      ],
+      ['blob:t1', 1],
+    ]),
+  )
+  assert.deepEqual(clean.remove, ['demo:state'])
+})
+
 test('جهاز لم يشغّل المحاكي لا يُمس', () => {
   const clean = simulatorLeftovers(
     new Map<string, unknown>([

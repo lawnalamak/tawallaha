@@ -4,7 +4,6 @@ import { useStore } from '../data/store'
 import { go } from '../lib/router'
 import { ApprovalCard, RequestRow } from '../ui/cards'
 import { Friend } from '../ui/common'
-import { setDraft } from '../data/draft'
 import { Composer } from '../ui/Composer'
 import { usePrefs } from '../ui/prefs'
 
@@ -22,7 +21,6 @@ export function Home() {
     (r) => !waiting.has(r.id) && !['offers', 'problem', 'completed', 'cancelled'].includes(r.status),
   )
   const unread = data?.notifications.filter((n) => !n.read).length ?? 0
-  const last = requests.find((r) => !['completed', 'cancelled'].includes(r.status))
 
   return (
     <section className="page home">
@@ -83,27 +81,8 @@ export function Home() {
           )}
         </div>
       )}
-      <div className="home-links">
-        {last && (
-          <button
-            className="link"
-            onClick={() => {
-              setDraft((d) => ({ ...d, requestId: last.id }))
-              go('/chat')
-            }}
-          >
-            {t('lastActive')}
-          </button>
-        )}
-        {messages.length > 0 && (
-          <button className="link" onClick={() => go('/chat')}>
-            {t('openChat')}
-          </button>
-        )}
-      </div>
-
       <div className="dock">
-        <Composer onSent={() => go('/chat')} />
+        <Composer onSent={(id) => go(id ? '/chat/' + encodeURIComponent(id) : '/chat')} />
       </div>
     </section>
   )

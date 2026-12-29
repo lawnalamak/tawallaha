@@ -1,9 +1,10 @@
-/** مسودة واحدة لكل حساب، تنتقل بين الرئيسية والمحادثة وتبقى بعد إغلاق التطبيق. */
+/** مسودة لكل حساب: العامة (الرئيسية والمحادثة) ومسودة لكل محادثة طلب، وتبقى بعد إغلاق التطبيق. */
 import type { Attachment } from '../../../../shared/contracts/personal'
+import { draftFiles, type Draft, type ThreadDraft } from './draft-files'
 import { idb } from './idb'
 import { ENDED, GUEST_DRAFT } from './outbox'
 
-export type Draft = { text: string; attachments: Attachment[]; requestId?: string; replyTo?: string }
+export type { Draft } from './draft-files'
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
 
 /** مسودة الضيف بعد انتهاء جلسة حساب تُحفظ له وحده، ولكل فتح للصفحة مفتاحه فلا تكتب فوق سابقتها. */
@@ -19,7 +20,9 @@ let typedAsGuest = false
 const listeners = new Set<(draft: Draft) => void>()
 const wipedListeners = new Set<(id: string) => void>()
 const publish = () => listeners.forEach((fn) => fn(cached ?? EMPTY_DRAFT))
-const filled = (draft?: Draft | null) => !!draft && !!(draft.text.trim() || draft.attachments.length)
+const written = (draft: ThreadDraft) => !!(draft.text.trim() || draft.attachments.length)
+const filled = (draft?: Draft | null) =>
+  !!draft && (written(draft) || Object.values(draft.threads ?? {}).some(written))
 
 export const currentDraft = () => cached ?? EMPTY_DRAFT
 
@@ -34,9 +37,9 @@ const volatileFiles = new Set<string>()
 /** المسودة لم تُكتب في آخر محاولة: مرجع مرفقها يضيع بإغلاق الصفحة. */
 let draftLost = false
 const lostFile = (a: Attachment) => idb.volatile('blob:' + a.id)
-const orphaned = () => draftLost && currentDraft().attachments.length > 0
+const orphaned = () => draftLost && draftFiles(currentDraft()).length > 0
 /** مرفق في المسودة المعروضة يضيع بإغلاق الصفحة. */
-export const draftUnsaved = () => orphaned() || currentDraft().attachments.some(lostFile)
+export const draftUnsaved = () => orphaned() || draftFiles(currentDraft()).some(lostFile)
 /** مرفق مسودة في الذاكرة وحدها، لأي حساب: يُسأل قبل الإغلاق. */
 export const fileAtRisk = () => orphaned() || [...volatileFiles].some((id) => idb.volatile('blob:' + id))
 
@@ -68,6 +71,26 @@ export function setDraft(update: (draft: Draft) => Draft) {
     })
 }
 
+/** مسودة محادثة طلب بعينه، أو العامة (`undefined`). */
+export const part = (draft: Draft, thread?: string): Draft =>
+  thread ? (draft.threads?.[thread] ?? EMPTY_DRAFT) : draft
+
+/** يعدّل مسودة محادثة واحدة ولا يمس غيرها. */
+export function setThreadDraft(thread: string | undefined, update: (draft: Draft) => Draft) {
+  setDraft((all) => {
+    if (!thread) {
+      const { threads, ...general } = all
+      const next = update(general)
+      return threads ? { ...next, threads } : next
+    }
+    const { text, attachments, replyTo } = update(part(all, thread))
+    const threads = { ...all.threads }
+    if (text || attachments.length || replyTo) threads[thread] = { text, attachments, replyTo }
+    else delete threads[thread]
+    return { ...all, threads }
+  })
+}
+
 /** من تُنسب إليه المسودة الآن: الحساب المؤكد، أو آخر حساب لم يخرج. `null`: ضيف. */
 export const draftScope = () => owner ?? after
 
@@ -75,16 +98,22 @@ export const draftScope = () => owner ?? after
  * مرفق بدأ لحساب ثم تبدل الحساب قبل اكتماله (تسجيل، موقع): يُضم إلى مسودة من بدأه.
  * وإن مُسح ذلك الحساب بعد بدئه (`since`) فلا يُحفظ منه شيء.
  */
-export function addAttachment(scope: string | null, item: Attachment, since = Date.now()) {
+export function addAttachment(
+  scope: string | null,
+  item: Attachment,
+  since = Date.now(),
+  thread?: string,
+) {
   return exclusive(async () => {
     if (scope && ((await idb.get<number>(wipedKey(scope))) ?? 0) >= since)
       return idb.del('blob:' + item.id)
     if (idb.volatile('blob:' + item.id)) volatileFiles.add(item.id)
     if (!scope || scope === draftScope())
-      return setDraft((d) => ({ ...d, attachments: [...d.attachments, item] }))
+      return setThreadDraft(thread, (d) => ({ ...d, attachments: [...d.attachments, item] }))
     const key = 'draft:' + scope
     const saved = await idb.get<Draft>(key)
-    await idb.set(key, join(saved, { ...EMPTY_DRAFT, attachments: [item] }))
+    const one = { ...EMPTY_DRAFT, attachments: [item] }
+    await idb.set(key, join(saved, thread ? { ...EMPTY_DRAFT, threads: { [thread]: one } } : one))
   })
 }
 
@@ -135,14 +164,18 @@ async function leftAfter(id: string) {
   return found ? [...new Map([...found.disk, ...found.held])] : []
 }
 
-const join = (a: Draft | undefined, b: Draft): Draft =>
-  a && filled(a)
-    ? {
-        ...a,
-        text: [a.text, b.text].filter(Boolean).join('\n'),
-        attachments: [...a.attachments, ...b.attachments].slice(0, 10),
-      }
-    : b
+const merge = <T extends ThreadDraft>(a: T, b: ThreadDraft): T => ({
+  ...a,
+  text: [a.text, b.text].filter(Boolean).join('\n'),
+  attachments: [...a.attachments, ...b.attachments].slice(0, 10),
+})
+const join = (a: Draft | undefined, b: Draft): Draft => {
+  if (!a || !filled(a)) return b
+  const threads = { ...a.threads }
+  for (const [id, draft] of Object.entries(b.threads ?? {}))
+    threads[id] = threads[id] ? merge(threads[id], draft) : draft
+  return { ...merge(a, b), threads }
+}
 
 /**
  * عند تغير الحساب تظهر مسودته هو. مسودة الضيف وحدها تنتقل إلى الحساب، لأنها لا تُرسل إلا بضغطه:
@@ -193,11 +226,11 @@ export function forgetDraft(of = owner) {
       cached = null
       publish()
     }
-    for (const item of draft?.attachments ?? []) await idb.del('blob:' + item.id)
+    for (const item of draftFiles(draft)) await idb.del('blob:' + item.id)
     await idb.del(key)
     if (!of) return
     for (const [left, saved] of await leftAfter(of)) {
-      for (const item of saved.attachments) await idb.del('blob:' + item.id)
+      for (const item of draftFiles(saved)) await idb.del('blob:' + item.id)
       await idb.del(left)
     }
   })

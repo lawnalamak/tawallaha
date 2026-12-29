@@ -221,7 +221,9 @@ export function Compare({ id }: { id: string }) {
             <button
               className="link"
               onClick={() =>
-                void act({ type: 'request.alternatives', requestId: id }).then((ok) => ok && go('/chat'))
+                void act({ type: 'request.alternatives', requestId: id }).then(
+                  (ok) => ok && go('/chat/' + encodeURIComponent(id)),
+                )
               }
             >
               {t('alternatives')}
