@@ -1,10 +1,11 @@
 /**
- * Takes out of a search the city or budget the customer has since replaced, refused or cancelled,
- * or that belongs to a request made before. It only removes words, so nothing new can leave. Read
- * from the customer's own turns, oldest first. A backstop over wording: what it does not recognise
- * stays as the model wrote it.
+ * Takes out of a search what the customer has since replaced, refused or cancelled: the city and
+ * budget here, the day, hour, count, colour and size in stale-details.ts. It only removes words, so
+ * nothing new can leave. Read from the customer's own turns, oldest first. A backstop over wording:
+ * what it does not recognise stays as the model wrote it.
  */
 import { cities, cityRoles, startsThere } from './details.js'
+import { detailWords, staleDetails } from './stale-details.js'
 import { amounts, standing } from './values.js'
 import { tokenize } from './words.js'
 
@@ -60,6 +61,7 @@ export function staleValues(turns: readonly string[]) {
   const replaced = new Set<number>()
   const dropped = new Set<number>()
   const setAside = new Set<number>()
+  const heard: { tokens: string[]; money: number[] }[] = []
   let last: { folded: string; cities: number; numbers: number[] } = {
     folded: '',
     cities: 0,
@@ -69,6 +71,7 @@ export function staleValues(turns: readonly string[]) {
     // A picture's description is not the customer's words
     if (turn.includes('[image-description]')) continue
     const tokens = tokenize(turn)
+    const written = [...tokens]
     if (tokens[0] === 'لا' && answersNo.test(tokens[1] ?? '')) tokens[0] = '،'
     const folded = tokens.join(' ')
     const mentions = cities(tokens).flatMap((m) => ('city' in m ? [m] : []))
@@ -134,6 +137,8 @@ export function staleValues(turns: readonly string[]) {
       correction.test(folded) &&
       standingAmounts.length === 1 &&
       only!.value >= 100 &&
+      // «خله ٦٠٠» beside a budget of 300,000 is a size, not money
+      money.some((v) => only!.value >= v / 10 && only!.value <= v * 10) &&
       (only!.end === tokens.length - 1 || currency.test(tokens[only!.end + 1] ?? ''))
     )
       said = [only!.value]
@@ -145,6 +150,7 @@ export function staleValues(turns: readonly string[]) {
         setAside.delete(value)
       }
     }
+    heard.push({ tokens: written, money: said })
     last = { folded, cities: mentions.length, numbers: standingAmounts.map((a) => a.value) }
   }
   // «نرجع للكهربائي» brings the first request's values back; what was refused stays refused
@@ -153,16 +159,21 @@ export function staleValues(turns: readonly string[]) {
   for (const c of live) staleCities.delete(c.id)
   const staleNumbers = new Set([...dropped, ...(returning ? [] : setAside)])
   for (const value of [...money, ...last.numbers]) staleNumbers.delete(value)
-  return { cities: staleCities, numbers: staleNumbers }
+  const details = staleDetails(heard, returning)
+  // A figure the customer still counts by is not the old budget
+  for (const d of details.live) if (d.kind === 'count') staleNumbers.delete(Number(d.value))
+  return { cities: staleCities, numbers: staleNumbers, details }
 }
 
 /** The query without the words that name a stale city or amount. */
 export function withoutStale(query: string, turns: readonly string[]) {
   const stale = staleValues(turns)
-  if (!stale.cities.size && !stale.numbers.size) return query
+  if (!stale.cities.size && !stale.numbers.size && !stale.details.stale.length) return query
   const words = query.split(/\s+/).filter(Boolean)
+  const said = detailWords(words, stale.details)
   const kept: string[] = []
   for (let i = 0; i < words.length; i++) {
+    if (said.has(i)) continue
     // «خميس مشيط» is one city in two words
     const size = [2, 1].find((n) => {
       const tokens = tokenize(words.slice(i, i + n).join(' '))
@@ -179,8 +190,11 @@ export function withoutStale(query: string, turns: readonly string[]) {
       i += size - 1
       continue
     }
-    const numbers = amounts(tokenize(words[i]!))
-    if (numbers.length === 1 && stale.numbers.has(numbers[0]!.value)) continue
+    const tokens = tokenize(words[i]!)
+    const numbers = amounts(tokens)
+    // «S24» is a name, not the figure 24
+    const bare = tokens.slice(0, numbers[0]?.start).every((t) => /^[بلو]$/.test(t))
+    if (numbers.length === 1 && bare && stale.numbers.has(numbers[0]!.value)) continue
     kept.push(words[i]!)
   }
   return kept.join(' ')
