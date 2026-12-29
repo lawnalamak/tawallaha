@@ -192,6 +192,10 @@ export function problems(cases: Case[], full = false) {
     }
   }
   for (const [g, n] of groups) if (n !== 10) found.push(`${g} holds ${n} cases, not 10`)
+  for (const sector of new Set(cases.map((c) => c.sector))) {
+    const n = [...groups.keys()].filter((g) => g.startsWith(sector + '-')).length
+    if (n !== 5) found.push(`${sector} has ${n} categories, not 5`)
+  }
   if (full) {
     const sectors = new Set(cases.map((c) => c.sector))
     if (sectors.size !== 20) found.push(`${sectors.size} sectors, not 20`)
