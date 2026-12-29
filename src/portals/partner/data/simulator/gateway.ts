@@ -35,9 +35,11 @@ import { listOf, redact, seesBranch } from '../../domain/views'
 import { applyAction } from './actions'
 import { cleanEmail, identityFor, resendChallenge, startChallenge, takeCode } from './auth'
 import { customerEvent, generate, type CustomerEvent } from './customer'
+import { holderOf, simulatorDispatch } from './dispatch'
 import { createPartner } from './partner'
 import { DEMO_EMAIL, DEMO_INVITE, DEMO_INVITE_EXPIRED, iso, seed } from './seed'
 import { browserStore, memoryStore, STORAGE_KEY, type Store } from './store'
+import type { DispatchGateway } from '../dispatch'
 import type { SimRequest, SimState } from './types'
 
 const HOUR = 3_600_000
@@ -56,6 +58,18 @@ export class SimulatorGateway implements PartnerGateway {
   private latency: number
   /** When true every call fails as if the connection dropped. */
   offline = false
+  /** Task distribution and team invitations over the same made-up data. */
+  readonly dispatch: DispatchGateway = simulatorDispatch({
+    state: () => this.state,
+    context: () => this.context(),
+    visible: () => this.visible(),
+    wait: () => this.wait(),
+    now: () => this.now(),
+    commit: () => this.commit(),
+    signIn: (businessId, employeeId) => this.signIn(businessId, employeeId),
+    subscribe: (listener) => this.subscribe(listener),
+    replay: (key, payload) => this.replay(key, payload),
+  })
 
   constructor({ store = memoryStore(), now = Date.now, latency = 0 }: Options = {}) {
     this.store = store
@@ -294,6 +308,15 @@ export class SimulatorGateway implements PartnerGateway {
     return found?.[0] ?? null
   }
 
+  /** Simulates an invited person having proven their number, with no account signed in. */
+  provePhone(input: string) {
+    const phone = normalizePhone(input)
+    if (!phone) throw new PartnerError('invalid', 'phone')
+    this.state.session = null
+    this.state.phoneProof = { phone, expiresAt: iso(this.now() + HOUR) }
+    this.commit()
+  }
+
   /** Simulates the WhatsApp verification step having succeeded. */
   async register(input: Signup): Promise<Session> {
     await this.wait()
@@ -397,6 +420,9 @@ export class SimulatorGateway implements PartnerGateway {
     if (!allows(me.role, commandPermission(command.type))) throw new PartnerError('forbidden')
     const request = this.find(requestId)
     const { view } = request
+    const holder = holderOf(this.state, requestId)
+    if (me.role === 'technician' && holder && holder !== me.id && command.type !== 'view')
+      throw new PartnerError('forbidden')
     const receipt = this.replay(key, [requestId, command])
     if (receipt.done) return structuredClone(view)
     if (seen !== undefined && changesOffer(command.type) && seen !== offerMark(view.offers))

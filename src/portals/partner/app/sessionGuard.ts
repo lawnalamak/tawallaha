@@ -9,6 +9,8 @@ import {
   type PartnerGateway,
   type Session,
 } from '../../../../shared/contracts/partner'
+import type { DispatchSnapshot } from '../../../../shared/contracts/partner/dispatch'
+import type { DispatchGateway } from '../data/dispatch'
 
 export { identity }
 
@@ -46,18 +48,11 @@ export function sessionReader(
 
 const isRefusal = (error: unknown) => error instanceof PartnerError && error.code === 'unauthorized'
 
-export function guard(
-  gateway: PartnerGateway,
-  expected: string,
-  session: () => Promise<Session | null>,
-  /** The server refused data or a write with 401, whatever the session says. */
-  refused: () => void,
-): PartnerGateway {
-  // With a server, each request also names this identity, which closes the gap between check and send.
-  const target = gateway.boundTo?.(expected) ?? gateway
-  async function confirm() {
+/** Reads and writes that only answer the account a screen was drawn for. */
+function barrier(expected: string, session: () => Promise<Session | null>, refused: () => void) {
+  async function confirm(seen?: string | null) {
     const now = await session()
-    if (identity(now) !== expected)
+    if (identity(now) !== expected || (seen !== undefined && seen !== expected))
       throw new PartnerError('unauthorized', now ? 'account_changed' : 'unauthorized')
   }
   /** Data is handed over only if the session is still the same once it has arrived. */
@@ -85,6 +80,19 @@ export function guard(
       throw error
     }
   }
+  return { confirm, read, write }
+}
+
+export function guard(
+  gateway: PartnerGateway,
+  expected: string,
+  session: () => Promise<Session | null>,
+  /** The server refused data or a write with 401, whatever the session says. */
+  refused: () => void,
+): PartnerGateway {
+  // With a server, each request also names this identity, which closes the gap between check and send.
+  const target = gateway.boundTo?.(expected) ?? gateway
+  const { read, write } = barrier(expected, session, refused)
   return {
     mode: gateway.mode,
     session: () => gateway.session(),
@@ -103,5 +111,32 @@ export function guard(
     emailResend: (...args) => write(() => target.emailResend(...args)),
     linkEmailStart: (...args) => write(() => target.linkEmailStart(...args)),
     linkEmailVerify: (...args) => write(() => target.linkEmailVerify(...args)),
+  }
+}
+
+/** The same guard for task distribution. A snapshot also has to name the screen's own account. */
+export function guardDispatch(
+  gateway: DispatchGateway,
+  expected: string,
+  session: () => Promise<Session | null>,
+  refused: () => void,
+): DispatchGateway {
+  const target = gateway.boundTo(expected)
+  const { confirm, read, write } = barrier(expected, session, refused)
+  /** The snapshot says whose it is, so a mix-up is caught even if the session looks unchanged. */
+  async function mine<T extends DispatchSnapshot | null>(answer: Promise<T>): Promise<T> {
+    const data = await answer
+    if (data) await confirm(`${data.businessId}:${data.employeeId}:${data.role}`)
+    return data
+  }
+  return {
+    boundTo: (identity) => gateway.boundTo(identity),
+    subscribe: (listener) => gateway.subscribe(listener),
+    snapshot: () => mine(read(() => target.snapshot())),
+    act: (...args) => mine(write(() => target.act(...args))),
+    invites: () => target.invites(),
+    answerInvite: (...args) => target.answerInvite(...args),
+    registerDevice: (...args) => write(() => target.registerDevice(...args)),
+    removeDevice: (...args) => write(() => target.removeDevice(...args)),
   }
 }

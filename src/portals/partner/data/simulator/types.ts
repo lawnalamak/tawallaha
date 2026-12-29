@@ -9,6 +9,14 @@ export type SimRequest = {
   view: PartnerRequest
 }
 
+/** Who holds a request and how far they are, kept apart from the request itself. */
+export type SimTask = {
+  revision: number
+  employeeId: string | null
+  progress: 'assigned' | 'en_route' | 'arrived'
+  updatedAt: string
+}
+
 export type SimState = {
   version: 3
   /** Invitation code -> the one partner and request it was sent for. */
@@ -27,4 +35,9 @@ export type SimState = {
   session: Session | null
   /** idempotency key -> fingerprint of the payload it was used with */
   receipts: Record<string, string>
+  tasks?: Record<string, SimTask>
+  /** Employees who switched themselves off duty. */
+  offDuty?: string[]
+  /** A number proven by code, for someone who was invited to a team. */
+  phoneProof?: { phone: string; expiresAt: string }
 }

@@ -1,9 +1,6 @@
 /** Client for the proposed partner API (docs/portals/partner/API_REQUIREMENTS.md). */
 import { z } from 'zod'
 import {
-  IDENTITY_HEADER,
-  OFFER_REVISION_PARAM,
-  OFFER_SEEN_PARAM,
   PartnerError,
   ROUTES,
   dashboard,
@@ -14,111 +11,26 @@ import {
   partnerRequest,
   session,
   workspace,
-  type ErrorCode,
-  type ListQuery,
   type PartnerGateway,
   type RequestCommand,
   type WorkspaceAction,
 } from '../../../../shared/contracts/partner'
-
-const byStatus: Record<number, ErrorCode> = {
-  400: 'invalid',
-  401: 'unauthorized',
-  403: 'forbidden',
-  404: 'not_found',
-  409: 'conflict',
-  410: 'expired',
-  422: 'invalid',
-  429: 'rate_limited',
-}
-
-/** A body that is not JSON matches no schema, so an HTML fallback page is never taken as success. */
-const NOT_JSON = Symbol()
+import { changes, type Changes } from './changes'
+import { transport } from './transport'
 
 export function httpGateway(base = '', fetcher: typeof fetch = fetch, pollMs = 15_000): PartnerGateway {
-  const listeners = new Set<() => void>()
-  const changed = () => listeners.forEach((listener) => listener())
-  return client(base, fetcher, pollMs, listeners, changed, null)
+  return client(base, fetcher, changes(pollMs), null)
 }
 
 /** One view of the service: `screen` is the identity it was drawn for, or null before sign-in. */
 function client(
   base: string,
   fetcher: typeof fetch,
-  pollMs: number,
-  listeners: Set<() => void>,
-  changed: () => void,
+  watch: Changes,
   screen: string | null,
 ): PartnerGateway {
-  /**
-   * `entry` marks session and sign-in routes. There a 404 or an unexpected answer means the service
-   * is not there, not that an item is missing.
-   */
-  async function call<T>(
-    route: readonly [string, string],
-    schema: z.ZodType<T>,
-    {
-      id,
-      query,
-      body,
-      key,
-      seen,
-      counted,
-      entry,
-      named404,
-    }: {
-      id?: string
-      query?: ListQuery
-      body?: unknown
-      key?: string
-      seen?: string
-      /** Ask for the record's count of offer changes (offer-seen.ts). */
-      counted?: boolean
-      entry?: boolean
-      /** A 404 means "not found" only when the body says so; otherwise the route is missing. */
-      named404?: boolean
-    } = {},
-  ): Promise<T> {
-    const [method, path] = route
-    const params = Object.entries(query ?? {}).map(([k, v]) => [k, String(v)])
-    if (seen !== undefined) params.push([OFFER_SEEN_PARAM, seen])
-    if (counted) params.push([OFFER_REVISION_PARAM, '1'])
-    const search = params.length ? '?' + new URLSearchParams(params) : ''
-    let response: Response
-    try {
-      response = await fetcher(base + path.replace(':id', encodeURIComponent(id ?? '')) + search, {
-        method,
-        credentials: 'include',
-        headers: {
-          Accept: 'application/json',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(key ? { 'Idempotency-Key': key } : {}),
-          ...(screen ? { [IDENTITY_HEADER]: screen } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(20_000),
-      })
-    } catch {
-      throw new PartnerError('network')
-    }
-    if (!response.ok) {
-      const detail = (await response.json().catch(() => null)) as { error?: string } | null
-      const missing = response.status === 404 && (entry || (named404 && detail?.error !== 'not_found'))
-      const known = missing ? undefined : byStatus[response.status]
-      if (known) throw new PartnerError(known, detail?.error)
-      if (entry || named404) throw new PartnerError('unavailable')
-      throw new PartnerError('network', detail?.error)
-    }
-    const value = response.status === 204 ? undefined : await response.json().catch(() => NOT_JSON)
-    const parsed = schema.safeParse(value)
-    // A response outside the contract (for example one carrying extra private fields) is refused.
-    if (!parsed.success)
-      throw entry || named404
-        ? new PartnerError('unavailable')
-        : new PartnerError('invalid', 'bad_response')
-    return parsed.data
-  }
-
+  const call = transport(base, fetcher, screen)
+  const changed = watch.changed
   const auth = { entry: true }
   /** Screens reload after a write instead of waiting for the next poll. */
   const noted = async <T>(write: Promise<T>) => {
@@ -128,7 +40,7 @@ function client(
   }
   return {
     mode: 'live',
-    boundTo: (identity) => client(base, fetcher, pollMs, listeners, changed, identity),
+    boundTo: (identity) => client(base, fetcher, watch, identity),
     async session() {
       try {
         return await call(ROUTES.session, session.nullable(), auth)
@@ -172,13 +84,6 @@ function client(
         throw error
       }
     },
-    subscribe(listener) {
-      listeners.add(listener)
-      const timer = setInterval(listener, pollMs)
-      return () => {
-        listeners.delete(listener)
-        clearInterval(timer)
-      }
-    },
+    subscribe: watch.subscribe,
   }
 }
