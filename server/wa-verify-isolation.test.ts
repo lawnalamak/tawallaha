@@ -203,11 +203,9 @@ const notices = [
   'Thank you for contacting Palm Garage. We are outside our working hours and will reply soon.',
   'We have received your message and we will get back to you shortly.',
 ]
-/** «بكم» in a welcome is read as "how much?", unless «في» follows it. */
-const pluralWelcome = [notices[2], 'أهلاً بكم، سيتم الرد عليكم في أقرب وقت.']
-for (const [i, notice] of [...notices, pluralWelcome[1]].entries()) {
-  const todo = pluralWelcome.includes(notice) && '«بكم» is taken for a price question'
-  test(`automatic message ${i + 1} gets no reply and calls no model`, { todo }, async (t) => {
+// In a greeting, «بكم» is not a price question.
+for (const [i, notice] of [...notices, 'أهلاً بكم، سيتم الرد عليكم في أقرب وقت.'].entries()) {
+  test(`automatic message ${i + 1} gets no reply and calls no model`, async (t) => {
     const w = await world(t, env)
     const m = mock(w, () => ({}))
     const from = fresh()
@@ -250,7 +248,6 @@ test('the text pasted with a request to summarise it is served', async (t) => {
 })
 test(
   'a text the assistant asked for is read even when it looks automatic',
-  { todo: 'the webhook drops it before the chat is consulted' },
   async (t) => {
     const w = await world(t, env)
     mock(w, (input) => ({ reply: input.includes('السنابل') ? 'الخلاصة: بيردون غدًا.' : 'أرسل النص.' }))
@@ -258,7 +255,11 @@ test(
     await send(w, from, 'أبيك تلخص لي رسالة')
     await w.say(from, notices[1])
     await sleep(1500)
+    assert.deepEqual(w.texts(from), ['أرسل النص.', 'الخلاصة: بيردون غدًا.'])
+    await w.say(from, notices[1])
+    await sleep(1200)
     assert.equal(w.texts(from).length, 2)
+    assert.doesNotMatch(JSON.stringify(await w.read(from)), /السنابل/)
   },
 )
 test(
@@ -298,8 +299,7 @@ const fees: [string, string, string][] = [
   ['الورشة الأولى طلب ٦٠٠ والورشة الثانية ٥٢٠ وأجرة اليد ١١٠ زيادة', '630', '30'],
 ]
 for (const [said, total, gap] of fees) {
-  const todo = said.includes('حكالي') && 'the Levantine «حكالي» is not read; no amount is invented'
-  test(`charge: ${said}`, { todo }, async (t) => {
+  test(`charge: ${said}`, async (t) => {
     const w = await world(t, env)
     mock(w, () => ({ role: 'compare', reply: '', publicQuery: 'cost' }))
     const from = fresh()
@@ -351,4 +351,22 @@ test('a city already written is not asked for again', async (t) => {
   const from = fresh()
   await send(w, from, 'كفري نايم وأنا في ينبع، أبي أحد يجيني')
   assert.doesNotMatch(w.texts(from).join(), /أي مدينة/)
+})
+
+test('an invited summary never passes a code, another sender’s card, or a search to a provider', async (t) => {
+  const w = await world(t, env)
+  const m = mock(w, (input) => input.includes('السنابل')
+    ? search('معرض السنابل')
+    : { reply: 'أرسل النص.' })
+  const from = fresh()
+  await send(w, from, 'أبيك تلخص لي رسالة')
+  await w.say(fresh(), notices[1])
+  await w.say(from, notices[1] + ' رقم مراجعتك 482913')
+  await w.settle(from)
+  assert.equal(m.routed.length, 1)
+  assert.doesNotMatch(JSON.stringify(await w.read(from)), /482913/)
+  await send(w, from, notices[1])
+  assert.ok(m.routed.at(-1)?.includes('السنابل'))
+  assert.deepEqual(m.searched, [])
+  assert.doesNotMatch(JSON.stringify(await w.read(from)), /السنابل/)
 })

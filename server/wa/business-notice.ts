@@ -119,3 +119,13 @@ export function speakingAsStore(text: string): boolean {
     fold(text),
   )
 }
+
+// Accept a single quoted card only when both sides explicitly invited this exchange.
+// The prompt and the card must be adjacent in the same sender's room.
+export function requestedNotice(history: { role: string; content: string }[]) {
+  const [question, answer] = history.slice(-2)
+  if (question?.role !== 'user' || answer?.role !== 'assistant') return false
+  const intent = /(?:لخص|تلخص|تلخيص|ترجم|تترجم|ترجمة|اشرح|تشرح|summari[sz]e|translate|explain)/u
+  const prompt = /(?:ارسل|ابعث|الصق|حط|send|paste|share).{0,38}(?:النص|الرسالة|الرساله|الكلام|الرد|text|message|reply)/u
+  return intent.test(fold(question.content)) && prompt.test(fold(answer.content))
+}

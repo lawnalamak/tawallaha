@@ -83,7 +83,7 @@ function currencyPresent(code: string, source: string) {
 // nothing else. Which offer the charge belongs to is stated as a condition, not assumed, and no
 // currency is supplied that the customer did not write.
 const amount = '(\\d{1,7}(?:\\.\\d{1,2})?)(?:\\s*(ريال سعودي|ريال|جنيه|درهم|دينار))?'
-const said = '(?:(?:عطاني|عطني|اعطاني|أعطاني|قال(?: لي|ي|لي| ليا)?|حكى(?: لي|لي)?|طلب|يبي|بده|بدو|عايز|داير)\\s+)?(?:ب\\s*)?'
+const said = '(?:(?:عطاني|عطني|اعطاني|أعطاني|قال(?: لي|ي|لي| ليا)?|حكى(?: لي|لي)?|حكالي|حكا لي|طلب|يبي|بده|بدو|عايز|داير)\\s+)?(?:ب\\s*)?'
 const extraCharge = new RegExp(
   '^(?:(?:المحل|محل|واحد|الأول|الاول|الأولاني|الاولاني|المحل الأول|المحل الاول|أول محل|اول محل|محل أول|محل اول|الفني الأول|الفني الاول|الورشة الأولى|الورشة الاولى)\\s+)' +
     said +
