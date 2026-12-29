@@ -1,0 +1,236 @@
+diff --git a/server/wa-quality-wiring.test.ts b/server/wa-quality-wiring.test.ts
+new file mode 100644
+index 0000000..cfa7797
+--- /dev/null
++++ b/server/wa-quality-wiring.test.ts
+@@ -0,0 +1,70 @@
++// The reply path with the pieces wired, through the real worker. Model and Meta are mocked.
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { world, sleep } from './wa-partner-harness.js'
++
++const route = (extra: object) => ({
++  status: 'completed',
++  output: [
++    {
++      type: 'message',
++      content: [
++        {
++          type: 'output_text',
++          text: JSON.stringify({
++            service: '',
++            city: '',
++            role: 'answer',
++            language: 'ar',
++            reply: 'تمام.',
++            publicQuery: '',
++            ...extra,
++          }),
++        },
++      ],
++    },
++  ],
++})
++
++test('a shop’s automatic message gets no reply and is still there for a later question', async (t) => {
++  const w = await world(t, { AUDIENCE: 'public', PUBLIC_FROM: '2026-01-01T00:00:00Z' })
++  const seen: string[] = []
++  w.answer((body: any) => {
++    seen.push(JSON.stringify(body.input ?? ''))
++    return route({ reply: 'الساعة ٩.' })
++  })
++  const from = '966533333301'
++  await w.say(
++    from,
++    'أهلاً بكم في مغسلة النخيل، أوقات الدوام من ٩ صباحاً إلى ١١ مساءً. سيتم الرد عليكم في أقرب وقت.',
++  )
++  await sleep(1500)
++  assert.deepEqual(w.texts(from), [])
++  assert.equal(seen.length, 0)
++  await w.say(from, 'متى يفتحون؟')
++  await w.settle(from)
++  assert.equal(w.texts(from).length, 1)
++  assert.ok(seen.join().includes('مغسلة النخيل'))
++})
++
++test('a personal value in the words still stops the search, an added punctuation does not', async (t) => {
++  const w = await world(t, {
++    AUDIENCE: 'public',
++    PUBLIC_FROM: '2026-01-01T00:00:00Z',
++    ENABLE_SEARCH: 'on',
++  })
++  const queries: string[] = []
++  w.answer((body: any) => {
++    if (body.tools) {
++      queries.push(JSON.stringify(body.input))
++      return { status: 'completed', output: [] }
++    }
++    return route({ role: 'search', reply: '', publicQuery: 'مطعم ٥:٣٠ بالخبر' })
++  })
++  await w.say('966533333302', 'أبي مطعم يفتح ٥:٣٠ بالخبر، رقمي هو 0551234567')
++  await w.settle('966533333302')
++  assert.equal(queries.length, 0)
++  await w.say('966533333303', 'أبي مطعم يفتح ٥:٣٠ بالخبر')
++  await w.settle('966533333303')
++  assert.equal(queries.length, 1)
++})
+diff --git a/server/wa/agents.ts b/server/wa/agents.ts
+index c1ec55d..6feaafe 100644
+--- a/server/wa/agents.ts
++++ b/server/wa/agents.ts
+@@ -11,6 +11,9 @@ import {
+   unprovenText,
+ } from '../intelligence/quality/cancellation.js'
+ import { claimsAction, noActionText } from '../intelligence/quality/action.js'
++import { groundedQuery } from '../intelligence/quality/grounded-query.js'
++import { withoutIntro } from '../intelligence/quality/intro.js'
++import { holdsPrivateData } from '../intelligence/quality/private-text.js'
+ import { whichChangeText, whichText } from '../intelligence/quality/target.js'
+ import type { Evidence, Task } from '../intelligence/contracts/index.js'
+ import { z } from 'zod'
+@@ -122,8 +125,6 @@ const sensitiveText = (text: string) =>
+   sensitive.test(text) || privateTerms.test(text) || /(?:\p{Nd}[\s().،-]*){7}/u.test(text)
+ const sensitive =
+   /[+:@/\\=]|(?:هوية|هويتي|جوال|هاتفي|رقمي|اسمي|عنواني|إقامة|بطاقة|حسابي|كلمة المرور|كود|رمز التحقق|iban|password|token|secret|api[_ -]?key|شارع|مبنى|لوحة)/iu
+-const claims =
+-  /(?:تم|جرى)\s*(?:ال)?(?:حجز|إرسال|تأكيد|تواصل|حفظ|دفع|جدولة|تذكير)|(?:^|\s)(?:حجزت|كلمت|تواصلت|راسلت|أرسلت|دفعت|جدولت|بذكرك|برجع لك|بتواصل)(?:\s|$)/u
+ 
+ function normalizeDigits(value: string) {
+   return value.normalize('NFC').replace(/[٠-٩۰-۹०-९০-৯]/gu, (digit) => {
+@@ -134,15 +135,9 @@ function normalizeDigits(value: string) {
+ }
+ 
+ const nativeLetters = /[\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Arabic}]/u
+-const falseAction =
+-  /\b(?:I(?:['’]ve| have)? (?:sent|booked|contacted|called|scheduled|paid)|I['’]ll (?:remind|call|contact)|(?:reminder|booking) (?:is )?(?:set|confirmed))\b|بک کر دیا|بھیج دیا|बुक कर दिया|भेज दिया|বুক করেছি|পাঠিয়ে দিয়েছি/iu
+ function safeReply(text: string, unavailable: string) {
+   const value = text.trim()
+-  return !value ||
+-    value.length > 2000 ||
+-    claims.test(value) ||
+-    falseAction.test(value) ||
+-    /https?:|www\./i.test(value)
++  return !value || value.length > 2000 || claimsAction(value) || /https?:|www\./i.test(value)
+     ? unavailable
+     : value
+ }
+@@ -736,41 +731,37 @@ If the user is asking about a service already in progress, do not restart the se
+     const question = decision.reply.trim()
+     if (
+       question.length > 130 ||
+-      !question.includes('؟') ||
++      !/[?؟]/.test(question) ||
+       /اتصل|اتواصل|تتصل|تدور|راجع|تواصل|موقعك|عنوانك/.test(question)
+     )
+       return 'بأي مدينة وحي تحتاج الخدمة؟'
+   }
+   if (decision.role === 'outside') return ask
+   if (decision.role === 'search') {
++    // Punctuation is not a search word: "٥:٣٠" and "24/7" search as their numbers.
+     const query = normalizeDigits(decision.publicQuery.trim())
++      .replace(/[^\p{L}\p{M}\p{N} -]+/gu, ' ')
++      .trim()
+     const userWords = new Set(
+       input
+         .filter(
+           (turn) =>
+             turn.role === 'user' &&
+-            !sensitiveText(turn.content) &&
++            !holdsPrivateData(turn.content) &&
+             !turn.content.includes('[image-description]'),
+         )
+         .flatMap((turn) => normalizeDigits(turn.content).split(/[^\p{L}\p{M}\p{N}-]+/u)),
+     )
++    const grounded = groundedQuery(query, userWords, cfg.network ? ['ب', 'و', 'ل', 'ال', 'بال'] : [])
+     if (
+       !cfg.search ||
+-      !query ||
+-      query.length > 140 ||
+-      sensitiveText(query) ||
+-      sensitiveText(text) ||
+-      !/^[\p{L}\p{M}\p{N} -]+$/u.test(query) ||
+-      !query
+-        .split(/\s+/)
+-        .every(
+-          (word) =>
+-            userWords.has(word) ||
+-            (cfg.network && ['ب', 'و', 'ل', 'ال', 'بال'].some((prefix) => userWords.has(prefix + word))),
+-        )
++      !grounded ||
++      grounded.length > 140 ||
++      holdsPrivateData(decision.publicQuery) ||
++      holdsPrivateData(text)
+     )
+       return noSearch
+-    return lookup(cfg, query, language, request, cfg.network ? text : query)
++    return lookup(cfg, grounded, language, request, cfg.network ? text : grounded)
+   }
+   // Nor can it contact or book anyone. Drafts and translations only quote such wording.
+   let reply =
+@@ -779,6 +770,7 @@ If the user is asking about a service already in progress, do not restart the se
+         ? noActionText(base === 'ar')
+         : unavailable
+       : safeReply(decision.reply, unavailable)
++  reply = withoutIntro(reply, caption)
+   // Retry only a script mismatch. No chat history, search tools or customer message needed.
+   if (roman && language.endsWith('-Latn') && reply !== unavailable && nativeLetters.test(reply)) {
+     const converted = await generate(cfg, request, {
+diff --git a/server/wa/worker.ts b/server/wa/worker.ts
+index cc61af2..1c3cf69 100644
+--- a/server/wa/worker.ts
++++ b/server/wa/worker.ts
+@@ -55,6 +55,7 @@ import { copyFor, languageHint, welcome } from './languages.js'
+ import { assist, findProviders, openGoals, type Turn } from './agents.js'
+ import { readMedia } from './media.js'
+ import type { Task } from '../intelligence/contracts/index.js'
++import { isStoreAutoReply } from '../intelligence/quality/auto-reply.js'
+ import { trialReply } from './trial.js'
+ import { privacy } from './privacy.js'
+ import {
+@@ -356,6 +357,9 @@ const moot = (t: Thread) =>
+ const key = 'thread'
+ const clear =
+   /^(امسح المحادثة|احذف المحادثة|طلب جديد|ابدأ من جديد|clear chat|new request|start over|نئی درخواست|چیٹ صاف کریں|नई शुरुआत|नई रिक्वेस्ट|चैट साफ़ करें|নতুন অনুরোধ|চ্যাট মুছুন)[! .،۔।]*$/iu
++/** The assistant asked for a text, or the customer said one is coming. */
++const expectsText =
++  /(?:أرسل|ارسل|ابعت|ابعث)(?:\s+لي)?\s+(?:ال)?(?:نص|رسالة)|لخص|ترجم|صيغ|send (?:me )?the (?:text|message)|summari[sz]e|translate/iu
+ const newRequest = /^(?:طلب جديد|new request|نئی درخواست|नई रिक्वेस्ट|নতুন অনুরোধ)(?:[\s:،-]+)(.+)$/isu
+ /**
+  * «طلب جديد» drops what the chat holds, so one not known to be newer than the open draft or link
+@@ -1763,8 +1767,14 @@ export class PilotChat {
+     if (thread.outgoing) return this.flush(thread)
+     const item = thread.pending[0]
+     if (!item) return this.notify(thread)
++    // A shop's automatic greeting or away note asks for nothing: no reply, but keep it for later
++    // questions about it. Not when the chat is waiting for exactly such a text.
++    const auto =
++      item.type === 'text' &&
++      isStoreAutoReply(item.text) &&
++      !expectsText.test(thread.history.at(-1)?.content ?? '')
+     // Whatever this message is, a question asked before it cannot be answered after it.
+-    const asked = thread.closeAsk
++    const asked = auto ? undefined : thread.closeAsk
+     if (asked) {
+       delete thread.closeAsk
+       await this.save(thread)
+@@ -1796,7 +1806,7 @@ export class PilotChat {
+     const intro =
+       item.type === 'text' &&
+       welcome(text, thread.language, { search: cfg.search, media: env.ENABLE_MEDIA === 'on' })
+-    if (allowed(env, item) && fresh(item)) {
++    if (!auto && allowed(env, item) && fresh(item)) {
+       try {
+         if (item.type === 'otp-warning') {
+           reply = copyFor(language).codeHere
+@@ -2154,6 +2164,11 @@ export class PilotChat {
+       latest.proposal = proposal
+     if (reset || next) latest.history = []
+     latest.needs = needs
++    if (auto && allowed(env, item) && fresh(item))
++      latest.history = [
++        ...latest.history,
++        { role: 'user' as const, content: '[رسالة محل تلقائية، ليست طلبًا] ' + text.slice(0, 2000) },
++      ].slice(-8)
+     if (network && quotePrepared && latest.proposal) {
+       latest.history = [
+         ...latest.history,
