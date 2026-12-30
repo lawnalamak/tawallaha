@@ -1,0 +1,38 @@
+// تطبيق تولاها للأفراد. Worker مستقل لا يأخذ إلا المسارات الأربعة أدناه؛
+// الموقع وبوابة الشركاء وواتساب تبقى في خدماتها.
+{
+  "name": "tawallaha-personal",
+  "account_id": "15df3367034fd88059caf04758714436",
+  "main": "server/personal/worker.ts",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "routes": [
+    { "pattern": "tawallaha.com/app", "zone_name": "tawallaha.com" },
+    { "pattern": "tawallaha.com/app/*", "zone_name": "tawallaha.com" },
+    { "pattern": "tawallaha.com/api/personal/*", "zone_name": "tawallaha.com" },
+    { "pattern": "tawallaha.com/.well-known/assetlinks.json", "zone_name": "tawallaha.com" }
+  ],
+  "build": {
+    "command": "VITE_PERSONAL_API=/api/personal npx vite build -c src/portals/personal/vite.config.ts --outDir ../../../dist/personal-site/app --emptyOutDir"
+  },
+  "assets": { "directory": "./dist/personal-site", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNTS", "class_name": "PersonalAccount" },
+      { "name": "GATES", "class_name": "PersonalGate" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PersonalAccount", "PersonalGate"] }],
+  // الأسرار تُضبط بـ`wrangler secret put` أو من لوحة Cloudflare ولا تُكتب هنا:
+  // RESEND_API_KEY و OPENAI_API_KEY، واختياريًا REVIEW_EMAIL و REVIEW_CODE و WA_LINK_SECRET.
+  "services": [{"binding":"PARTNERS","service":"tawallaha-partner"}],
+  "vars": {
+    "WA_NUMBER":"966530999475",
+    "MAIL_FROM": "Tawallaha <login@tawallaha.com>",
+    "OPENAI_MODEL": "gpt-4.1-mini",
+    "ENABLE_SEARCH": "on",
+    "REPORT_EMAIL": "tawallaha.sa@gmail.com"
+  }
+}

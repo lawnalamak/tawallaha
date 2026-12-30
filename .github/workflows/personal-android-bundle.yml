@@ -1,0 +1,48 @@
+name: Tawallaha Android bundle
+# يُشغَّل بدفع فرع android-build/<اسم> فقط. الإعداد في docs/portals/personal/STORE.md.
+on:
+  push:
+    branches:
+      - 'android-build/**'
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      AAB: src/portals/personal/android/app/build/outputs/bundle/release/app-release.aab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            src/portals/personal/android
+            e2e/personal
+      - name: Require the preinstalled Android platform
+        run: test -f "$ANDROID_HOME/platforms/android-36/android.jar" || { echo "::error::Missing Android 36"; exit 1; }
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Build and lint, unsigned
+        working-directory: src/portals/personal/android
+        run: JAVA_HOME="$JAVA_HOME_17_X64" gradle --no-daemon -Pandroid.builder.sdkDownload=false :app:bundleRelease :app:lintRelease
+      - name: Check package, permissions and asset statements
+        run: |
+          manifest=$(find src/portals/personal/android/app/build/intermediates/merged_manifest/release -name AndroidManifest.xml)
+          node e2e/personal/android-bundle-check.mjs "$manifest" "$AAB"
+      - name: Sign with the upload key, if the owner added it
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: bash e2e/personal/android-sign.sh "$AAB"
+      - run: sha256sum "$AAB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tawallaha-aab-${{ github.sha }}
+          path: ${{ env.AAB }}
+          if-no-files-found: error
+          retention-days: 3

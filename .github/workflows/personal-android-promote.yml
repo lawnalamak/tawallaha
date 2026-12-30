@@ -1,0 +1,22 @@
+name: Tawallaha Android promotion check
+# قبل ترويج إصدار من Play للإنتاج: ادفع فرع android-promote/<اسم> ولا تروّج إلا إذا نجح.
+# بناء المسودة (android-build/**) لا يمر من هنا. البصمة عامة: متغير مستودع لا سر.
+on:
+  push:
+    branches:
+      - 'android-promote/**'
+permissions:
+  contents: read
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e/personal
+      - name: Health and assetlinks must match
+        env:
+          PLAY_CERT_SHA256: ${{ vars.PLAY_CERT_SHA256 }}
+        run: node e2e/personal/promote-check.mjs https://tawallaha.com
